@@ -47,6 +47,12 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user && !pathname.startsWith('/api/')) {
+    // In local development, automatically authenticate via dev-login
+    if (process.env.NODE_ENV === 'development' && pathname !== '/auth/login') {
+      const url = request.nextUrl.clone()
+      url.pathname = '/api/auth/dev-login'
+      return NextResponse.redirect(url)
+    }
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
     return NextResponse.redirect(url)

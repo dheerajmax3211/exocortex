@@ -68,6 +68,19 @@ export default function LoginPage() {
             </div>
           )}
 
+          {process.env.NODE_ENV === 'development' && (
+            <div className="mb-6 pb-6 border-b border-white/10 text-center">
+              <a
+                href="/api/auth/dev-login"
+                className="inline-flex items-center justify-center gap-2 w-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 font-mono text-xs py-2.5 px-4 rounded-lg transition-all shadow-[0_0_15px_rgba(6,182,212,0.15)]"
+              >
+                <span>⚡</span>
+                <span className="font-semibold tracking-wider">1-Click Local Sign-In (Dheeraj)</span>
+              </a>
+              <span className="block text-[10px] text-white/40 mt-1.5 font-mono">Instant local development bypass</span>
+            </div>
+          )}
+
           <form onSubmit={handleMagicLink} className="space-y-4 mb-6">
             <div>
               <label className="block text-sm text-white/70 mb-2">Email address</label>
