@@ -259,11 +259,17 @@ export async function POST(req: Request) {
       entity_id: realId
     }));
 
+    // Insert new entities first so foreign-key references in edges/facts/entry_entities exist
+    if (newEntitiesToInsert.length > 0) {
+      const { error: entityInsertError } = await supabase.from('entities').insert(newEntitiesToInsert);
+      if (entityInsertError) {
+        console.error('Commit entity insert error:', entityInsertError);
+        throw new Error(entityInsertError.message || 'Database write failed during entity insert');
+      }
+    }
+
     // BATCH DATABASE WRITES (parallel, minimal network round-trips)
     const writeResults = await Promise.all([
-      newEntitiesToInsert.length > 0
-        ? supabase.from('entities').insert(newEntitiesToInsert)
-        : Promise.resolve({ error: null }),
       edgeWrites.length > 0
         ? supabase.from('edges').insert(edgeWrites)
         : Promise.resolve({ error: null }),

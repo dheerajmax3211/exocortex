@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import ReviewSheet from './ReviewSheet'
 import { AudioRecorder } from './AudioRecorder'
+import { subscribeMicVerified } from '@/lib/voice-support'
 
 interface AddMemorySheetProps {
   isOpen: boolean
@@ -12,7 +13,7 @@ interface AddMemorySheetProps {
 
 export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps) {
   const [text, setText] = useState('')
-  const [isListening, setIsListening] = useState(false)
+  const [micVerified, setMicVerified] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [showReview, setShowReview] = useState(false)
   const [extractedData, setExtractedData] = useState<any>(null)
@@ -23,43 +24,14 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
+    return subscribeMicVerified(setMicVerified)
+  }, [])
+
+  useEffect(() => {
     if (isOpen && textareaRef.current && !showReview) {
       setTimeout(() => textareaRef.current?.focus(), 300)
     }
   }, [isOpen, showReview])
-
-  const toggleMic = () => {
-    if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-      alert('Speech recognition not supported in this browser.')
-      return
-    }
-
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-    const recognition = new SpeechRecognition()
-    
-    recognition.lang = 'en-IN'
-    recognition.continuous = true
-    recognition.interimResults = true
-
-    if (isListening) {
-      setIsListening(false)
-      recognition.stop()
-    } else {
-      setIsListening(true)
-      recognition.start()
-
-      recognition.onresult = (event: any) => {
-        let transcript = ''
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript
-        }
-        setText(transcript)
-      }
-
-      recognition.onerror = () => setIsListening(false)
-      recognition.onend = () => setIsListening(false)
-    }
-  }
 
   const handleSubmit = async () => {
     if (!text.trim()) return
@@ -233,11 +205,14 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
           </div>
         )}
 
-        <div className="flex items-center justify-between mt-auto pt-4 border-t border-[var(--border)]">
-          <AudioRecorder
-            onTranscription={(transcript) => setText(prev => prev ? `${prev} ${transcript}` : transcript)}
-            isProcessing={isProcessing}
-          />
+        <div className={`flex items-center ${micVerified ? 'justify-between' : 'justify-end'} mt-auto pt-4 border-t border-[var(--border)]`}>
+          {micVerified && (
+            <AudioRecorder
+              onTranscription={(transcript) => setText(prev => prev ? `${prev} ${transcript}` : transcript)}
+              isProcessing={isProcessing}
+              onUnavailable={() => setMicVerified(false)}
+            />
+          )}
 
           <button
             onClick={handleSubmit}

@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { markMicUnreliable, subscribeMicVerified } from "@/lib/voice-support";
 
 interface AudioRecorderProps {
   onTranscription: (text: string) => void;
   isProcessing?: boolean;
+  onUnavailable?: () => void;
 }
 
-export function AudioRecorder({ onTranscription, isProcessing = false }: AudioRecorderProps) {
+export function AudioRecorder({ onTranscription, isProcessing = false, onUnavailable }: AudioRecorderProps) {
+  const [isVerified, setIsVerified] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [duration, setDuration] = useState(0);
   const [localProcessing, setLocalProcessing] = useState(false);
@@ -20,6 +23,21 @@ export function AudioRecorder({ onTranscription, isProcessing = false }: AudioRe
   const animationFrameRef = useRef<number | null>(null);
   const speechRecognitionRef = useRef<any>(null);
   const speechTranscriptRef = useRef<string>("");
+  const onUnavailableRef = useRef(onUnavailable);
+
+  useEffect(() => {
+    onUnavailableRef.current = onUnavailable;
+  }, [onUnavailable]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeMicVerified((verified) => {
+      setIsVerified(verified);
+      if (!verified) {
+        onUnavailableRef.current?.();
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -122,7 +140,9 @@ export function AudioRecorder({ onTranscription, isProcessing = false }: AudioRe
       
     } catch (error) {
       console.error("Error accessing microphone:", error);
-      alert("Microphone access is required to record audio.");
+      markMicUnreliable();
+      setIsVerified(false);
+      onUnavailableRef.current?.();
     }
   };
 
@@ -162,13 +182,17 @@ export function AudioRecorder({ onTranscription, isProcessing = false }: AudioRe
         return;
       }
 
-      alert("Audio captured, but speech transcription was unavailable. You can type your memory directly.");
+      markMicUnreliable();
+      setIsVerified(false);
+      onUnavailableRef.current?.();
     } catch (error) {
       console.warn("Server transcription error, checking speech fallback:", error);
       if (speechTranscriptRef.current && speechTranscriptRef.current.trim().length > 0) {
         onTranscription(speechTranscriptRef.current.trim());
       } else {
-        alert("Failed to transcribe audio. Please type your memory.");
+        markMicUnreliable();
+        setIsVerified(false);
+        onUnavailableRef.current?.();
       }
     } finally {
       setLocalProcessing(false);
@@ -183,6 +207,10 @@ export function AudioRecorder({ onTranscription, isProcessing = false }: AudioRe
   };
 
   const isBusy = isProcessing || localProcessing;
+
+  if (!isVerified) {
+    return null;
+  }
 
   return (
     <div className="flex items-center gap-3">

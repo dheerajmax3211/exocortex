@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Navigation from '@/components/ui/Navigation';
+import WebClipperCard from '@/components/import/WebClipperCard';
 import Link from 'next/link';
 
 export default function ImportPage() {
@@ -17,7 +18,39 @@ export default function ImportPage() {
   const [icsText, setIcsText] = useState<string>('');
   const [icsFilename, setIcsFilename] = useState<string | null>(null);
   const [icsResult, setIcsResult] = useState<string | null>(null);
+  const [clipParams, setClipParams] = useState<{
+    initialUrl: string;
+    initialTitle: string;
+    initialSelectedText: string;
+    autoClip: boolean;
+  }>({
+    initialUrl: '',
+    initialTitle: '',
+    initialSelectedText: '',
+    autoClip: false,
+  });
+  const hasHandledSearchRef = useRef(false);
   const router = useRouter();
+
+  useEffect(() => {
+    if (hasHandledSearchRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const clipUrl = params.get('clipUrl') || '';
+    const clipTitle = params.get('clipTitle') || '';
+    const clipText = params.get('clipText') || '';
+    const autoClip = params.get('autoClip') === '1';
+
+    if (clipUrl || clipTitle || clipText || autoClip) {
+      hasHandledSearchRef.current = true;
+      setClipParams({
+        initialUrl: clipUrl,
+        initialTitle: clipTitle,
+        initialSelectedText: clipText,
+        autoClip,
+      });
+      window.history.replaceState({}, '', '/import');
+    }
+  }, []);
 
   const handleIcsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -149,8 +182,8 @@ export default function ImportPage() {
 
   return (
     <main className="min-h-screen bg-[#0a0a0f] text-white p-4 sm:p-6 pb-28">
-      <div className="max-w-2xl mx-auto w-full">
-        <div className="flex items-center justify-between mb-6">
+      <div className="max-w-2xl mx-auto w-full space-y-6">
+        <div className="flex items-center justify-between">
           <Link href="/settings" className="text-xs font-mono text-white/60 hover:text-white transition-colors">
             &larr; Back to Settings
           </Link>
@@ -158,6 +191,13 @@ export default function ImportPage() {
             Bulk Memory Ingestion
           </span>
         </div>
+
+        <WebClipperCard
+          initialUrl={clipParams.initialUrl}
+          initialTitle={clipParams.initialTitle}
+          initialSelectedText={clipParams.initialSelectedText}
+          autoClip={clipParams.autoClip}
+        />
 
         <div className="bg-[#12121c] border border-white/10 p-6 rounded-2xl shadow-xl space-y-6">
           <div className="flex items-center justify-between gap-4 flex-wrap">

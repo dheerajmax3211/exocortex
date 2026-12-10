@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getOrCreateMeEntity } from '@/lib/db';
+import { placeNewEntity } from '@/lib/graph/layout';
 
 interface MarkdownNoteInput {
   filename: string;
@@ -73,7 +74,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { notes } = (await req.json()) as { notes: MarkdownNoteInput[] };
+    let body: { notes?: MarkdownNoteInput[] };
+    try {
+      body = (await req.json()) as { notes?: MarkdownNoteInput[] };
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    const notes = body?.notes;
     if (!Array.isArray(notes) || notes.length === 0) {
       return NextResponse.json({ error: 'No markdown notes provided' }, { status: 400 });
     }
@@ -92,9 +99,20 @@ export async function POST(req: Request) {
       entityByName.set(e.name.toLowerCase().trim(), e.id);
     }
 
+    const newlyCreatedIds: string[] = [];
+    const newlyCreatedSet = new Set<string>();
+    const touchedIds = new Set<string>();
+    const createdEdges: Array<{ src: string; dst: string }> = [];
+
     const ensureEntity = async (name: string, type: string, summary: string | null, entryId: string) => {
       const key = name.toLowerCase().trim();
-      if (entityByName.has(key)) return entityByName.get(key)!;
+      if (entityByName.has(key)) {
+        const existingId = entityByName.get(key)!;
+        if (existingId !== me.id) {
+          touchedIds.add(existingId);
+        }
+        return existingId;
+      }
 
       const { data: inserted, error } = await supabase
         .from('entities')
@@ -112,6 +130,13 @@ export async function POST(req: Request) {
 
       if (error || !inserted) throw error || new Error(`Failed creating entity ${name}`);
       entityByName.set(key, inserted.id);
+      if (inserted.id !== me.id) {
+        if (!newlyCreatedSet.has(inserted.id)) {
+          newlyCreatedSet.add(inserted.id);
+          newlyCreatedIds.push(inserted.id);
+        }
+        touchedIds.add(inserted.id);
+      }
       return inserted.id;
     };
 
@@ -147,6 +172,7 @@ export async function POST(req: Request) {
         relation: 'authored_note',
         entry_id: entry.id,
       });
+      createdEdges.push({ src: me.id, dst: noteEntityId });
 
       for (const targetName of parsed.wikilinks) {
         const targetId = await ensureEntity(targetName, 'other', null, entry.id);
@@ -157,6 +183,7 @@ export async function POST(req: Request) {
           relation: 'links_to',
           entry_id: entry.id,
         });
+        createdEdges.push({ src: noteEntityId, dst: targetId });
         createdLinks++;
       }
 
@@ -171,10 +198,27 @@ export async function POST(req: Request) {
       }
     }
 
+    if (newlyCreatedIds.length > 0) {
+      after(async () => {
+        for (const newId of newlyCreatedIds) {
+          try {
+            const entityEdges = createdEdges.filter((e) => e.src === newId || e.dst === newId);
+            await placeNewEntity(supabase, newId, entityEdges, user.id);
+          } catch (layoutErr) {
+            console.warn('Markdown import background layout placement failed for', newId, layoutErr);
+          }
+        }
+      });
+    }
+
+    const createdEntities =
+      newlyCreatedIds.length > 0 ? newlyCreatedIds : Array.from(touchedIds);
+
     return NextResponse.json({
       success: true,
       importedNotes,
       createdLinks,
+      createdEntities,
       message: `Imported ${importedNotes} Markdown notes and ${createdLinks} [[wikilink]] synapses!`,
     });
   } catch (err: any) {

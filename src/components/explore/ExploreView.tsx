@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useCallback, useRef } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import HUD from './HUD'
 import ExploreCanvas from './ExploreCanvas'
 import Navigation from '@/components/ui/Navigation'
@@ -16,6 +16,11 @@ import TemporalScrubber from './TemporalScrubber'
 import QuickSparDrawer from './QuickSparDrawer'
 import OnboardingBanner from './OnboardingBanner'
 import AddMemorySheet from '@/components/add/AddMemorySheet'
+import LobeTelemetryCard, { LobeNodeItem } from './LobeTelemetryCard'
+import ReliveStoryBar from './ReliveStoryBar'
+import BrainDropzone from './BrainDropzone'
+import WebClipperCard from '@/components/import/WebClipperCard'
+import { playNodeTone } from '@/lib/audio/soundscapes'
 import type {
   BrainLobeId,
   CameraMode,
@@ -37,6 +42,9 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   const [isBriefingOpen, setIsBriefingOpen] = useState(false)
   const [isQuickSparOpen, setIsQuickSparOpen] = useState(false)
   const [isAddMemoryOpen, setIsAddMemoryOpen] = useState(false)
+  const [isWebClipperOpen, setIsWebClipperOpen] = useState(false)
+  const [showLenses, setShowLenses] = useState(false)
+  const [showTimeline, setShowTimeline] = useState(false)
   const [isOnboardingDismissed, setIsOnboardingDismissed] = useState(false)
   const [profileEntityId, setProfileEntityId] = useState<string | null>(null)
   const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(null)
@@ -44,6 +52,10 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   const [graphRefreshToken, setGraphRefreshToken] = useState(0)
   const [hasLoadedGraph, setHasLoadedGraph] = useState(false)
   const [liveEdgeCount, setLiveEdgeCount] = useState(edgeCount)
+  const [graphNodes, setGraphNodes] = useState<LobeNodeItem[]>([])
+  const [isReliving, setIsReliving] = useState(false)
+  const [isRelivePaused, setIsRelivePaused] = useState(false)
+  const [reliveIndex, setReliveIndex] = useState(0)
 
   // 4D Chronesthesia Temporal Scrubber state
   const [temporalThreshold, setTemporalThreshold] = useState<number | null>(null)
@@ -61,9 +73,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   // Camera Mode ("Orbit" vs "Inside 360°") & HUD Angle Telemetry
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
   const [cameraAngles, setCameraAngles] = useState<CameraAngles>({ yawDeg: 0, pitchDeg: 0 })
-
-  const hasCheckedBriefingRef = useRef(false)
-  const justSeededRef = useRef(false)
 
   // Live Synaptic Refresh when a memory is saved via FloatingAddButton without full page reload
   useEffect(() => {
@@ -89,6 +98,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     isBriefingOpen ||
     isQuickSparOpen ||
     isAddMemoryOpen ||
+    isWebClipperOpen ||
     Boolean(profileEntityId)
 
   // Real-time graph telemetry (lazy initializer avoids impure Date.now() during render)
@@ -124,9 +134,12 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     })
   }, [])
 
-  const handleGraphLoaded = useCallback((stats: { nodeCount: number; edgeCount: number }) => {
+  const handleGraphLoaded = useCallback((stats: { nodeCount: number; edgeCount: number; nodes?: LobeNodeItem[] }) => {
     setHasLoadedGraph(true)
     setLiveEdgeCount(stats.edgeCount)
+    if (stats.nodes) {
+      setGraphNodes(stats.nodes)
+    }
     setGraphStats(prev => ({
       ...prev,
       totalNodesCount: stats.nodeCount,
@@ -136,6 +149,68 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
           : prev.activeNodesCount,
     }))
   }, [])
+
+  const reliveNodes = React.useMemo(() => {
+    const candidates = graphNodes.filter(
+      n => !n.isUser && !n.isDomainHub && !n.isCategory && (!focusedLobe || n.brainLobe === focusedLobe)
+    )
+    return [...candidates].sort((a, b) => {
+      const ta = new Date(a.startDate || a.createdAt || 0).getTime()
+      const tb = new Date(b.startDate || b.createdAt || 0).getTime()
+      return ta - tb
+    })
+  }, [graphNodes, focusedLobe])
+
+  const focusReliveStep = useCallback((node: LobeNodeItem | undefined) => {
+    if (!node) return
+    setFocusRequest({ id: node.id, name: node.name, nonce: Date.now() })
+    setHighlightedEntities([node.name])
+    playNodeTone(node.type, Boolean(node.isTension))
+    const ts = new Date(node.startDate || node.createdAt || 0).getTime()
+    if (!isNaN(ts) && ts > 0) {
+      setTemporalThreshold(ts)
+    }
+  }, [])
+
+  const startRelive = useCallback(() => {
+    if (reliveNodes.length === 0) return
+    setIsPlayingEvolution(false)
+    setIsReliving(true)
+    setIsRelivePaused(false)
+    setReliveIndex(0)
+    focusReliveStep(reliveNodes[0])
+  }, [reliveNodes, focusReliveStep])
+
+  const exitRelive = useCallback(() => {
+    setIsReliving(false)
+    setIsRelivePaused(false)
+    setHighlightedEntities([])
+    setTemporalThreshold(null)
+  }, [])
+
+  useEffect(() => {
+    if (!isReliving) return
+    if (reliveNodes.length === 0) {
+      exitRelive()
+      return
+    }
+    if (reliveIndex >= reliveNodes.length) {
+      setReliveIndex(0)
+      focusReliveStep(reliveNodes[0])
+    }
+  }, [isReliving, reliveNodes, reliveIndex, exitRelive, focusReliveStep])
+
+  useEffect(() => {
+    if (!isReliving || isRelivePaused || reliveNodes.length <= 1) return
+    const timer = setInterval(() => {
+      setReliveIndex(prev => {
+        const next = (prev + 1) % reliveNodes.length
+        focusReliveStep(reliveNodes[next])
+        return next
+      })
+    }, 4500)
+    return () => clearInterval(timer)
+  }, [isReliving, isRelivePaused, reliveNodes, focusReliveStep])
 
   const handleFocusEntity = useCallback((citation: EntityCitation) => {
     if (!citation.id && !citation.name) return
@@ -193,17 +268,26 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     return () => clearInterval(interval)
   }, [isPlayingEvolution, graphStats])
 
-  // Morning briefing retention trigger — strictly gated on populated graph
+  // Close Web Clipper modal on Escape
   useEffect(() => {
-    if (!hasLoadedGraph || graphStats.totalNodesCount <= 1) return
-    if (hasCheckedBriefingRef.current || justSeededRef.current) return
-    hasCheckedBriefingRef.current = true
-
-    const todayDate = new Date().toISOString().split('T')[0]
-    if (localStorage.getItem('lastBriefingSeen') !== todayDate) {
-      setIsBriefingOpen(true)
+    if (!isWebClipperOpen) return
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsWebClipperOpen(false)
+      }
     }
-  }, [hasLoadedGraph, graphStats.totalNodesCount])
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [isWebClipperOpen])
+
+  const handleToggleLenses = useCallback(() => {
+    if (showLenses) {
+      setShowLenses(false)
+      setFocusedLobe(null)
+    } else {
+      setShowLenses(true)
+    }
+  }, [showLenses])
 
   // Keyboard shortcuts: Cmd+K (Search), Cmd+J (Quick-Spar Copilot)
   useEffect(() => {
@@ -237,25 +321,38 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       <HUD
         nodeCount={effectiveNodeCount}
         edgeCount={liveEdgeCount}
-        refreshToken={graphRefreshToken}
         onSearchClick={() => setIsSearchOpen(true)}
-        onTodayClick={() => setIsBriefingOpen(true)}
-        onOpenMind={() => setIsMindOpen(true)}
-        onOpenSimulator={() => setIsSimulatorOpen(true)}
-        onOpenQuickSpar={() => setIsQuickSparOpen(prev => !prev)}
         cameraMode={cameraMode}
         onChangeCameraMode={setCameraMode}
         cameraAngles={cameraAngles}
+        showLenses={showLenses}
+        onToggleLenses={handleToggleLenses}
+        showTimeline={showTimeline}
+        onToggleTimeline={() => setShowTimeline(prev => !prev)}
+        isReliving={isReliving}
+        onToggleRelive={() => (isReliving ? exitRelive() : startRelive())}
+        isMindOpen={isMindOpen}
+        onToggleMind={() => setIsMindOpen(prev => !prev)}
+        isSimulatorOpen={isSimulatorOpen}
+        onToggleSimulator={() => setIsSimulatorOpen(prev => !prev)}
+        isBriefingOpen={isBriefingOpen}
+        onToggleBriefing={() => setIsBriefingOpen(prev => !prev)}
+        isWebClipperOpen={isWebClipperOpen}
+        onToggleWebClipper={() => setIsWebClipperOpen(prev => !prev)}
+        isQuickSparOpen={isQuickSparOpen}
+        onToggleQuickSpar={() => setIsQuickSparOpen(prev => !prev)}
       />
 
-      {/* Floating Multi-Perspective Neural Lens & Anatomical Lobe Bar */}
-      <NeuralLensBar
-        activeLens={activeLens}
-        onSelectLens={setActiveLens}
-        tensionCount={graphStats.tensionCount}
-        focusedLobe={focusedLobe}
-        onSelectLobe={setFocusedLobe}
-      />
+      {/* Floating Multi-Perspective Neural Lens & Anatomical Lobe Bar (on demand) */}
+      {showLenses && (
+        <NeuralLensBar
+          activeLens={activeLens}
+          onSelectLens={setActiveLens}
+          tensionCount={graphStats.tensionCount}
+          focusedLobe={focusedLobe}
+          onSelectLobe={setFocusedLobe}
+        />
+      )}
 
       {/* 3D Force-Directed Neural Universe */}
       <div className="absolute inset-0 z-0">
@@ -283,7 +380,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       {showOnboarding && (
         <OnboardingBanner
           onSeedSuccess={stats => {
-            justSeededRef.current = true
             setIsOnboardingDismissed(true)
             if (stats) {
               setLiveEdgeCount(stats.edgeCount)
@@ -300,17 +396,55 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         />
       )}
 
-      {/* 4D Chronesthesia Temporal Scrubber Dock */}
-      <TemporalScrubber
-        minTimestamp={graphStats.minTimestamp}
-        maxTimestamp={graphStats.maxTimestamp}
-        currentTimestamp={temporalThreshold ?? graphStats.maxTimestamp}
-        onChange={setTemporalThreshold}
-        isPlaying={isPlayingEvolution}
-        onTogglePlay={() => setIsPlayingEvolution(prev => !prev)}
-        activeCount={graphStats.activeNodesCount}
-        totalCount={graphStats.totalNodesCount}
+      {/* Anatomical Lobe Telemetry Card */}
+      {!isReliving && (
+        <LobeTelemetryCard
+          lobeId={focusedLobe}
+          nodes={graphNodes}
+          hasLensBar={showLenses}
+          onClose={() => setFocusedLobe(null)}
+          onSelectNode={node => handleFocusEntity({ id: node.id, name: node.name })}
+          onReliveLobe={startRelive}
+        />
+      )}
+
+      {/* Cinematic "Relive This Era" Story Mode */}
+      <ReliveStoryBar
+        isOpen={isReliving}
+        nodes={reliveNodes}
+        currentIndex={reliveIndex}
+        isPaused={isRelivePaused}
+        onTogglePause={() => setIsRelivePaused(p => !p)}
+        onPrev={() => {
+          if (reliveNodes.length === 0) return
+          const prevIdx = (reliveIndex - 1 + reliveNodes.length) % reliveNodes.length
+          setReliveIndex(prevIdx)
+          focusReliveStep(reliveNodes[prevIdx])
+        }}
+        onNext={() => {
+          if (reliveNodes.length === 0) return
+          const nextIdx = (reliveIndex + 1) % reliveNodes.length
+          setReliveIndex(nextIdx)
+          focusReliveStep(reliveNodes[nextIdx])
+        }}
+        onExit={exitRelive}
       />
+
+      {/* 4D Chronesthesia Temporal Scrubber Dock (on demand, hidden during Relive) */}
+      {showTimeline && !isReliving && (
+        <TemporalScrubber
+          minTimestamp={graphStats.minTimestamp}
+          maxTimestamp={graphStats.maxTimestamp}
+          currentTimestamp={temporalThreshold ?? graphStats.maxTimestamp}
+          onChange={setTemporalThreshold}
+          isPlaying={isPlayingEvolution}
+          onTogglePlay={() => setIsPlayingEvolution(prev => !prev)}
+          activeCount={graphStats.activeNodesCount}
+          totalCount={graphStats.totalNodesCount}
+          isReliving={isReliving}
+          onToggleRelive={() => (isReliving ? exitRelive() : startRelive())}
+        />
+      )}
 
       {/* Slide-Over Quick-Spar Copilot Drawer */}
       <QuickSparDrawer
@@ -379,6 +513,58 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         />
       )}
 
+      {isWebClipperOpen && (
+        <div
+          data-testid="web-clipper-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={() => setIsWebClipperOpen(false)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#0c0d18]/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-3 shadow-[0_20px_60px_rgba(0,0,0,0.85)]"
+            onClick={e => {
+              e.stopPropagation()
+              const target = e.target as HTMLElement | null
+              if (target?.closest('[data-testid="web-clipper-view-brain"]')) {
+                setIsWebClipperOpen(false)
+              }
+            }}
+          >
+            <div className="flex items-center justify-between px-1 pb-2">
+              <span className="font-mono text-[11px] tracking-[0.18em] uppercase text-cyan-300/80">
+                Web Clipper
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsWebClipperOpen(false)}
+                aria-label="Close Web Clipper"
+                data-testid="web-clipper-modal-close"
+                className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center text-xs transition-colors cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <WebClipperCard
+              compact
+              onClipSuccess={result => {
+                window.dispatchEvent(
+                  new CustomEvent('vb:graph-updated', {
+                    detail: { createdEntities: result.createdEntities },
+                  })
+                )
+              }}
+              onViewInBrain={focusId => {
+                if (focusId) {
+                  setFocusRequest({ id: focusId, name: focusId, nonce: Date.now() })
+                  setHighlightedEntities([focusId])
+                }
+                setIsWebClipperOpen(false)
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      <BrainDropzone disabled={isAnyOverlayOpen} />
       <FloatingAddButton />
       <Navigation />
     </main>

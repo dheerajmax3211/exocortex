@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
+export async function GET() {
+  return NextResponse.json({
+    available: Boolean(process.env.OPENAI_API_KEY || process.env.GROQ_API_KEY),
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();

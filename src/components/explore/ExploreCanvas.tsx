@@ -86,7 +86,7 @@ interface ExploreCanvasProps {
   focusedLobe?: BrainLobeId | null;
   onFocusLobe?: (lobe: BrainLobeId | null) => void;
   graphRefreshToken?: number;
-  onGraphLoaded?: (stats: { nodeCount: number; edgeCount: number }) => void;
+  onGraphLoaded?: (stats: { nodeCount: number; edgeCount: number; nodes?: any[] }) => void;
   activeLens?: NeuralLens;
   temporalThreshold?: number | null;
   highlightedEntityNames?: string[];
@@ -722,6 +722,21 @@ export default function ExploreCanvas({
         onGraphLoadedRef.current?.({
           nodeCount: positionedNodes.length,
           edgeCount: enrichedLinks.length,
+          nodes: positionedNodes.map((n) => ({
+            id: n.id,
+            name: n.name,
+            type: n.type,
+            summary: n.summary,
+            brainLobe: n.lobeId ?? n.brainLobe,
+            isUser: n.isUser,
+            isDomainHub: n.isDomainHub,
+            isCategory: n.isCategory,
+            isTension: n.isTension,
+            tensionHeadline: n.tensionHeadline,
+            connectionCount: n.connectionCount,
+            startDate: n.startDate,
+            createdAt: n.createdAt,
+          })),
         });
       } catch (err) {
         console.error('Failed to load graph:', err);
@@ -1072,19 +1087,19 @@ export default function ExploreCanvas({
     const fg = fgRef.current;
 
     fg.d3Force?.('charge')?.strength((node: Graph3DNode) => {
-      if (node.isUser) return -120;
-      if (node.nodeRole === 'hub' || node.isDomainHub) return -75;
-      if (node.nodeRole === 'category' || node.isCategory) return -40;
-      return -22 - Math.min(18, (node.connectionCount || 0) * 2);
+      if (node.isUser) return -160;
+      if (node.nodeRole === 'hub' || node.isDomainHub) return -110;
+      if (node.nodeRole === 'category' || node.isCategory) return -65;
+      return -36 - Math.min(24, (node.connectionCount || 0) * 3);
     });
 
     fg.d3Force?.('link')?.distance((link: any) => {
       const src = typeof link.source === 'object' ? link.source : null;
       const tgt = typeof link.target === 'object' ? link.target : null;
-      if (src?.isUser || tgt?.isUser) return 48;
-      if (src?.isDomainHub || tgt?.isDomainHub) return 28;
-      if (src?.isCategory || tgt?.isCategory) return 18;
-      return 14;
+      if (src?.isUser || tgt?.isUser) return 54;
+      if (src?.isDomainHub || tgt?.isDomainHub) return 34;
+      if (src?.isCategory || tgt?.isCategory) return 24;
+      return 18;
     });
 
     fg.d3Force?.('center')?.strength(0.02);
@@ -1756,13 +1771,13 @@ export default function ExploreCanvas({
       else if (isDomainHub) colorHex = lobeColor;
       else if (isCategory) colorHex = lobeColor;
 
-      let baseRadius = Math.max(1.5, Math.min(3.0, 1.5 + (node.connectionCount || 0) * 0.18));
-      if (isUser) baseRadius = 5.2;
-      else if (isDomainHub) baseRadius = 3.5;
-      else if (isCategory) baseRadius = 2.5;
+      let baseRadius = Math.max(0.75, Math.min(1.45, 0.75 + (node.connectionCount || 0) * 0.09));
+      if (isUser) baseRadius = 3.2;
+      else if (isDomainHub) baseRadius = 2.1;
+      else if (isCategory) baseRadius = 1.45;
 
       if (isThisActiveNode) {
-        baseRadius *= 1.24;
+        baseRadius *= 1.28;
       }
 
       const phase = ((hashString(node.id || node.name || '0') % 1000) / 1000) * Math.PI * 2;
@@ -2059,15 +2074,18 @@ export default function ExploreCanvas({
         group.add(tensionMesh);
       }
 
-      // 5. Floating Typography Labels
+      // 5. Floating Typography Labels (decluttered: only show leaf labels on hover/focus, lobe-focus, or high centrality)
       const shouldShowLabel =
         isUser ||
         isDomainHub ||
-        isCategory ||
         isThisActiveNode ||
         isHighlighted ||
         isConnectedNeighbor ||
-        (!isFocusActive && isLensMatch && isLobeMatch && (node.connectionCount || 0) >= 1);
+        (isCategory && (!isFocusActive || isLobeMatch)) ||
+        (!isFocusActive &&
+          isLensMatch &&
+          isLobeMatch &&
+          (focusedLobe ? (node.connectionCount || 0) >= 2 : (node.connectionCount || 0) >= 3));
 
       if (shouldShowLabel) {
         const sprite = new SpriteText(node.name || node.id);
@@ -2085,7 +2103,7 @@ export default function ExploreCanvas({
 
         sprite.textHeight =
           (isThisActiveNode || isHighlighted ? 1.25 : 1.0) *
-          (isUser ? 3.2 : isDomainHub ? 2.4 : isCategory ? 1.85 : 1.4);
+          (isUser ? 2.2 : isDomainHub ? 1.65 : isCategory ? 1.25 : 0.95);
         sprite.fontSize = 90;
         sprite.fontWeight = isHighlighted ? '700' : '600';
         sprite.strokeWidth = 1.8;
@@ -2095,7 +2113,7 @@ export default function ExploreCanvas({
         sprite.padding = 0;
         sprite.position.set(
           0,
-          baseRadius + (isUser ? 4.2 : isDomainHub ? 3.2 : isCategory ? 2.5 : 1.8),
+          baseRadius + (isUser ? 2.8 : isDomainHub ? 2.1 : isCategory ? 1.6 : 1.15),
           0
         );
         group.add(sprite);
@@ -2242,11 +2260,11 @@ export default function ExploreCanvas({
       const srcId = typeof link.source === 'object' ? link.source.id : link.source;
       const tgtId = typeof link.target === 'object' ? link.target.id : link.target;
       if (activeFocusNode && (srcId === activeFocusNode.id || tgtId === activeFocusNode.id)) {
-        return 2.0;
+        return 0.45;
       }
-      if (link.__isTensionLink) return 0.7;
-      if (link.__isCrossLobe) return 0.55;
-      return 0.35;
+      if (link.__isTensionLink) return 0.32;
+      if (link.__isCrossLobe) return 0.24;
+      return 0.15;
     },
     [activeFocusNode, isLinkFuture]
   );
@@ -2293,7 +2311,7 @@ export default function ExploreCanvas({
         const srcId = typeof link.source === 'object' ? link.source.id : link.source;
         const tgtId = typeof link.target === 'object' ? link.target.id : link.target;
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
-          return 2.0;
+          return 0.75;
         }
       }
       return link.__particleWidth ?? 1.1;

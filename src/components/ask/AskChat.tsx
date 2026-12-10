@@ -4,6 +4,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { AudioRecorder } from '@/components/add/AudioRecorder';
 import { BRAIN_LOBES, type EntityCitation } from '@/lib/graph/neural-atlas';
+import {
+  markTtsUnreliable,
+  subscribeMicVerified,
+  subscribeTtsVerified,
+} from '@/lib/voice-support';
 
 interface Message {
   id: string;
@@ -23,7 +28,8 @@ export default function AskChat() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [speakAsMe, setSpeakAsMe] = useState(true);
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
-  const [speechSupported, setSpeechSupported] = useState(false);
+  const [ttsVerified, setTtsVerified] = useState(false);
+  const [micVerified, setMicVerified] = useState(false);
 
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -33,14 +39,6 @@ export default function AskChat() {
     if (saved !== null) {
       setSpeakAsMe(saved === 'true');
     }
-    const supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
-    setSpeechSupported(supported);
-    if (supported) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.getVoices();
-      };
-    }
 
     try {
       const savedMessages = sessionStorage.getItem('virtual_twin_messages');
@@ -48,6 +46,20 @@ export default function AskChat() {
         setMessages(JSON.parse(savedMessages));
       }
     } catch {}
+
+    const unsubTts = subscribeTtsVerified((verified) => {
+      setTtsVerified(verified);
+      if (!verified && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        setActiveSpeechId(null);
+      }
+    });
+    const unsubMic = subscribeMicVerified(setMicVerified);
+
+    return () => {
+      unsubTts();
+      unsubMic();
+    };
   }, []);
 
   useEffect(() => {
@@ -61,7 +73,7 @@ export default function AskChat() {
   }, [messages]);
 
   const handleClearChat = () => {
-    if (activeSpeechId) {
+    if (activeSpeechId && typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       setActiveSpeechId(null);
     }
@@ -82,7 +94,7 @@ export default function AskChat() {
   }, [messages, isLoading]);
 
   const handleSpeakText = (messageId: string, text: string) => {
-    if (!speechSupported) return;
+    if (!ttsVerified) return;
 
     if (activeSpeechId === messageId) {
       window.speechSynthesis.cancel();
@@ -121,7 +133,10 @@ export default function AskChat() {
     }
 
     utterance.onend = () => setActiveSpeechId(null);
-    utterance.onerror = () => setActiveSpeechId(null);
+    utterance.onerror = () => {
+      markTtsUnreliable();
+      setActiveSpeechId(null);
+    };
 
     window.speechSynthesis.speak(utterance);
     setActiveSpeechId(messageId);
@@ -406,7 +421,14 @@ export default function AskChat() {
               </div>
               <h2 className="text-2xl font-serif text-white font-medium tracking-tight">Cognitive Sparring Deck</h2>
               <p className="text-xs font-mono text-white/50 max-w-md mt-1.5 leading-relaxed">
-                Direct neural interface with your episodic memory graph, subconscious life vectors, and mental models. Speak, upload images, or listen to thoughts out loud.
+                Direct neural interface with your episodic memory graph, subconscious life vectors, and mental models.{' '}
+                {micVerified && ttsVerified
+                  ? 'Speak, upload images, or listen to thoughts out loud.'
+                  : micVerified
+                    ? 'Speak, type, or upload images to spar.'
+                    : ttsVerified
+                      ? 'Upload images or listen to thoughts out loud.'
+                      : 'Type a prompt or upload images to spar.'}
               </p>
             </div>
 
@@ -487,9 +509,9 @@ export default function AskChat() {
                 )}
 
                 {/* Voice speech button & citations for assistant answers */}
-                {msg.role === 'assistant' && (
+                {msg.role === 'assistant' && (ttsVerified || (msg.citations && msg.citations.length > 0)) && (
                   <div className="mt-3.5 pt-3 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
-                    {speechSupported ? (
+                    {ttsVerified && (
                       <button
                         onClick={() => handleSpeakText(msg.id, msg.content)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono transition-all ${
@@ -514,7 +536,7 @@ export default function AskChat() {
                           </>
                         )}
                       </button>
-                    ) : <div />}
+                    )}
 
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="flex gap-1.5 flex-wrap items-center">
@@ -604,21 +626,30 @@ export default function AskChat() {
           </button>
 
           {/* Voice Audio Recorder */}
-          <div className="shrink-0">
-            <AudioRecorder 
-              onTranscription={(transcript) => {
-                setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
-              }}
-              isProcessing={isLoading}
-            />
-          </div>
+          {micVerified && (
+            <div className="shrink-0">
+              <AudioRecorder 
+                onTranscription={(transcript) => {
+                  setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+                }}
+                isProcessing={isLoading}
+                onUnavailable={() => setMicVerified(false)}
+              />
+            </div>
+          )}
 
           {/* Text Input */}
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={attachedImage ? "How's this person / would I like them?" : "Spar with your digital twin or speak..."}
+            placeholder={
+              attachedImage
+                ? "How's this person / would I like them?"
+                : micVerified
+                  ? 'Spar with your digital twin or speak...'
+                  : 'Spar with your digital twin...'
+            }
             className="flex-1 bg-transparent px-3 py-2 text-white placeholder-white/30 focus:outline-none text-sm font-sans"
           />
 

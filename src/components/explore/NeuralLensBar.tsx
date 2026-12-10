@@ -42,7 +42,7 @@ export default function NeuralLensBar({
   };
 
   return (
-    <div className="fixed top-20 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center gap-1.5 max-w-[94vw]">
+    <div className="fixed top-16 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center gap-1.5 max-w-[94vw]">
       <div className="bg-black/45 hover:bg-black/60 backdrop-blur-2xl border border-white/10 rounded-full px-1.5 py-1 flex items-center gap-1 shadow-[0_8px_32px_rgba(0,0,0,0.5)] transition-all">
         {LENSES.map(lens => {
           const isActive = activeLens === lens.id;

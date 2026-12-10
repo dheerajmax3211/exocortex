@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import { playScrubTone } from '@/lib/audio/soundscapes';
 
 interface TemporalScrubberProps {
@@ -12,6 +12,8 @@ interface TemporalScrubberProps {
   onTogglePlay: () => void;
   activeCount: number;
   totalCount: number;
+  isReliving?: boolean;
+  onToggleRelive?: () => void;
 }
 
 export default function TemporalScrubber({
@@ -22,11 +24,10 @@ export default function TemporalScrubber({
   isPlaying,
   onTogglePlay,
   activeCount,
-  totalCount
+  totalCount,
+  isReliving = false,
+  onToggleRelive
 }: TemporalScrubberProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const isDraggingRef = useRef(false);
-
   // Format timestamp into human-readable month/year
   const formatDate = (ts: number) => {
     const d = new Date(ts);
@@ -45,7 +46,7 @@ export default function TemporalScrubber({
   };
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center">
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center">
       {/* Compact / Expanded Glass Visor */}
       <div className="bg-black/60 hover:bg-black/75 backdrop-blur-2xl border border-white/15 rounded-full px-4 py-2 text-white shadow-[0_12px_40px_rgba(0,0,0,0.6)] flex items-center gap-3 transition-all duration-300">
         {/* Play/Pause Auto-Evolution Button */}
@@ -107,6 +108,22 @@ export default function TemporalScrubber({
         >
           NOW
         </button>
+
+        {/* Relive Story Mode button */}
+        {onToggleRelive && (
+          <button
+            onClick={onToggleRelive}
+            className={`px-3 py-1 rounded-full text-[10px] font-mono tracking-wider transition-all flex items-center gap-1 border ${
+              isReliving
+                ? 'bg-cyan-500 text-black border-cyan-300 font-bold shadow-[0_0_15px_#00f0ff]'
+                : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/35'
+            }`}
+            title="Cinematic Relive Story Tour across your memories"
+          >
+            <span>✦</span>
+            <span className="hidden sm:inline">{isReliving ? 'RELIVING' : 'RELIVE'}</span>
+          </button>
+        )}
       </div>
 
       <div className="text-[9px] font-mono tracking-[0.2em] text-white/40 mt-1 uppercase">

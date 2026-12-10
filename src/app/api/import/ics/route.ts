@@ -12,6 +12,18 @@ interface ParsedEvent {
 function parseIcsDate(raw: string): string | null {
   const m = raw.trim().match(/^(\d{4})(\d{2})(\d{2})/);
   if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (
+    d.getUTCFullYear() !== year ||
+    d.getUTCMonth() !== month - 1 ||
+    d.getUTCDate() !== day
+  ) {
+    return null;
+  }
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
@@ -23,7 +35,8 @@ function parseIcsEvents(icsText: string): ParsedEvent[] {
 
   for (const block of blocks) {
     const endIdx = block.search(/END:VEVENT/i);
-    const body = endIdx >= 0 ? block.slice(0, endIdx) : block;
+    const rawBody = endIdx >= 0 ? block.slice(0, endIdx) : block;
+    const body = rawBody.replace(/BEGIN:VALARM[\s\S]*?END:VALARM/gi, '');
 
     const getField = (key: string) => {
       const re = new RegExp(`^${key}(?:;[^:]*)?:(.*)$`, 'im');
@@ -56,7 +69,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { icsText } = await req.json();
+    let body: { icsText?: unknown };
+    try {
+      body = (await req.json()) as { icsText?: unknown };
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
+    const icsText = body?.icsText;
     if (!icsText || typeof icsText !== 'string') {
       return NextResponse.json({ error: 'icsText is required' }, { status: 400 });
     }
@@ -79,9 +98,19 @@ export async function POST(req: Request) {
       entityByName.set(e.name.toLowerCase().trim(), e.id);
     }
 
+    const newlyCreatedIds: string[] = [];
+    const newlyCreatedSet = new Set<string>();
+    const touchedIds = new Set<string>();
+
     const ensureEntity = async (name: string, type: string, summary: string | null, entryId: string, startDate: string | null) => {
       const key = name.toLowerCase().trim();
-      if (entityByName.has(key)) return entityByName.get(key)!;
+      if (entityByName.has(key)) {
+        const existingId = entityByName.get(key)!;
+        if (existingId !== me.id) {
+          touchedIds.add(existingId);
+        }
+        return existingId;
+      }
 
       const { data: inserted, error } = await supabase
         .from('entities')
@@ -100,6 +129,13 @@ export async function POST(req: Request) {
 
       if (error || !inserted) throw error || new Error(`Failed creating entity ${name}`);
       entityByName.set(key, inserted.id);
+      if (inserted.id !== me.id) {
+        if (!newlyCreatedSet.has(inserted.id)) {
+          newlyCreatedSet.add(inserted.id);
+          newlyCreatedIds.push(inserted.id);
+        }
+        touchedIds.add(inserted.id);
+      }
       return inserted.id;
     };
 
@@ -149,9 +185,13 @@ export async function POST(req: Request) {
       }
     }
 
+    const createdEntities =
+      newlyCreatedIds.length > 0 ? newlyCreatedIds : Array.from(touchedIds);
+
     return NextResponse.json({
       success: true,
       importedEvents,
+      createdEntities,
       message: `Imported ${importedEvents} calendar events onto your 4D timeline & brain!`,
     });
   } catch (err: any) {
