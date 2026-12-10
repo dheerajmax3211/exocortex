@@ -104,7 +104,7 @@ export const DOMAIN_HUB_DEFINITIONS = [
   {
     name: 'Food Preferences',
     aliases: ['food preferences', 'food', 'diet', 'cuisine', 'meals', 'nutrition', 'dishes', 'comfort foods'],
-    summary: 'South Indian cuisine staples, favorite dishes, and avoided foods',
+    summary: 'Favorite cuisines, comfort dishes, restaurants, and avoided foods',
     defaultRelation: 'has_preference',
     hub_id: 'hub_food_prefs'
   },
@@ -150,7 +150,7 @@ export const CATEGORY_DEFINITIONS = [
   { name: 'Budget & Spending', domain: 'Finance & Wealth', relation: 'budget', summary: 'Budget and spending categories', cat_id: 'cat_budget' },
   { name: 'Destinations & Cities', domain: 'Travel & Places', relation: 'destination', summary: 'Travel destinations and cities', cat_id: 'cat_destinations' },
   { name: 'Trips & Vacations', domain: 'Travel & Places', relation: 'trip', summary: 'Vacations and travel itineraries', cat_id: 'cat_trips' },
-  { name: 'Favorite Dishes', domain: 'Food Preferences', relation: 'favorite_dish', summary: 'Beloved comfort foods and staple South Indian dishes', cat_id: 'cat_fav_dishes' },
+  { name: 'Favorite Dishes', domain: 'Food Preferences', relation: 'favorite_dish', summary: 'Beloved comfort foods and favorite dishes', cat_id: 'cat_fav_dishes' },
   { name: 'Avoided Foods', domain: 'Food Preferences', relation: 'avoids', summary: 'Disliked vegetables and avoided ingredients', cat_id: 'cat_avoided_foods' },
   { name: 'Restaurants & Cafes', domain: 'Food Preferences', relation: 'restaurant', summary: 'Dining out and restaurants', cat_id: 'cat_restaurants' },
   { name: 'Target Countries', domain: 'International Relocation', relation: 'target_country', summary: 'Destination countries for relocation and career expansion', cat_id: 'cat_target_countries' },
@@ -288,6 +288,47 @@ export async function restructureHierarchicalExtraction(
     }
   };
 
+  const TYPE_DEFAULT_CATEGORY: Record<string, string> = {
+    person: 'Personal Connections',
+    place: 'Destinations & Cities',
+    restaurant: 'Restaurants & Cafes',
+    dish: 'Favorite Dishes',
+    movie: 'Films & Cinema',
+    show: 'Television & Series',
+    book: 'Audiobooks & Literature',
+    school: 'Tech Stack & Skills',
+    org: 'Colleagues & Network',
+    item: 'Computing Hardware',
+    event: 'Self-Reflection & Goals',
+    period: 'Self-Reflection & Goals',
+    other: 'Self-Reflection & Goals',
+  };
+
+  const attachToCategory = (ent: RawEntity, catDef: typeof CATEGORY_DEFINITIONS[0]) => {
+    const domHubDef = DOMAIN_HUB_DEFINITIONS.find(d => d.name === catDef.domain)!;
+
+    const hubNode = getOrCreateNode(
+      domHubDef.hub_id,
+      domHubDef.name,
+      'other',
+      domHubDef.summary,
+      { is_domain_hub: true, level: 1 }
+    );
+    addEdgeIfMissing('me', hubNode.temp_id, domHubDef.defaultRelation);
+
+    const catNode = getOrCreateNode(
+      catDef.cat_id,
+      catDef.name,
+      'other',
+      catDef.summary,
+      { is_category: true, domain: catDef.domain, level: 2 }
+    );
+    addEdgeIfMissing(hubNode.temp_id, catNode.temp_id, 'category');
+
+    removeDirectMeEdge(ent.temp_id);
+    addEdgeIfMissing(catNode.temp_id, ent.temp_id, catDef.relation);
+  };
+
   // Pre-compute embeddings for categories
   const categoryEmbeddings = await Promise.all(
     CATEGORY_DEFINITIONS.map(async cat => {
@@ -296,16 +337,16 @@ export async function restructureHierarchicalExtraction(
     })
   );
 
-  // Filter out nodes that should not be dynamically classified
+  // Filter out nodes that should not be dynamically classified by embedding
   const unclassifiedEntities = newEntities.filter(e => 
     e.temp_id !== 'me' && 
     !isDomainHubName(e.name) && 
     !isCategoryName(e.name) &&
     !e.props?.is_domain_hub &&
     !e.props?.is_category &&
-    e.type !== 'person' && // Keep people independent unless matched
-    e.type !== 'place' &&  // Geographic handled separately
-    e.type !== 'event'     // Events handled separately
+    e.type !== 'person' && // People handled by anchor/work/personal rules below
+    e.type !== 'place' &&  // Geographic handled separately + fallback
+    e.type !== 'event'     // Events handled separately + fallback
   );
 
   // Dynamically Classify Entities
@@ -324,47 +365,25 @@ export async function restructureHierarchicalExtraction(
       }
     }
 
-    // Connect to best category if similarity is acceptable
-    if (bestCat && bestScore > 0.4) {
-      const domHubDef = DOMAIN_HUB_DEFINITIONS.find(d => d.name === bestCat.domain)!;
-      
-      const hubNode = getOrCreateNode(
-        domHubDef.hub_id, 
-        domHubDef.name, 
-        'other', 
-        domHubDef.summary, 
-        { is_domain_hub: true, level: 1 }
-      );
-      addEdgeIfMissing('me', hubNode.temp_id, domHubDef.defaultRelation);
-
-      const catNode = getOrCreateNode(
-        bestCat.cat_id, 
-        bestCat.name, 
-        'other', 
-        bestCat.summary, 
-        { is_category: true, domain: bestCat.domain, level: 2 }
-      );
-      addEdgeIfMissing(hubNode.temp_id, catNode.temp_id, 'category');
-
-      removeDirectMeEdge(ent.temp_id);
-      addEdgeIfMissing(catNode.temp_id, ent.temp_id, bestCat.relation);
+    // Connect to best category if similarity is acceptable, else fallback by entity type
+    if (bestCat && bestScore > 0.35) {
+      attachToCategory(ent, bestCat);
+    } else {
+      const fallbackCatName = TYPE_DEFAULT_CATEGORY[ent.type] || 'Self-Reflection & Goals';
+      const fallbackCat = CATEGORY_DEFINITIONS.find(c => c.name === fallbackCatName);
+      if (fallbackCat) {
+        attachToCategory(ent, fallbackCat);
+      }
     }
   }
 
   // =========================================================================
-  // Geographic Hierarchy (Keep)
+  // Geographic Containment (Dynamic city/region nesting if present)
   // =========================================================================
-  const karnataka = newEntities.find(e => e.name.toLowerCase() === 'karnataka');
-  const bangalore = newEntities.find(e => e.name.toLowerCase() === 'bangalore' || e.name.toLowerCase() === 'bengaluru');
-  const mysore = newEntities.find(e => e.name.toLowerCase() === 'mysore' || e.name.toLowerCase() === 'mysuru');
-
-  if (karnataka) {
-    if (bangalore) {
-      addEdgeIfMissing(karnataka.temp_id, bangalore.temp_id, 'contains_city');
-    }
-    if (mysore) {
-      addEdgeIfMissing(karnataka.temp_id, mysore.temp_id, 'contains_city');
-      removeDirectMeEdge(mysore.temp_id);
+  for (const edge of newEdges) {
+    if (edge.relation === 'located_in' || edge.relation === 'contains_city' || edge.relation === 'part_of') {
+      const childId = edge.relation === 'contains_city' ? edge.dst_temp_id : edge.src_temp_id;
+      removeDirectMeEdge(childId);
     }
   }
 
@@ -403,13 +422,43 @@ export async function restructureHierarchicalExtraction(
 
   const isPermittedDirectAnchor = (ent: RawEntity): boolean => {
     if (domainHubIds.has(ent.temp_id) || isDomainHubName(ent.name)) return true;
-    if (ent.type === 'person' && /parents|mother|father|mom|dad|wife|husband|brother|sister/i.test(ent.name)) return true;
-    if (ent.type === 'org' && /neustar|transunion/i.test(ent.name)) return true;
-    if (ent.type === 'place' && /bangalore|bengaluru|karnataka/i.test(ent.name)) return true;
+    if (ent.type === 'person' && /parents|mother|father|mom|dad|wife|husband|partner|brother|sister/i.test(ent.name)) return true;
+    if (ent.type === 'org' && /employer|company|workplace/i.test(ent.summary || '')) return true;
+    if (ent.type === 'place' && /hometown|home city|residence/i.test(ent.summary || '')) return true;
     if (ent.type === 'event' && /trip|vacation|wedding|graduation|birth/i.test(ent.name)) return true;
     if (ent.name.toLowerCase().includes('reflection') || ent.name.toLowerCase().includes('reset')) return true;
     return false;
   };
+
+  // ZERO-ISLAND GUARANTEE: Any non-anchor entity still lacking a non-'me' parent
+  // gets routed to its semantic/type default category so it is never orphaned.
+  for (const ent of newEntities) {
+    if (
+      ent.temp_id === 'me' ||
+      domainHubIds.has(ent.temp_id) ||
+      categoryNodeIds.has(ent.temp_id) ||
+      isDomainHubName(ent.name) ||
+      isCategoryName(ent.name) ||
+      isPermittedDirectAnchor(ent) ||
+      entitiesWithHierarchyParent.has(ent.temp_id)
+    ) {
+      continue;
+    }
+
+    let fallbackCatName = TYPE_DEFAULT_CATEGORY[ent.type] || 'Self-Reflection & Goals';
+    if (ent.type === 'person' && /colleague|coworker|manager|lead|engineer|team|work/i.test(ent.summary || '')) {
+      fallbackCatName = 'Colleagues & Network';
+    } else if (ent.type === 'event' && /trip|travel|flight|vacation|trek/i.test(`${ent.name} ${ent.summary || ''}`)) {
+      fallbackCatName = 'Trips & Vacations';
+    }
+
+    const fallbackCat = CATEGORY_DEFINITIONS.find(c => c.name === fallbackCatName);
+    if (fallbackCat) {
+      attachToCategory(ent, fallbackCat);
+      entitiesWithHierarchyParent.add(ent.temp_id);
+      categoryNodeIds.add(fallbackCat.cat_id);
+    }
+  }
 
   const finalEdges: RawEdge[] = [];
   for (const edge of newEdges) {

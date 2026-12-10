@@ -1,38 +1,43 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import type { CameraMode, CameraAngles } from '@/lib/graph/neural-atlas';
 
 interface HUDProps {
   nodeCount?: number;
   edgeCount?: number;
+  refreshToken?: number;
   onSearchClick?: () => void;
   onTodayClick?: () => void;
   onOpenMind?: () => void;
   onOpenSimulator?: () => void;
   onOpenQuickSpar?: () => void;
+  cameraMode?: CameraMode;
+  onChangeCameraMode?: (mode: CameraMode) => void;
+  cameraAngles?: CameraAngles;
 }
 
 export default function HUD({ 
   nodeCount = 0, 
   edgeCount = 0, 
+  refreshToken = 0,
   onSearchClick, 
   onTodayClick,
   onOpenMind,
   onOpenSimulator,
-  onOpenQuickSpar
+  onOpenQuickSpar,
+  cameraMode = 'orbit',
+  onChangeCameraMode,
+  cameraAngles = { yawDeg: 0, pitchDeg: 0 },
 }: HUDProps) {
-  const [greeting, setGreeting] = useState('Good day');
   const [pulseThought, setPulseThought] = useState<string | null>(null);
   
   useEffect(() => {
-    const hour = new Date().getHours();
-    if (hour < 12) setGreeting('Good morning');
-    else if (hour < 18) setGreeting('Good afternoon');
-    else setGreeting('Good evening');
-
+    let cancelled = false;
     fetch('/api/mind-state')
       .then(res => res.json())
       .then(data => {
+        if (cancelled) return;
         if (data?.tensions?.length > 0) {
           setPulseThought(`⚡ Spar: ${data.tensions[0].headline}`);
         } else if (data?.vectors?.daily_thought) {
@@ -40,26 +45,36 @@ export default function HUD({
         }
       })
       .catch(() => {});
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshToken]);
+
+  const rawYaw = Math.round(((cameraAngles.yawDeg % 360) + 360) % 360) % 360;
+  const yawDeg = rawYaw === 0 ? 0 : rawYaw;
+  const rawPitch = Math.round(cameraAngles.pitchDeg);
+  const pitchDeg = rawPitch === 0 ? 0 : rawPitch;
+  const modeLabel = cameraMode === 'inside' ? 'INSIDE 360°' : 'ORBIT';
+  const pitchLabel = pitchDeg >= 0 ? `+${pitchDeg}` : `${pitchDeg}`;
 
   return (
     <header className="fixed top-0 left-0 w-full z-20 pointer-events-none">
       <div 
-        className="bg-black/35 backdrop-blur-2xl border-b border-white/10 text-white flex items-center justify-between pointer-events-auto transition-all"
+        className="bg-black/35 backdrop-blur-2xl border-b border-white/10 text-white flex items-center justify-between gap-2 pointer-events-auto transition-all"
         style={{
-          paddingTop: 'calc(env(safe-area-inset-top) + 0.75rem)',
-          paddingBottom: '0.75rem',
-          paddingLeft: 'calc(env(safe-area-inset-left) + 1.25rem)',
-          paddingRight: 'calc(env(safe-area-inset-right) + 1.25rem)',
+          paddingTop: 'calc(env(safe-area-inset-top) + 0.625rem)',
+          paddingBottom: '0.625rem',
+          paddingLeft: 'calc(env(safe-area-inset-left) + 1rem)',
+          paddingRight: 'calc(env(safe-area-inset-right) + 1rem)',
         }}
       >
         {/* Left: Telemetry & Consciousness Status */}
-        <div className="flex items-center gap-3 min-w-0 pr-4">
-          <div className="w-8 h-8 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(6,182,212,0.25)] shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee] animate-pulse" />
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center shadow-[0_0_12px_rgba(6,182,212,0.25)] shrink-0">
+            <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee] animate-pulse" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="font-mono text-[10px] tracking-[0.2em] uppercase font-semibold text-cyan-400">
                 EXOCORTEX
               </span>
@@ -78,25 +93,71 @@ export default function HUD({
           </div>
         </div>
 
-        {/* Center: Live Alter-Ego Sparring Ticker */}
-        {pulseThought && onOpenMind && (
-          <button
-            onClick={onOpenMind}
-            className="hidden lg:flex items-center gap-2 max-w-sm xl:max-w-md px-3 py-1.5 rounded-full bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-[11px] font-mono text-indigo-300 hover:text-white transition-all text-left overflow-hidden group cursor-pointer shadow-sm"
-            title="Click to view subconscious sparring analysis"
+        {/* Center: Camera Mode Toggle, Telemetry Readout & Live Alter-Ego Sparring Ticker */}
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            role="group"
+            aria-label="Camera mode"
+            className="bg-black/45 backdrop-blur-xl border border-white/10 rounded-full p-0.5 flex items-center gap-0.5 shrink-0 whitespace-nowrap shadow-[0_4px_16px_rgba(0,0,0,0.4)]"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_6px_#f59e0b] group-hover:animate-ping" />
-            <span className="truncate">{pulseThought}</span>
-          </button>
-        )}
+            <button
+              type="button"
+              onClick={() => onChangeCameraMode?.('orbit')}
+              aria-pressed={cameraMode === 'orbit'}
+              data-testid="camera-mode-orbit"
+              title="Orbit mode"
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono tracking-wider transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                cameraMode === 'orbit'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                  : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              Orbit
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeCameraMode?.('inside')}
+              aria-pressed={cameraMode === 'inside'}
+              data-testid="camera-mode-inside"
+              title="Inside 360° first-person mode"
+              className={`px-2.5 py-1 rounded-full text-[11px] font-mono tracking-wider transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+                cameraMode === 'inside'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                  : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
+              }`}
+            >
+              Inside 360°
+            </button>
+          </div>
+
+          <div
+            data-testid="camera-telemetry-readout"
+            className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 font-mono text-[11px] tracking-wider text-cyan-200/85 tabular-nums shrink-0 whitespace-nowrap"
+          >
+            {modeLabel} · {String(yawDeg).padStart(3, '0')}° / {pitchLabel}°
+          </div>
+
+          {pulseThought && onOpenMind && (
+            <button
+              type="button"
+              onClick={onOpenMind}
+              className="hidden xl:flex items-center gap-1.5 max-w-[220px] 2xl:max-w-sm px-2.5 py-1 rounded-full bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-[11px] font-mono text-indigo-300 hover:text-white transition-all text-left overflow-hidden group cursor-pointer shadow-sm min-w-0"
+              title="Click to view subconscious sparring analysis"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 shadow-[0_0_6px_#f59e0b] group-hover:animate-ping" />
+              <span className="truncate">{pulseThought}</span>
+            </button>
+          )}
+        </div>
 
         {/* Right: Modern Glass Actions */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           {/* Subconscious Mind State & Life Vectors Button */}
           {onOpenMind && (
             <button
+              type="button"
               onClick={onOpenMind}
-              className="px-3 py-1.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-xs font-mono text-indigo-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(99,102,241,0.15)] group"
+              className="px-2.5 py-1 rounded-full bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[11px] font-mono text-indigo-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(99,102,241,0.15)] group shrink-0 whitespace-nowrap"
               aria-label="Subconscious Mind State"
               title="Living Mind State & Life Vectors"
             >
@@ -108,8 +169,9 @@ export default function HUD({
           {/* Decision Simulator Button */}
           {onOpenSimulator && (
             <button
+              type="button"
               onClick={onOpenSimulator}
-              className="px-3 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-xs font-mono text-cyan-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(6,182,212,0.15)]"
+              className="px-2.5 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-[11px] font-mono text-cyan-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(6,182,212,0.15)] shrink-0 whitespace-nowrap"
               aria-label="Decision Simulator"
               title="Run Decision / What-If Simulation"
             >
@@ -120,8 +182,9 @@ export default function HUD({
 
           {onTodayClick && (
             <button 
+              type="button"
               onClick={onTodayClick}
-              className="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-sm"
+              className="px-2.5 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-mono text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap"
               aria-label="Morning Briefing"
               title="Morning Briefing"
             >
@@ -142,8 +205,9 @@ export default function HUD({
 
           {onOpenQuickSpar && (
             <button
+              type="button"
               onClick={onOpenQuickSpar}
-              className="px-3 py-1.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-xs font-mono text-cyan-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(6,182,212,0.2)]"
+              className="px-2.5 py-1 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-[11px] font-mono text-cyan-300 hover:text-white transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(6,182,212,0.2)] shrink-0 whitespace-nowrap"
               aria-label="Quick Spar"
               title="Open Neural Sparring Copilot (Cmd+J)"
             >
@@ -154,12 +218,13 @@ export default function HUD({
           )}
 
           <button 
+            type="button"
             onClick={onSearchClick}
-            className="p-2 sm:px-3 sm:py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-sm"
+            className="p-1.5 sm:px-2.5 sm:py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-mono text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap"
             aria-label="Search entities"
             title="Search entities (Cmd+K)"
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>

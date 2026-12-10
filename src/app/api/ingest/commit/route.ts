@@ -244,9 +244,6 @@ export async function POST(req: Request) {
           value: fact.value,
           entry_id: entry_id,
           valid_from: fact.valid_from || event_date || null,
-          valid_time_start: fact.valid_time_start || null,
-          valid_time_precision: fact.valid_time_precision || 'unknown',
-          supersedes_fact_id: fact.supersedes_fact_id || null
         });
       }
     }
@@ -263,7 +260,7 @@ export async function POST(req: Request) {
     }));
 
     // BATCH DATABASE WRITES (parallel, minimal network round-trips)
-    await Promise.all([
+    const writeResults = await Promise.all([
       newEntitiesToInsert.length > 0
         ? supabase.from('entities').insert(newEntitiesToInsert)
         : Promise.resolve({ error: null }),
@@ -284,6 +281,12 @@ export async function POST(req: Request) {
         event_date: event_date || null
       }).eq('id', entry_id).eq('user_id', user.id)
     ]);
+
+    const writeErrors = writeResults.map((r: any) => r?.error).filter(Boolean);
+    if (writeErrors.length > 0) {
+      console.error('Commit batch write errors:', writeErrors);
+      throw new Error(writeErrors[0].message || 'Database write failed during commit');
+    }
 
     timing.end('graph_commit');
     timing.end('total_commit');

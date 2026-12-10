@@ -6,12 +6,88 @@ import Navigation from '@/components/ui/Navigation';
 import Link from 'next/link';
 
 export default function ImportPage() {
+  const [mode, setMode] = useState<'list' | 'markdown' | 'ics'>('list');
   const [inputText, setInputText] = useState('');
   const [entityType, setEntityType] = useState('movie');
   const [preview, setPreview] = useState<{new: any[], duplicates: any[], total: number} | null>(null);
   const [loading, setLoading] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
+  const [mdNotes, setMdNotes] = useState<Array<{ filename: string; content: string }>>([]);
+  const [mdResult, setMdResult] = useState<string | null>(null);
+  const [icsText, setIcsText] = useState<string>('');
+  const [icsFilename, setIcsFilename] = useState<string | null>(null);
+  const [icsResult, setIcsResult] = useState<string | null>(null);
   const router = useRouter();
+
+  const handleIcsFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIcsFilename(file.name);
+    setIcsText(await file.text());
+    setIcsResult(null);
+  };
+
+  const handleIcsImport = async () => {
+    if (!icsText.trim()) return;
+    setIsCommitting(true);
+    setIcsResult(null);
+    try {
+      const res = await fetch('/api/import/ics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ icsText }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIcsResult(data.message);
+      } else {
+        alert(data.error || 'Calendar import failed.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Calendar import failed.');
+    } finally {
+      setIsCommitting(false);
+    }
+  };
+
+  const handleMarkdownFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).filter(f => f.name.toLowerCase().endsWith('.md'));
+    if (files.length === 0) return;
+
+    const loaded = await Promise.all(
+      files.slice(0, 50).map(async f => ({
+        filename: f.name,
+        content: await f.text(),
+      }))
+    );
+    setMdNotes(loaded);
+    setMdResult(null);
+  };
+
+  const handleMarkdownImport = async () => {
+    if (mdNotes.length === 0) return;
+    setIsCommitting(true);
+    setMdResult(null);
+    try {
+      const res = await fetch('/api/import/markdown', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: mdNotes }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMdResult(data.message);
+      } else {
+        alert(data.error || 'Markdown import failed.');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Markdown import failed.');
+    } finally {
+      setIsCommitting(false);
+    }
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -84,13 +160,119 @@ export default function ImportPage() {
         </div>
 
         <div className="bg-[#12121c] border border-white/10 p-6 rounded-2xl shadow-xl space-y-6">
-          <div>
-            <h1 className="text-2xl font-serif font-bold text-white">Bulk Import</h1>
-            <p className="text-xs text-white/50 mt-1">
-              Paste a list of movies, restaurants, or books to ingest them into your consumed memory set.
-            </p>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div>
+              <h1 className="text-2xl font-serif font-bold text-white">Bulk Import</h1>
+              <p className="text-xs text-white/50 mt-1">
+                {mode === 'list'
+                  ? 'Paste a list of movies, restaurants, or books to ingest them into your consumed memory set.'
+                  : mode === 'markdown'
+                    ? 'Import Obsidian or Markdown (.md) notes with [[wikilinks]], #tags, and YAML frontmatter.'
+                    : 'Import Google or Apple Calendar (.ics) events onto your 4D timeline and brain.'}
+              </p>
+            </div>
+            <div className="flex bg-black/40 border border-white/10 rounded-xl p-1 text-xs font-mono">
+              <button
+                type="button"
+                onClick={() => setMode('list')}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'list' ? 'bg-indigo-600 text-white' : 'text-white/60 hover:text-white'}`}
+              >
+                Lists / CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('markdown')}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'markdown' ? 'bg-cyan-600 text-white' : 'text-white/60 hover:text-white'}`}
+              >
+                Obsidian / .md Vault
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('ics')}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'ics' ? 'bg-amber-600 text-white' : 'text-white/60 hover:text-white'}`}
+              >
+                Calendar (.ics)
+              </button>
+            </div>
           </div>
 
+          {mode === 'ics' ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-mono uppercase text-white/60 mb-2">
+                  Select Calendar Export (.ics)
+                </label>
+                <input
+                  type="file"
+                  accept=".ics"
+                  onChange={handleIcsFile}
+                  className="w-full bg-white/5 border border-white/10 p-3 rounded-xl text-xs text-white/70 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:bg-amber-600/30 file:text-amber-200 hover:file:bg-amber-600/50 cursor-pointer"
+                />
+              </div>
+              {icsFilename && (
+                <div className="bg-white/5 border border-white/10 p-3 rounded-xl text-xs font-mono text-amber-300">
+                  Ready to import: {icsFilename}
+                </div>
+              )}
+              {icsResult && (
+                <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 p-3 rounded-xl text-xs font-mono">
+                  {icsResult}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={handleIcsImport}
+                disabled={isCommitting || !icsText.trim()}
+                className="w-full bg-amber-600 hover:bg-amber-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+              >
+                {isCommitting ? 'Importing Calendar Events...' : 'Import Calendar Events to 4D Brain'}
+              </button>
+            </div>
+          ) : mode === 'markdown' ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-mono uppercase text-white/60 mb-2">
+                  Select Markdown (.md) Notes (up to 50 files)
+                </label>
+                <input
+                  type="file"
+                  accept=".md"
+                  multiple
+                  onChange={handleMarkdownFiles}
+                  className="w-full bg-white/5 border border-white/10 p-3 rounded-xl text-xs text-white/70 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:bg-cyan-600/30 file:text-cyan-200 hover:file:bg-cyan-600/50 cursor-pointer"
+                />
+              </div>
+
+              {mdNotes.length > 0 && (
+                <div className="bg-white/5 border border-white/10 p-4 rounded-xl space-y-2">
+                  <div className="text-xs font-mono text-cyan-300">
+                    {mdNotes.length} Markdown file{mdNotes.length === 1 ? '' : 's'} ready to import:
+                  </div>
+                  <div className="max-h-36 overflow-y-auto space-y-1 text-xs font-mono text-white/70">
+                    {mdNotes.map((n, i) => (
+                      <div key={i} className="truncate">• {n.filename}</div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {mdResult && (
+                <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 p-3 rounded-xl text-xs font-mono">
+                  {mdResult}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleMarkdownImport}
+                disabled={isCommitting || mdNotes.length === 0}
+                className="w-full bg-cyan-600 hover:bg-cyan-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+              >
+                {isCommitting ? 'Importing Markdown Graph...' : `Import ${mdNotes.length} Notes & [[Wikilinks]]`}
+              </button>
+            </div>
+          ) : (
+            <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-mono uppercase text-white/60 mb-2">Category Type</label>
@@ -183,6 +365,8 @@ export default function ImportPage() {
                 {isCommitting ? 'Committing to Brain...' : `Commit ${preview.new.length} New Entities to Memory`}
               </button>
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

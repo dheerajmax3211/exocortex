@@ -6,7 +6,7 @@ import Link from 'next/link'
 
 export default function SettingsPage() {
   const [speakAsMe, setSpeakAsMe] = useState(false)
-  const [autoSave, setAutoSave] = useState(false)
+  const [autoSave, setAutoSave] = useState(true)
   const [theme, setTheme] = useState('dark')
   const [info, setInfo] = useState<any>(null)
   const [isReprocessing, setIsReprocessing] = useState(false)
@@ -14,10 +14,12 @@ export default function SettingsPage() {
   const [isExporting, setIsExporting] = useState(false)
   const [isDreaming, setIsDreaming] = useState(false)
   const [dreamStatus, setDreamStatus] = useState<string | null>(null)
+  const [isTestingLlm, setIsTestingLlm] = useState(false)
+  const [llmHealth, setLlmHealth] = useState<{ ok: boolean; status: string; message: string } | null>(null)
 
   useEffect(() => {
     setSpeakAsMe(localStorage.getItem('speakAsMe') === 'true')
-    setAutoSave(localStorage.getItem('autoSave') === 'true')
+    setAutoSave(localStorage.getItem('autoSave') !== 'false')
     setTheme(localStorage.getItem('theme') || 'dark')
 
     fetch('/api/settings/info')
@@ -25,6 +27,20 @@ export default function SettingsPage() {
       .then(data => setInfo(data))
       .catch(() => {})
   }, [])
+
+  const handleTestLlm = async () => {
+    setIsTestingLlm(true)
+    setLlmHealth(null)
+    try {
+      const res = await fetch('/api/settings/llm-health')
+      const data = await res.json()
+      setLlmHealth(data)
+    } catch (err: any) {
+      setLlmHealth({ ok: false, status: 'error', message: err?.message || 'Connection test failed' })
+    } finally {
+      setIsTestingLlm(false)
+    }
+  }
 
   const handleSpeakAsMeToggle = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.checked
@@ -217,8 +233,29 @@ export default function SettingsPage() {
                   <span className="text-white truncate max-w-[200px]">{info.backupRepo}</span>
                 </div>
 
+                <div className="mt-4 flex items-center justify-between gap-3 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleTestLlm}
+                    disabled={isTestingLlm}
+                    className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-mono text-xs transition-colors disabled:opacity-50"
+                  >
+                    {isTestingLlm ? 'Testing Connection...' : 'Test AI Brain Connection'}
+                  </button>
+                  {llmHealth && (
+                    <span className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border ${
+                      llmHealth.ok
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    }`}>
+                      {llmHealth.ok ? '● ' : '⚠ '}
+                      {llmHealth.message}
+                    </span>
+                  )}
+                </div>
+
                 <div className="mt-4 p-3 rounded-xl bg-white/5 border border-white/5 text-[11px] text-white/60 font-sans">
-                  💡 <span className="font-semibold text-white/80">Local-First Engine:</span> Set <code className="text-indigo-300 font-mono">LLM_PROVIDER=ollama</code> in your <code className="text-indigo-300 font-mono">.env.local</code> to run completely free and offline with Ollama (<code className="text-indigo-300 font-mono">llama3.2</code>, <code className="text-indigo-300 font-mono">qwen2.5</code>).
+                  💡 <span className="font-semibold text-white/80">Works Cloud or Local:</span> Configure <code className="text-indigo-300 font-mono">LLM_PROVIDER</code> (<code className="text-indigo-300 font-mono">openai</code>, <code className="text-indigo-300 font-mono">commandcode</code>, or <code className="text-indigo-300 font-mono">ollama</code>) in your host env vars or <code className="text-indigo-300 font-mono">.env.local</code>.
                 </div>
               </div>
             ) : (

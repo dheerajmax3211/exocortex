@@ -24,6 +24,15 @@ export async function GET(
     const edges = await db.getEdgesForEntity(supabase, id);
     const entries = await db.getEntriesForEntity(supabase, id);
 
+    // Fetch historical / superseded facts for Belief Evolution timeline
+    const { data: factHistory } = await supabase
+      .from('facts')
+      .select('id, key, value, learned_at, invalidated_at')
+      .eq('entity_id', id)
+      .not('invalidated_at', 'is', null)
+      .order('invalidated_at', { ascending: false })
+      .limit(15);
+
     let sentimentScores: any[] = [];
     const entryIds = (entries || []).map((e: any) => e.id);
     if (entryIds.length > 0) {
@@ -42,6 +51,7 @@ export async function GET(
     return NextResponse.json({
       entity,
       facts: facts || [],
+      fact_history: factHistory || [],
       edges: edges || [],
       entries: entries || [],
       sentiment_scores: sentimentScores

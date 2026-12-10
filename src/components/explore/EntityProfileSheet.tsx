@@ -113,6 +113,28 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
               </section>
             )}
 
+            {/* Belief Evolution / Superseded Fact History */}
+            {data?.fact_history && data.fact_history.length > 0 && (
+              <section className="space-y-2">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-amber-300/80">
+                  Belief Evolution (Past Truths)
+                </h3>
+                <div className="space-y-1.5">
+                  {data.fact_history.map((fh: any) => (
+                    <div key={fh.id} className="bg-amber-500/5 border border-amber-500/15 rounded-lg p-2.5 text-xs flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-white/40 font-mono mr-2">{fh.key}:</span>
+                        <span className="text-white/60 line-through">{fh.value}</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-amber-400/70 shrink-0">
+                        superseded {new Date(fh.invalidated_at).toLocaleDateString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Model-Audited Sentiment Grounding */}
             {data?.sentiment_scores && data.sentiment_scores.length > 0 && (
               <section className="space-y-2">

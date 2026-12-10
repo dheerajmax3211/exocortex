@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import HUD from './HUD'
 import ExploreCanvas from './ExploreCanvas'
 import Navigation from '@/components/ui/Navigation'
@@ -14,6 +14,15 @@ import MorningBriefingModal from './MorningBriefingModal'
 import NeuralLensBar, { NeuralLens } from './NeuralLensBar'
 import TemporalScrubber from './TemporalScrubber'
 import QuickSparDrawer from './QuickSparDrawer'
+import OnboardingBanner from './OnboardingBanner'
+import AddMemorySheet from '@/components/add/AddMemorySheet'
+import type {
+  BrainLobeId,
+  CameraMode,
+  CameraAngles,
+  EntityCitation,
+  NodeFocusRequest,
+} from '@/lib/graph/neural-atlas'
 
 interface ExploreViewProps {
   nodeCount: number
@@ -27,8 +36,14 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   const [isSimulatorOpen, setIsSimulatorOpen] = useState(false)
   const [isBriefingOpen, setIsBriefingOpen] = useState(false)
   const [isQuickSparOpen, setIsQuickSparOpen] = useState(false)
+  const [isAddMemoryOpen, setIsAddMemoryOpen] = useState(false)
+  const [isOnboardingDismissed, setIsOnboardingDismissed] = useState(false)
   const [profileEntityId, setProfileEntityId] = useState<string | null>(null)
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState<NodeFocusRequest | null>(null)
+  const [focusedLobe, setFocusedLobe] = useState<BrainLobeId | null>(null)
+  const [graphRefreshToken, setGraphRefreshToken] = useState(0)
+  const [hasLoadedGraph, setHasLoadedGraph] = useState(false)
+  const [liveEdgeCount, setLiveEdgeCount] = useState(edgeCount)
 
   // 4D Chronesthesia Temporal Scrubber state
   const [temporalThreshold, setTemporalThreshold] = useState<number | null>(null)
@@ -43,21 +58,57 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   // Cinematic Auto-Orbit state
   const [isAutoOrbit, setIsAutoOrbit] = useState(true)
 
-  // Real-time graph telemetry
-  const [graphStats, setGraphStats] = useState({
-    minTimestamp: Date.now() - 365 * 24 * 3600 * 1000 * 2,
-    maxTimestamp: Date.now(),
-    activeNodesCount: nodeCount,
-    totalNodesCount: nodeCount,
-    tensionCount: 0,
+  // Camera Mode ("Orbit" vs "Inside 360°") & HUD Angle Telemetry
+  const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
+  const [cameraAngles, setCameraAngles] = useState<CameraAngles>({ yawDeg: 0, pitchDeg: 0 })
+
+  const hasCheckedBriefingRef = useRef(false)
+  const justSeededRef = useRef(false)
+
+  // Live Synaptic Refresh when a memory is saved via FloatingAddButton without full page reload
+  useEffect(() => {
+    const onGraphUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ createdEntities?: string[] }>).detail
+      setGraphRefreshToken(prev => prev + 1)
+      const firstId = detail?.createdEntities?.[0]
+      if (firstId) {
+        setTimeout(() => {
+          setFocusRequest({ id: firstId, nonce: Date.now() })
+        }, 650)
+      }
+    }
+    window.addEventListener('vb:graph-updated', onGraphUpdated)
+    return () => window.removeEventListener('vb:graph-updated', onGraphUpdated)
+  }, [])
+
+  const isAnyOverlayOpen =
+    isSearchOpen ||
+    isOnThisDayOpen ||
+    isMindOpen ||
+    isSimulatorOpen ||
+    isBriefingOpen ||
+    isQuickSparOpen ||
+    isAddMemoryOpen ||
+    Boolean(profileEntityId)
+
+  // Real-time graph telemetry (lazy initializer avoids impure Date.now() during render)
+  const [graphStats, setGraphStats] = useState(() => {
+    const now = Date.now()
+    return {
+      minTimestamp: now - 365 * 24 * 3600 * 1000 * 2,
+      maxTimestamp: now,
+      activeNodesCount: nodeCount,
+      totalNodesCount: nodeCount,
+      tensionCount: 0,
+    }
   })
 
   const handleStatsChange = useCallback((stats: {
-    minTimestamp: number;
-    maxTimestamp: number;
-    activeNodesCount: number;
-    totalNodesCount: number;
-    tensionCount: number;
+    minTimestamp: number
+    maxTimestamp: number
+    activeNodesCount: number
+    totalNodesCount: number
+    tensionCount: number
   }) => {
     setGraphStats(prev => {
       if (
@@ -67,10 +118,54 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         prev.totalNodesCount === stats.totalNodesCount &&
         prev.tensionCount === stats.tensionCount
       ) {
-        return prev;
+        return prev
       }
-      return stats;
-    });
+      return stats
+    })
+  }, [])
+
+  const handleGraphLoaded = useCallback((stats: { nodeCount: number; edgeCount: number }) => {
+    setHasLoadedGraph(true)
+    setLiveEdgeCount(stats.edgeCount)
+    setGraphStats(prev => ({
+      ...prev,
+      totalNodesCount: stats.nodeCount,
+      activeNodesCount:
+        prev.activeNodesCount <= 1 && stats.nodeCount > 1
+          ? stats.nodeCount
+          : prev.activeNodesCount,
+    }))
+  }, [])
+
+  const handleFocusEntity = useCallback((citation: EntityCitation) => {
+    if (!citation.id && !citation.name) return
+    if (citation.name) {
+      setHighlightedEntities([citation.name])
+    }
+    setFocusRequest({
+      ...(citation.id ? { id: citation.id } : {}),
+      ...(citation.name ? { name: citation.name } : {}),
+      nonce: Date.now(),
+    })
+  }, [])
+
+  // Deep-link support: /?focus=<entityIdOrName> from /ask citations
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const focusTarget = params.get('focus')?.trim()
+    if (!focusTarget) return
+
+    setFocusRequest({
+      id: focusTarget,
+      name: focusTarget,
+      nonce: Date.now(),
+    })
+    setHighlightedEntities([focusTarget])
+
+    params.delete('focus')
+    const nextSearch = params.toString()
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+    window.history.replaceState({}, '', cleanUrl)
   }, [])
 
   // Auto-play neural evolution across time
@@ -98,13 +193,17 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     return () => clearInterval(interval)
   }, [isPlayingEvolution, graphStats])
 
-  // Morning briefing retention trigger
+  // Morning briefing retention trigger — strictly gated on populated graph
   useEffect(() => {
-    const todayDate = new Date().toISOString().split('T')[0];
+    if (!hasLoadedGraph || graphStats.totalNodesCount <= 1) return
+    if (hasCheckedBriefingRef.current || justSeededRef.current) return
+    hasCheckedBriefingRef.current = true
+
+    const todayDate = new Date().toISOString().split('T')[0]
     if (localStorage.getItem('lastBriefingSeen') !== todayDate) {
-      setIsBriefingOpen(true);
+      setIsBriefingOpen(true)
     }
-  }, []);
+  }, [hasLoadedGraph, graphStats.totalNodesCount])
 
   // Keyboard shortcuts: Cmd+K (Search), Cmd+J (Quick-Spar Copilot)
   useEffect(() => {
@@ -121,6 +220,13 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [])
 
+  const showOnboarding =
+    hasLoadedGraph && !isOnboardingDismissed && graphStats.totalNodesCount <= 1
+
+  const effectiveNodeCount = hasLoadedGraph
+    ? graphStats.activeNodesCount || graphStats.totalNodesCount
+    : nodeCount
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-between bg-[#030308] text-white overflow-hidden relative selection:bg-cyan-500/30">
       {/* Subtle cosmic vignette & atmosphere */}
@@ -128,39 +234,74 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,rgba(129,140,248,0.05),rgba(0,0,0,0))] pointer-events-none z-10" />
 
       {/* Top Telemetry & Control HUD */}
-      <HUD 
-        nodeCount={graphStats.activeNodesCount || nodeCount} 
-        edgeCount={edgeCount} 
+      <HUD
+        nodeCount={effectiveNodeCount}
+        edgeCount={liveEdgeCount}
+        refreshToken={graphRefreshToken}
         onSearchClick={() => setIsSearchOpen(true)}
         onTodayClick={() => setIsBriefingOpen(true)}
         onOpenMind={() => setIsMindOpen(true)}
         onOpenSimulator={() => setIsSimulatorOpen(true)}
         onOpenQuickSpar={() => setIsQuickSparOpen(prev => !prev)}
+        cameraMode={cameraMode}
+        onChangeCameraMode={setCameraMode}
+        cameraAngles={cameraAngles}
       />
 
-      {/* Floating Multi-Perspective Neural Lens Bar */}
-      <NeuralLensBar 
+      {/* Floating Multi-Perspective Neural Lens & Anatomical Lobe Bar */}
+      <NeuralLensBar
         activeLens={activeLens}
         onSelectLens={setActiveLens}
         tensionCount={graphStats.tensionCount}
+        focusedLobe={focusedLobe}
+        onSelectLobe={setFocusedLobe}
       />
-      
+
       {/* 3D Force-Directed Neural Universe */}
       <div className="absolute inset-0 z-0">
-        <ExploreCanvas 
-          onViewProfile={(id) => setProfileEntityId(id)}
-          focusedNodeId={focusedNodeId}
+        <ExploreCanvas
+          onViewProfile={id => setProfileEntityId(id)}
+          focusRequest={focusRequest}
+          focusedLobe={focusedLobe}
+          onFocusLobe={setFocusedLobe}
+          graphRefreshToken={graphRefreshToken}
+          onGraphLoaded={handleGraphLoaded}
           activeLens={activeLens}
           temporalThreshold={temporalThreshold}
           highlightedEntityNames={highlightedEntities}
           isAutoOrbit={isAutoOrbit}
           onToggleAutoOrbit={() => setIsAutoOrbit(prev => !prev)}
           onStatsChange={handleStatsChange}
+          cameraMode={cameraMode}
+          onChangeCameraMode={setCameraMode}
+          onCameraAnglesChange={setCameraAngles}
+          isInputBlocked={isAnyOverlayOpen}
         />
       </div>
 
+      {/* Empty-State 1-Click Demo Brain Onboarding */}
+      {showOnboarding && (
+        <OnboardingBanner
+          onSeedSuccess={stats => {
+            justSeededRef.current = true
+            setIsOnboardingDismissed(true)
+            if (stats) {
+              setLiveEdgeCount(stats.edgeCount)
+              setGraphStats(prev => ({
+                ...prev,
+                activeNodesCount: stats.nodeCount,
+                totalNodesCount: stats.nodeCount,
+              }))
+            }
+            setGraphRefreshToken(prev => prev + 1)
+          }}
+          onAddMemory={() => setIsAddMemoryOpen(true)}
+          onDismiss={() => setIsOnboardingDismissed(true)}
+        />
+      )}
+
       {/* 4D Chronesthesia Temporal Scrubber Dock */}
-      <TemporalScrubber 
+      <TemporalScrubber
         minTimestamp={graphStats.minTimestamp}
         maxTimestamp={graphStats.maxTimestamp}
         currentTimestamp={temporalThreshold ?? graphStats.maxTimestamp}
@@ -172,19 +313,24 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       />
 
       {/* Slide-Over Quick-Spar Copilot Drawer */}
-      <QuickSparDrawer 
+      <QuickSparDrawer
         isOpen={isQuickSparOpen}
         onClose={() => setIsQuickSparOpen(false)}
-        onHighlightEntities={(entities) => setHighlightedEntities(entities)}
+        onHighlightEntities={entities => setHighlightedEntities(entities)}
+        nodeCount={hasLoadedGraph ? graphStats.totalNodesCount : nodeCount}
+        onFocusEntity={handleFocusEntity}
       />
 
       {/* Search Overlay */}
-      <SearchOverlay 
+      <SearchOverlay
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onSelectNode={(id) => {
+        onSelectNode={id => {
           setIsSearchOpen(false)
-          setFocusedNodeId(id)
+          setFocusRequest({ id, nonce: Date.now() })
+        }}
+        onSelectLobe={lobe => {
+          setFocusedLobe(lobe)
         }}
       />
 
@@ -195,7 +341,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       />
 
       {/* Entity Deep-Dive Profile */}
-      <EntityProfileSheet 
+      <EntityProfileSheet
         entityId={profileEntityId}
         isOpen={!!profileEntityId}
         onClose={() => setProfileEntityId(null)}
@@ -209,6 +355,8 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
           setIsMindOpen(false)
           setIsSimulatorOpen(true)
         }}
+        onFocusEntity={handleFocusEntity}
+        refreshToken={graphRefreshToken}
       />
 
       {/* Monte-Carlo Decision Simulator */}
@@ -223,6 +371,13 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         onClose={() => setIsBriefingOpen(false)}
         onOpenSimulator={() => setIsSimulatorOpen(true)}
       />
+
+      {isAddMemoryOpen && (
+        <AddMemorySheet
+          isOpen={isAddMemoryOpen}
+          onClose={() => setIsAddMemoryOpen(false)}
+        />
+      )}
 
       <FloatingAddButton />
       <Navigation />

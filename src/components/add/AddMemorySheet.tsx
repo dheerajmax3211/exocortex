@@ -18,6 +18,7 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
   const [extractedData, setExtractedData] = useState<any>(null)
   const [isPolling, setIsPolling] = useState(false)
   const [pollStep, setPollStep] = useState(0)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -62,6 +63,7 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
 
   const handleSubmit = async () => {
     if (!text.trim()) return
+    setErrorMessage(null)
     setIsProcessing(true)
 
     try {
@@ -131,14 +133,11 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
         setIsPolling(false)
       }
 
-      const isAutoSave = typeof window !== 'undefined' && localStorage.getItem('autoSave') === 'true'
+      const isAutoSave = typeof window !== 'undefined' && localStorage.getItem('autoSave') !== 'false'
       const extraction = data?.extraction
       const hasQuestions = extraction?.questions && extraction.questions.length > 0
-      const hasAmbiguousEntities = (extraction?.entities || []).some((ent: any) => 
-        ent.match === null && (data?.candidates || []).length > 1
-      )
 
-      if (isAutoSave && !hasQuestions && !hasAmbiguousEntities) {
+      if (isAutoSave && !hasQuestions) {
         const commitRes = await fetch('/api/ingest/commit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -151,17 +150,30 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
           })
         })
         if (commitRes.ok) {
+          const commitJson = await commitRes.json().catch(() => ({}))
           setText('')
           onClose()
-          window.location.reload()
+          if (typeof window !== 'undefined' && window.location.pathname === '/') {
+            window.dispatchEvent(
+              new CustomEvent('vb:graph-updated', {
+                detail: { createdEntities: commitJson.createdEntities || [] }
+              })
+            )
+          } else {
+            window.location.reload()
+          }
           return
         }
+        const commitErr = await commitRes.json().catch(() => ({}))
+        console.warn('Auto-commit failed, falling back to review sheet:', commitErr)
       }
 
       setExtractedData(data)
       setShowReview(true)
-    } catch (err) {
+    } catch (err: any) {
       console.error(err)
+      setIsPolling(false)
+      setErrorMessage(err?.message || 'Failed to save memory. Please try again.')
     } finally {
       setIsProcessing(false)
     }
@@ -214,6 +226,12 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
           className="w-full h-40 resize-none bg-transparent border-none outline-none text-xl md:text-2xl font-inter leading-relaxed placeholder-[var(--muted)] text-[var(--foreground)]"
           disabled={isProcessing}
         />
+
+        {errorMessage && (
+          <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">
+            {errorMessage}
+          </div>
+        )}
 
         <div className="flex items-center justify-between mt-auto pt-4 border-t border-[var(--border)]">
           <AudioRecorder

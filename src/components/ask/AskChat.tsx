@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import { AudioRecorder } from '@/components/add/AudioRecorder';
+import { BRAIN_LOBES, type EntityCitation } from '@/lib/graph/neural-atlas';
 
 interface Message {
   id: string;
@@ -9,6 +11,7 @@ interface Message {
   content: string;
   image?: string;
   citations?: string[];
+  entityCitations?: EntityCitation[];
   isNotRecorded?: boolean;
 }
 
@@ -17,6 +20,7 @@ export default function AskChat() {
   const [input, setInput] = useState('');
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
   const [speakAsMe, setSpeakAsMe] = useState(true);
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -43,7 +47,7 @@ export default function AskChat() {
       if (savedMessages) {
         setMessages(JSON.parse(savedMessages));
       }
-    } catch (e) {}
+    } catch {}
   }, []);
 
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function AskChat() {
       } else {
         sessionStorage.removeItem('virtual_twin_messages');
       }
-    } catch (e) {}
+    } catch {}
   }, [messages]);
 
   const handleClearChat = () => {
@@ -64,7 +68,7 @@ export default function AskChat() {
     setMessages([]);
     try {
       sessionStorage.removeItem('virtual_twin_messages');
-    } catch (e) {}
+    } catch {}
   };
 
   const toggleSpeakAsMe = () => {
@@ -188,44 +192,156 @@ export default function AskChat() {
       image: attachedImage || undefined
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    const nextHistory = [...messages, userMessage];
+    setMessages(nextHistory);
     setInput('');
     const currentImage = attachedImage;
     setAttachedImage(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setIsLoading(true);
+    setIsStreaming(false);
+
+    const assistantId = (Date.now() + 1).toString();
 
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
-          messages: [...messages, userMessage],
+          messages: nextHistory,
           speak_as_me: speakAsMe,
-          image: currentImage
+          image: currentImage,
+          stream: true
         })
       });
-      const data = await res.json();
-      const assistantMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: data.content,
-        citations: data.citations || [],
-        isNotRecorded: data.isNotRecorded
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Ask API request failed');
+      }
+
+      const contentType = res.headers.get('content-type') || '';
+
+      if (contentType.includes('text/event-stream') && res.body) {
+        setMessages((prev) => [
+          ...prev,
+          { id: assistantId, role: 'assistant', content: '' }
+        ]);
+        setIsStreaming(true);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamedContent = '';
+        let streamError: string | null = null;
+
+        const processLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') return;
+
+          try {
+            const payload = JSON.parse(jsonStr);
+            if (payload.type === 'delta' && typeof payload.text === 'string') {
+              streamedContent += payload.text;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId ? { ...m, content: streamedContent } : m
+                )
+              );
+            } else if (payload.type === 'done') {
+              const finalContent =
+                typeof payload.content === 'string'
+                  ? payload.content
+                  : typeof payload.answer === 'string'
+                    ? payload.answer
+                    : streamedContent;
+              const citations = Array.isArray(payload.citations) ? payload.citations : [];
+              const entityCitations = Array.isArray(payload.entityCitations)
+                ? payload.entityCitations
+                : [];
+              const isNotRecorded = Boolean(payload.isNotRecorded);
+
+              streamedContent = finalContent;
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === assistantId
+                    ? {
+                        ...m,
+                        content: finalContent,
+                        citations,
+                        entityCitations,
+                        isNotRecorded,
+                      }
+                    : m
+                )
+              );
+            } else if (payload.type === 'error') {
+              streamError = payload.error || 'Stream error';
+            }
+          } catch {
+            // Ignore partial/malformed JSON chunk
+          }
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+          for (const line of lines) {
+            processLine(line);
+          }
+        }
+        if (buffer.trim()) {
+          processLine(buffer);
+        }
+
+        if (streamError && !streamedContent) {
+          throw new Error(streamError);
+        }
+      } else {
+        const data = await res.json();
+        if (!data.content && !data.answer) {
+          throw new Error(data.error || 'Empty response from Ask API');
+        }
+        const assistantMessage: Message = {
+          id: assistantId,
+          role: 'assistant',
+          content: data.content || data.answer,
+          citations: Array.isArray(data.citations) ? data.citations : [],
+          entityCitations: Array.isArray(data.entityCitations) ? data.entityCitations : [],
+          isNotRecorded: Boolean(data.isNotRecorded)
+        };
+        setMessages((prev) => [...prev, assistantMessage]);
+      }
     } catch (err) {
       console.error(err);
-      const fallbackMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: speakAsMe 
-          ? "I hit a momentary glitch processing that memory. Give me just a second and try asking me again."
-          : "Encountered a momentary connection error while accessing your memory network. Please try again in a moment.",
-      };
-      setMessages((prev) => [...prev, fallbackMsg]);
+      const fallbackText = speakAsMe
+        ? "I hit a momentary glitch processing that memory. Give me just a second and try asking me again."
+        : "Encountered a momentary connection error while accessing your memory network. Please try again in a moment.";
+
+      setMessages((prev) => {
+        const hasPlaceholder = prev.some((m) => m.id === assistantId);
+        if (hasPlaceholder) {
+          return prev.map((m) =>
+            m.id === assistantId && !m.content ? { ...m, content: fallbackText } : m
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: assistantId,
+            role: 'assistant',
+            content: fallbackText,
+          },
+        ];
+      });
     } finally {
       setIsLoading(false);
+      setIsStreaming(false);
     }
   };
 
@@ -339,7 +455,36 @@ export default function AskChat() {
                   msg.role === 'user' ? 'text-sm font-sans text-white/95' : 'text-sm sm:text-base font-serif text-slate-100'
                 }`}>
                   {msg.content}
+                  {isStreaming && msg.role === 'assistant' && msg.id === messages[messages.length - 1]?.id && (
+                    <span className="inline-block w-1.5 h-4 ml-1 bg-cyan-400/80 animate-pulse align-middle rounded-sm" />
+                  )}
                 </div>
+
+                {/* Clickable 3D Entity Citations */}
+                {msg.role === 'assistant' && msg.entityCitations && msg.entityCitations.length > 0 && (
+                  <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
+                    <span className="text-[10px] font-mono text-white/35 uppercase tracking-widest mr-0.5">
+                      3D Brain Nodes:
+                    </span>
+                    {msg.entityCitations.map((cit, i) => {
+                      const lobeColor = cit.lobe ? BRAIN_LOBES[cit.lobe]?.color : undefined;
+                      const focusParam = encodeURIComponent(cit.id || cit.name);
+                      return (
+                        <Link
+                          key={cit.id || `${cit.name}-${i}`}
+                          href={`/?focus=${focusParam}`}
+                          style={lobeColor ? { borderColor: `${lobeColor}55` } : undefined}
+                          className="text-[11px] font-mono bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-200 hover:text-white px-2.5 py-1 rounded-full border border-indigo-400/30 transition-all inline-flex items-center gap-1.5"
+                          title={`Fly 3D camera to ${cit.name}`}
+                        >
+                          <span>🧠</span>
+                          <span>{cit.name}</span>
+                          <span className="text-cyan-300 text-[10px]">&rarr; View in 3D</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Voice speech button & citations for assistant answers */}
                 {msg.role === 'assistant' && (
@@ -392,7 +537,7 @@ export default function AskChat() {
           ))
         )}
 
-        {isLoading && (
+        {isLoading && !isStreaming && (
           <div className="flex items-start">
             <div className="bg-[#0c0d18]/90 border border-cyan-500/30 rounded-2xl rounded-tl-sm p-4 flex items-center gap-3 backdrop-blur-2xl shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
               <div className="flex items-center gap-1">

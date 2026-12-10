@@ -1,0 +1,184 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { getOrCreateMeEntity } from '@/lib/db';
+
+interface MarkdownNoteInput {
+  filename: string;
+  content: string;
+}
+
+function parseMarkdownNote(filename: string, content: string) {
+  const baseTitle = filename.replace(/\.md$/i, '').split('/').pop()?.trim() || 'Untitled Note';
+
+  // Extract YAML frontmatter if present
+  let body = content;
+  let date: string | null = null;
+  const frontmatterTags: string[] = [];
+
+  const fmMatch = content.match(/^---\s*\n([\s\S]*?)\n---\s*\n([\s\S]*)$/);
+  if (fmMatch) {
+    const fm = fmMatch[1];
+    body = fmMatch[2];
+    const dateMatch = fm.match(/^date:\s*["']?(\d{4}-\d{2}-\d{2})/m);
+    if (dateMatch) date = dateMatch[1];
+
+    const tagsLine = fm.match(/^tags:\s*\[([^\]]+)\]/m);
+    if (tagsLine) {
+      tagsLine[1].split(',').forEach(t => {
+        const clean = t.trim().replace(/^["'#]+|["']+$/g, '');
+        if (clean) frontmatterTags.push(clean);
+      });
+    }
+  }
+
+  // Extract [[wikilinks]]
+  const wikilinks = new Set<string>();
+  const linkRegex = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = linkRegex.exec(body)) !== null) {
+    const target = m[1].trim();
+    if (target && target.toLowerCase() !== baseTitle.toLowerCase()) {
+      wikilinks.add(target);
+    }
+  }
+
+  // Extract inline #tags
+  const inlineTags = new Set<string>(frontmatterTags);
+  const tagRegex = /(?:^|\s)#([a-zA-Z][a-zA-Z0-9_-]{1,32})/g;
+  while ((m = tagRegex.exec(body)) !== null) {
+    inlineTags.add(m[1]);
+  }
+
+  const summaryLine = body
+    .split('\n')
+    .map(l => l.replace(/^#+\s*/, '').trim())
+    .find(l => l.length > 12) || null;
+
+  return {
+    title: baseTitle,
+    date,
+    body: body.trim(),
+    summary: summaryLine ? summaryLine.slice(0, 180) : null,
+    wikilinks: Array.from(wikilinks).slice(0, 20),
+    tags: Array.from(inlineTags).slice(0, 10),
+  };
+}
+
+export async function POST(req: Request) {
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { notes } = (await req.json()) as { notes: MarkdownNoteInput[] };
+    if (!Array.isArray(notes) || notes.length === 0) {
+      return NextResponse.json({ error: 'No markdown notes provided' }, { status: 400 });
+    }
+
+    const me = await getOrCreateMeEntity(supabase, user.id);
+
+    // Preload existing entities to avoid duplicates
+    const { data: existingEntities } = await supabase
+      .from('entities')
+      .select('id, name, type')
+      .eq('user_id', user.id)
+      .is('deleted_at', null);
+
+    const entityByName = new Map<string, string>();
+    for (const e of existingEntities || []) {
+      entityByName.set(e.name.toLowerCase().trim(), e.id);
+    }
+
+    const ensureEntity = async (name: string, type: string, summary: string | null, entryId: string) => {
+      const key = name.toLowerCase().trim();
+      if (entityByName.has(key)) return entityByName.get(key)!;
+
+      const { data: inserted, error } = await supabase
+        .from('entities')
+        .insert({
+          user_id: user.id,
+          name,
+          type,
+          summary,
+          aliases: [key],
+          props: { imported_from: 'obsidian' },
+          created_from_entry: entryId,
+        })
+        .select('id')
+        .single();
+
+      if (error || !inserted) throw error || new Error(`Failed creating entity ${name}`);
+      entityByName.set(key, inserted.id);
+      return inserted.id;
+    };
+
+    let importedNotes = 0;
+    let createdLinks = 0;
+
+    for (const note of notes.slice(0, 50)) {
+      if (!note.content?.trim()) continue;
+      const parsed = parseMarkdownNote(note.filename || 'Note.md', note.content);
+
+      const { data: entry, error: entryErr } = await supabase
+        .from('entries')
+        .insert({
+          user_id: user.id,
+          raw_text: `# ${parsed.title}\n\n${parsed.body}`,
+          source: 'obsidian',
+          status: 'committed',
+          event_date: parsed.date,
+        })
+        .select('id')
+        .single();
+
+      if (entryErr || !entry) continue;
+      importedNotes++;
+
+      const noteEntityId = await ensureEntity(parsed.title, 'other', parsed.summary, entry.id);
+
+      // Connect note to root user if no other anchor
+      await supabase.from('edges').insert({
+        user_id: user.id,
+        src: me.id,
+        dst: noteEntityId,
+        relation: 'authored_note',
+        entry_id: entry.id,
+      });
+
+      for (const targetName of parsed.wikilinks) {
+        const targetId = await ensureEntity(targetName, 'other', null, entry.id);
+        await supabase.from('edges').insert({
+          user_id: user.id,
+          src: noteEntityId,
+          dst: targetId,
+          relation: 'links_to',
+          entry_id: entry.id,
+        });
+        createdLinks++;
+      }
+
+      if (parsed.tags.length > 0) {
+        await supabase.from('facts').insert({
+          user_id: user.id,
+          entity_id: noteEntityId,
+          key: 'tags',
+          value: parsed.tags.join(', '),
+          entry_id: entry.id,
+        });
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      importedNotes,
+      createdLinks,
+      message: `Imported ${importedNotes} Markdown notes and ${createdLinks} [[wikilink]] synapses!`,
+    });
+  } catch (err: any) {
+    console.error('Markdown import error:', err);
+    return NextResponse.json({ error: err?.message || 'Markdown import failed' }, { status: 500 });
+  }
+}

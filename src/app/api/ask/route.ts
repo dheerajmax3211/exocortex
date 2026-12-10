@@ -1,8 +1,299 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { chatWithTools } from '@/lib/llm';
+import { chatStream, chatWithTools } from '@/lib/llm';
 import { ASK_TOOLS, executeAskTool } from '@/lib/llm-tools';
 import { checkAndHandleRecommendation } from '@/lib/recommendation';
 import { checkAndHandleTastePrediction } from '@/lib/taste-prediction';
+import { EntityCitation, mapEntityToBrainLobe } from '@/lib/graph/neural-atlas';
+import { getCanonicalDomainHub, isDomainHubName } from '@/lib/graph-hierarchy';
+import { StreamingTagFilter, stripReasoningAndDSML } from '@/lib/stream-tag-filter';
+
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractDateCitations(content: string): string[] {
+  const citationMatches =
+    content.match(/\[([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[A-Za-z]+\s+[0-9]{4})\]/g) || [];
+  return Array.from(new Set(citationMatches.map((m: string) => m.slice(1, -1))));
+}
+
+function computeIsNotRecorded(content: string): boolean {
+  const lower = content.toLowerCase();
+  return (
+    lower.includes("hasn't been recorded yet") ||
+    lower.includes('not been recorded yet') ||
+    lower.includes('not recorded yet')
+  );
+}
+
+/**
+ * Resolves entity citations mentioned in `content` against GraphRAG seeds/neighbors
+ * and the user's active entity graph, mapping each to its anatomical BrainLobeId
+ * using parent domain hub inheritance via active edges when `props.domain` is absent.
+ */
+async function resolveEntityCitations(
+  content: string,
+  supabase: SupabaseClient,
+  userId: string,
+  ragSeeds: any[] = [],
+  ragNeighbors: any[] = [],
+  ragEdges: any[] = []
+): Promise<EntityCitation[]> {
+  if (!content || !content.trim()) return [];
+
+  try {
+    const [{ data: userEntities }, { data: userEdges }] = await Promise.all([
+      supabase
+        .from('entities')
+        .select('id, name, type, aliases, props')
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .limit(250),
+      supabase
+        .from('edges')
+        .select('src, dst')
+        .eq('user_id', userId)
+        .is('deleted_at', null)
+        .limit(500)
+    ]);
+
+    const poolMap = new Map<string, any>();
+    for (const e of [...(ragSeeds || []), ...(ragNeighbors || []), ...(userEntities || [])]) {
+      if (!e || !e.name) continue;
+      const key = e.id || e.name.toLowerCase().trim();
+      if (!poolMap.has(key)) {
+        poolMap.set(key, e);
+      }
+    }
+
+    const pool = Array.from(poolMap.values());
+
+    // Build domain inheritance map from Domain Hubs -> Categories -> Leaf entities
+    const domainByEntityId = new Map<string, string>();
+    const entById = new Map<string, any>();
+    const bfsQueue: { id: string; domain: string }[] = [];
+
+    for (const e of pool) {
+      if (!e.id) continue;
+      entById.set(e.id, e);
+      if (e.props?.is_domain_hub || isDomainHubName(e.name)) {
+        const canonical = getCanonicalDomainHub(e.name)?.name || e.name;
+        domainByEntityId.set(e.id, canonical);
+        bfsQueue.push({ id: e.id, domain: canonical });
+      } else if (typeof e.props?.domain === 'string' && e.props.domain.trim()) {
+        domainByEntityId.set(e.id, e.props.domain.trim());
+        bfsQueue.push({ id: e.id, domain: e.props.domain.trim() });
+      }
+    }
+
+    const outgoingAdj = new Map<string, string[]>();
+    for (const edge of [...(ragEdges || []), ...(userEdges || [])]) {
+      if (!edge?.src || !edge?.dst) continue;
+      if (!outgoingAdj.has(edge.src)) outgoingAdj.set(edge.src, []);
+      outgoingAdj.get(edge.src)!.push(edge.dst);
+    }
+
+    while (bfsQueue.length > 0) {
+      const { id, domain } = bfsQueue.shift()!;
+      for (const dstId of outgoingAdj.get(id) || []) {
+        if (domainByEntityId.has(dstId)) continue;
+        const target = entById.get(dstId);
+        if (target?.props?.is_user || target?.props?.is_domain_hub) continue;
+        domainByEntityId.set(dstId, domain);
+        bfsQueue.push({ id: dstId, domain });
+      }
+    }
+
+    const resolveLobe = (ent: any, fallbackName?: string) => {
+      const resolvedDomain =
+        (typeof ent?.props?.domain === 'string' && ent.props.domain.trim()) ||
+        (ent?.id ? domainByEntityId.get(ent.id) : undefined) ||
+        undefined;
+      return mapEntityToBrainLobe({
+        name: ent?.name || fallbackName,
+        type: ent?.type,
+        isUser: Boolean(ent?.props?.is_user),
+        isDomainHub: Boolean(ent?.props?.is_domain_hub),
+        domainName: resolvedDomain
+      });
+    };
+
+    const matched: { citation: EntityCitation; position: number; priority: number }[] = [];
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+
+    // 1. Explicit [[Entity Name]] tags in content
+    const bracketMatches = Array.from(content.matchAll(/\[\[([^\]]+)\]\]/g));
+    for (const m of bracketMatches) {
+      const rawTag = m[1].trim();
+      if (!rawTag) continue;
+      const normTag = rawTag.toLowerCase();
+      const found = pool.find(
+        e =>
+          e.name.toLowerCase().trim() === normTag ||
+          (Array.isArray(e.aliases) && e.aliases.some((a: string) => a.toLowerCase().trim() === normTag))
+      );
+
+      const dedupeId = found?.id || normTag;
+      if (seenIds.has(dedupeId) || seenNames.has(normTag)) continue;
+      seenIds.add(dedupeId);
+      seenNames.add(normTag);
+
+      matched.push({
+        citation: {
+          ...(found?.id ? { id: found.id } : {}),
+          name: found?.name || rawTag,
+          ...(found?.type ? { type: found.type } : {}),
+          lobe: resolveLobe(found, rawTag)
+        },
+        position: m.index ?? 0,
+        priority: 0
+      });
+    }
+
+    // 2. Match known entity names in content (preferring leaf entities over generic categories/hubs)
+    const lowerContent = content.toLowerCase();
+    const sortedCandidates = [...pool].sort((a, b) => {
+      const aLeaf = !a.props?.is_user && !a.props?.is_domain_hub && !a.props?.is_category ? 0 : 1;
+      const bLeaf = !b.props?.is_user && !b.props?.is_domain_hub && !b.props?.is_category ? 0 : 1;
+      if (aLeaf !== bLeaf) return aLeaf - bLeaf;
+      return b.name.length - a.name.length; // longer/more specific names first
+    });
+
+    for (const ent of sortedCandidates) {
+      if (ent.props?.is_user || ent.name.toLowerCase().trim() === 'me') continue;
+      if (ent.name.trim().length < 3) continue;
+
+      const norm = ent.name.toLowerCase().trim();
+      if (seenIds.has(ent.id) || seenNames.has(norm)) continue;
+
+      const regex = new RegExp(`(?:^|[^a-z0-9])${escapeRegex(norm)}(?:$|[^a-z0-9])`, 'i');
+      const match = regex.exec(lowerContent);
+      if (!match) continue;
+
+      seenIds.add(ent.id);
+      seenNames.add(norm);
+
+      const isLeaf = !ent.props?.is_domain_hub && !ent.props?.is_category;
+      matched.push({
+        citation: {
+          id: ent.id,
+          name: ent.name,
+          type: ent.type,
+          lobe: resolveLobe(ent)
+        },
+        position: match.index,
+        priority: isLeaf ? 1 : 2
+      });
+    }
+
+    return matched
+      .sort((a, b) => a.priority - b.priority || a.position - b.position)
+      .slice(0, 12)
+      .map(m => m.citation);
+  } catch (err) {
+    console.warn('[ask] resolveEntityCitations warning:', err);
+    return [];
+  }
+}
+
+async function buildDeterministicGraphRAGFallback(
+  supabase: SupabaseClient,
+  userId: string,
+  me: any,
+  userName: string,
+  speakAsMe: boolean,
+  ragResult: any,
+  mindState: any
+): Promise<string> {
+  const [{ data: meFacts }, { data: topEntities }, { data: recentEntries }] = await Promise.all([
+    supabase.from('facts').select('key, value').eq('entity_id', me.id).is('invalidated_at', null).limit(12),
+    supabase.from('entities').select('name, type, summary').eq('user_id', userId).is('deleted_at', null).neq('id', me.id).limit(12),
+    supabase.from('entries').select('raw_text, event_date, entered_at').eq('user_id', userId).order('entered_at', { ascending: false }).limit(3)
+  ]);
+
+  const parts: string[] = [];
+  const prefix = speakAsMe ? `I'm ${userName}` : `${userName}`;
+
+  if (ragResult.seeds?.length > 0) {
+    const matched = ragResult.seeds
+      .slice(0, 5)
+      .map((s: any) => (s.summary ? `${s.name} (${s.summary})` : s.name));
+    parts.push(
+      `${speakAsMe ? 'From my memory graph' : 'From your memory graph'}, relevant nodes include: ${matched.join('; ')}.`
+    );
+  } else if (topEntities && topEntities.length > 0) {
+    const pillars = topEntities.filter((e: any) => e.summary).slice(0, 5).map((e: any) => e.name);
+    parts.push(
+      `${prefix} — my memory graph currently connects ${pillars.length > 0 ? pillars.join(', ') : topEntities.slice(0, 5).map((e: any) => e.name).join(', ')}.`
+    );
+  }
+
+  if (ragResult.facts?.length > 0) {
+    parts.push(`Key facts: ${ragResult.facts.slice(0, 5).map((f: any) => `${f.key}: ${f.value}`).join(' · ')}.`);
+  } else if (meFacts && meFacts.length > 0) {
+    parts.push(`Core attributes: ${meFacts.slice(0, 6).map((f: any) => `${f.key}: ${f.value}`).join(' · ')}.`);
+  }
+
+  if (mindState?.vectors) {
+    parts.push(
+      `Current life vectors — Career ${mindState.vectors.career_score}%, Finance ${mindState.vectors.finance_score}%, Fitness ${mindState.vectors.fitness_score}%, Execution ${mindState.vectors.execution_score}%, Mindset ${mindState.vectors.mindset_score}%.`
+    );
+  } else if (recentEntries && recentEntries.length > 0) {
+    const latest = recentEntries[0];
+    const dateTag = latest.event_date || latest.entered_at?.slice(0, 10) || '';
+    parts.push(
+      `Latest memory${dateTag ? ` [${dateTag}]` : ''}: "${latest.raw_text.slice(0, 160)}${latest.raw_text.length > 160 ? '...' : ''}"`
+    );
+  }
+
+  if (parts.length === 0) {
+    parts.push(
+      speakAsMe
+        ? "I don't have enough recorded memories matching that yet."
+        : "There aren't enough recorded memories matching that yet."
+    );
+  }
+
+  parts.push(
+    `\n(Note: External LLM API returned an auth/connection error — showing direct GraphRAG memory synthesis. Update LLM_API_KEY in .env.local or switch LLM_PROVIDER to ollama/openai for full conversational reasoning.)`
+  );
+  return parts.join('\n\n');
+}
+
+function createSSEResponse(handler: (emit: (payload: Record<string, any>) => void) => Promise<void>): Response {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const emit = (payload: Record<string, any>) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      };
+
+      try {
+        await handler(emit);
+      } catch (err: any) {
+        emit({ type: 'error', error: err?.message || 'Streaming error' });
+      } finally {
+        controller.close();
+      }
+    }
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive'
+    }
+  });
+}
+
+function streamTextInChunks(text: string, emit: (payload: Record<string, any>) => void, chunkSize = 36) {
+  for (let i = 0; i < text.length; i += chunkSize) {
+    emit({ type: 'delta', text: text.slice(i, i + chunkSize) });
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -13,57 +304,99 @@ export async function POST(req: Request) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
 
-    const { messages, speak_as_me, image } = await req.json();
+    const body = await req.json();
+    const rawMessages =
+      Array.isArray(body.messages) && body.messages.length > 0
+        ? body.messages
+        : typeof body.question === 'string' && body.question.trim()
+          ? [{ role: 'user', content: body.question.trim() }]
+          : [];
+
+    if (rawMessages.length === 0) {
+      return new Response(JSON.stringify({ error: 'No message or question provided' }), { status: 400 });
+    }
+
+    const messages = rawMessages;
+    const speak_as_me = body.speak_as_me ?? true;
+    const shouldStream = body.stream === true;
+    const image = body.image;
     const lastUserMsgObj = [...messages].reverse().find((m: any) => m.role === 'user');
-    const latestUserMessage = typeof lastUserMsgObj?.content === 'string' 
-      ? lastUserMsgObj.content 
-      : (Array.isArray(lastUserMsgObj?.content) ? lastUserMsgObj.content.find((p: any) => p.type === 'text')?.text : '') || '';
+    const latestUserMessage =
+      typeof lastUserMsgObj?.content === 'string'
+        ? lastUserMsgObj.content
+        : (Array.isArray(lastUserMsgObj?.content)
+            ? lastUserMsgObj.content.find((p: any) => p.type === 'text')?.text
+            : '') || '';
     const imageUrl = image || lastUserMsgObj?.image;
 
+    const respondWithFastPath = async (contentRaw: string, preCitations: string[] = []) => {
+      const content = stripReasoningAndDSML(contentRaw).trim();
+      const mergedCitations = Array.from(new Set([...preCitations, ...extractDateCitations(content)]));
+      const entityCitations = await resolveEntityCitations(content, supabase, user.id);
+      const isNotRecorded = computeIsNotRecorded(content);
+
+      if (shouldStream) {
+        return createSSEResponse(async emit => {
+          streamTextInChunks(content, emit);
+          emit({
+            type: 'done',
+            content,
+            answer: content,
+            citations: mergedCitations,
+            entityCitations,
+            isNotRecorded
+          });
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          content,
+          answer: content,
+          toolCalls: [],
+          citations: mergedCitations,
+          entityCitations,
+          isNotRecorded
+        }),
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
     // 0. Check if the query is an Alive Intelligence evaluation (person, image, vibe, or inner voice)
-    const { checkAndHandleAliveEvaluation } = await import('@/lib/alive-intelligence');
-    const aliveResult = await checkAndHandleAliveEvaluation(
-      latestUserMessage,
-      imageUrl,
-      messages.slice(0, -1),
-      supabase,
-      speak_as_me ?? true
-    );
-    if (aliveResult.isAliveEvaluation && aliveResult.content) {
-      return new Response(JSON.stringify({
-        content: aliveResult.content,
-        toolCalls: [],
-        citations: aliveResult.citations || [],
-        isNotRecorded: false
-      }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+    try {
+      const { checkAndHandleAliveEvaluation } = await import('@/lib/alive-intelligence');
+      const aliveResult = await checkAndHandleAliveEvaluation(
+        latestUserMessage,
+        imageUrl,
+        messages.slice(0, -1),
+        supabase,
+        speak_as_me
+      );
+      if (aliveResult.isAliveEvaluation && aliveResult.content) {
+        return await respondWithFastPath(aliveResult.content, aliveResult.citations || []);
+      }
+    } catch (aliveErr) {
+      console.warn('[ask] Alive evaluation skipped:', aliveErr);
     }
 
     // 1. Check if the query is a "Would I like X?" taste prediction query
-    const tasteResult = await checkAndHandleTastePrediction(latestUserMessage, supabase, speak_as_me);
-    if (tasteResult.isTastePrediction && tasteResult.content) {
-      return new Response(JSON.stringify({
-        content: tasteResult.content,
-        toolCalls: [],
-        citations: tasteResult.citations || [],
-        isNotRecorded: false
-      }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+    try {
+      const tasteResult = await checkAndHandleTastePrediction(latestUserMessage, supabase, speak_as_me);
+      if (tasteResult.isTastePrediction && tasteResult.content) {
+        return await respondWithFastPath(tasteResult.content, tasteResult.citations || []);
+      }
+    } catch (tasteErr) {
+      console.warn('[ask] Taste prediction skipped:', tasteErr);
     }
 
     // 2. Check if the query is a recommendation request with hard exclusion requirement
-    const recResult = await checkAndHandleRecommendation(latestUserMessage, supabase);
-    if (recResult.isRecommendation && recResult.content) {
-      return new Response(JSON.stringify({
-        content: recResult.content,
-        toolCalls: [],
-        citations: [],
-        isNotRecorded: false
-      }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
+    try {
+      const recResult = await checkAndHandleRecommendation(latestUserMessage, supabase);
+      if (recResult.isRecommendation && recResult.content) {
+        return await respondWithFastPath(recResult.content, []);
+      }
+    } catch (recErr) {
+      console.warn('[ask] Recommendation check skipped:', recErr);
     }
 
     const currentIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
@@ -76,15 +409,17 @@ export async function POST(req: Request) {
     // 3. Ultra-fast Single-Shot Hybrid GraphRAG pre-fetch (<50ms)
     const { executeHybridGraphRAG, formatGraphRAGContext } = await import('@/lib/graphrag');
     const { getOrRefreshMindState } = await import('@/lib/subconscious-engine');
+    const { getOrCreateMeEntity } = await import('@/lib/db');
 
-    const [ragResult, mindState] = await Promise.all([
+    const [ragResult, mindState, me] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
-      getOrRefreshMindState(supabase, user.id).catch(() => null)
+      getOrRefreshMindState(supabase, user.id).catch(() => null),
+      getOrCreateMeEntity(supabase, user.id)
     ]);
 
     const ragContext = formatGraphRAGContext(ragResult);
 
-    const activeTensionsSummary = mindState?.tensions?.length 
+    const activeTensionsSummary = mindState?.tensions?.length
       ? `ACTIVE COGNITIVE TENSIONS:\n${mindState.tensions.map(t => `- [${t.severity.toUpperCase()}] ${t.headline}: ${t.actionable_directive}`).join('\n')}`
       : '';
 
@@ -92,8 +427,6 @@ export async function POST(req: Request) {
       ? `CURRENT LIFE VECTORS (0-100): Career=${mindState.vectors.career_score}%, Finance=${mindState.vectors.finance_score}%, Fitness=${mindState.vectors.fitness_score}%, Execution=${mindState.vectors.execution_score}%, Mindset=${mindState.vectors.mindset_score}%`
       : '';
 
-    const { getOrCreateMeEntity } = await import('@/lib/db');
-    const me = await getOrCreateMeEntity(supabase, user.id);
     const userName = me?.name || 'User';
 
     const systemPrompt = `You are ${userName.toUpperCase()}'S VIRTUAL BRAIN — their living digital memory graph and inner voice.
@@ -122,31 +455,136 @@ RULES OF ENGAGEMENT:
 - Cite sources inline when available as [date] (e.g. [2026-10-02]).
 - Never hallucinate facts not present in the graph.`;
 
-    const result = await chatWithTools({
-      system: systemPrompt,
-      messages,
-      tools: ASK_TOOLS,
-      maxSteps: 3,
-      executeTool: async (name, args) => {
-        return await executeAskTool(name, args, supabase);
+    // 4. Streaming SSE Path
+    if (shouldStream) {
+      return createSSEResponse(async emit => {
+        let finalContent = '';
+        const filter = new StreamingTagFilter();
+
+        try {
+          for await (const rawChunk of chatStream({
+            system: systemPrompt,
+            messages,
+            tools: []
+          })) {
+            const cleanDelta = filter.push(rawChunk);
+            if (cleanDelta) {
+              finalContent += cleanDelta;
+              emit({ type: 'delta', text: cleanDelta });
+            }
+          }
+          const trailing = filter.flush();
+          if (trailing) {
+            finalContent += trailing;
+            emit({ type: 'delta', text: trailing });
+          }
+        } catch (llmError: any) {
+          console.warn('[ask] Streaming LLM unavailable, streaming GraphRAG fallback:', llmError?.message || llmError);
+          if (!finalContent.trim()) {
+            const fallbackText = await buildDeterministicGraphRAGFallback(
+              supabase,
+              user.id,
+              me,
+              userName,
+              speak_as_me,
+              ragResult,
+              mindState
+            );
+            finalContent = fallbackText;
+            streamTextInChunks(fallbackText, emit);
+          }
+        }
+
+        if (!finalContent.trim()) {
+          const fallbackText = await buildDeterministicGraphRAGFallback(
+            supabase,
+            user.id,
+            me,
+            userName,
+            speak_as_me,
+            ragResult,
+            mindState
+          );
+          finalContent = fallbackText;
+          streamTextInChunks(fallbackText, emit);
+        }
+
+        finalContent = stripReasoningAndDSML(finalContent).trim();
+        const citations = extractDateCitations(finalContent);
+        const entityCitations = await resolveEntityCitations(
+          finalContent,
+          supabase,
+          user.id,
+          ragResult.seeds,
+          ragResult.neighbors,
+          ragResult.edges
+        );
+        const isNotRecorded = computeIsNotRecorded(finalContent);
+
+        emit({
+          type: 'done',
+          content: finalContent,
+          answer: finalContent,
+          citations,
+          entityCitations,
+          isNotRecorded
+        });
+      });
+    }
+
+    // 5. Standard Non-Streaming JSON Path
+    let finalContent = '';
+    let toolCalls: any[] = [];
+
+    try {
+      const result = await chatWithTools({
+        system: systemPrompt,
+        messages,
+        tools: ASK_TOOLS,
+        maxSteps: 3,
+        executeTool: async (name, args) => {
+          return await executeAskTool(name, args, supabase);
+        }
+      });
+      finalContent = stripReasoningAndDSML(result.content || '').trim();
+      toolCalls = result.toolCalls || [];
+    } catch (llmError: any) {
+      console.warn('[ask] External LLM unavailable, using direct GraphRAG fallback:', llmError?.message || llmError);
+      finalContent = await buildDeterministicGraphRAGFallback(
+        supabase,
+        user.id,
+        me,
+        userName,
+        speak_as_me,
+        ragResult,
+        mindState
+      );
+    }
+
+    const citations = extractDateCitations(finalContent);
+    const entityCitations = await resolveEntityCitations(
+      finalContent,
+      supabase,
+      user.id,
+      ragResult.seeds,
+      ragResult.neighbors,
+      ragResult.edges
+    );
+    const isNotRecorded = computeIsNotRecorded(finalContent);
+
+    return new Response(
+      JSON.stringify({
+        content: finalContent,
+        answer: finalContent,
+        toolCalls,
+        citations,
+        entityCitations,
+        isNotRecorded
+      }),
+      {
+        headers: { 'Content-Type': 'application/json' }
       }
-    });
-
-    const citationMatches = result.content.match(/\[([0-9]{1,2}\s+[A-Za-z]+\s+[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}|[A-Za-z]+\s+[0-9]{4})\]/g) || [];
-    const citations = Array.from(new Set(citationMatches.map((m: string) => m.slice(1, -1))));
-
-    const isNotRecorded = result.content.toLowerCase().includes("hasn't been recorded yet") || 
-                          result.content.toLowerCase().includes("not been recorded yet") ||
-                          result.content.toLowerCase().includes("not recorded yet");
-
-    return new Response(JSON.stringify({
-      content: result.content,
-      toolCalls: result.toolCalls,
-      citations,
-      isNotRecorded
-    }), {
-      headers: { 'Content-Type': 'application/json' }
-    });
+    );
   } catch (error: any) {
     console.error('Ask API error:', error);
     return new Response(JSON.stringify({ error: error.message }), { status: 500 });

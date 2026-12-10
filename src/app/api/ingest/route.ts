@@ -87,11 +87,39 @@ const EXTRACTION_SCHEMA_DESC = `{
   "questions": []
 }`;
 
+const NOISE_ENTITY_NAMES = new Set([
+  'today', 'yesterday', 'tomorrow', 'tonight', 'morning', 'evening', 'night',
+  'thing', 'things', 'stuff', 'something', 'anything', 'nothing', 'everything',
+  'someone', 'anyone', 'everyone', 'people', 'person', 'place', 'time', 'day', 'week', 'month', 'year'
+]);
+
+function splitLongParagraph(p: string, maxChunkSize: number): string[] {
+  if (p.length <= maxChunkSize) return [p];
+  const sentences = p.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [p];
+  const parts: string[] = [];
+  let current = '';
+  for (const s of sentences) {
+    const trimmed = s.trim();
+    if (!trimmed) continue;
+    if (!current) {
+      current = trimmed;
+    } else if (current.length + trimmed.length + 1 <= maxChunkSize) {
+      current += ' ' + trimmed;
+    } else {
+      parts.push(current);
+      current = trimmed;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
 function chunkText(text: string, maxChunkSize = 2500): string[] {
   if (text.length <= maxChunkSize) return [text];
-  const paragraphs = text.split(/\n+/).filter(p => p.trim().length > 0);
-  if (paragraphs.length === 0) return [text];
+  const rawParagraphs = text.split(/\n+/).filter(p => p.trim().length > 0);
+  if (rawParagraphs.length === 0) return [text];
 
+  const paragraphs = rawParagraphs.flatMap(p => splitLongParagraph(p, maxChunkSize));
   const chunks: string[] = [];
   let currentChunk = '';
 
@@ -107,6 +135,162 @@ function chunkText(text: string, maxChunkSize = 2500): string[] {
   }
   if (currentChunk) chunks.push(currentChunk);
   return chunks;
+}
+
+function buildDeterministicExtraction(
+  text: string,
+  meName: string,
+  nerSpans: Array<{ text: string; type: string; score?: number }>,
+  candidates: any[]
+) {
+  const entities: any[] = [
+    { temp_id: 'me', type: 'person', name: meName, aliases: ['me', 'i', 'myself'], summary: null, props: {} }
+  ];
+  const edges: any[] = [];
+  const facts: any[] = [];
+  const seenNames = new Set<string>([meName.toLowerCase()]);
+
+  // 1. Extract biographical facts directly (weight, height, age, salary)
+  const weightMatch = text.match(/\b(\d{2,3}(?:\.\d+)?)\s*(kg|kgs|lbs)\b/i);
+  if (weightMatch) {
+    facts.push({ entity_temp_id: 'me', key: 'weight', value: `${weightMatch[1]} ${weightMatch[2].toLowerCase()}` });
+  }
+  const ageMatch = text.match(/\b(?:i am|i'm|age)\s*(\d{2})\s*(?:years old|yrs)?\b/i);
+  if (ageMatch) {
+    facts.push({ entity_temp_id: 'me', key: 'age', value: ageMatch[1] });
+  }
+
+  // 2. Map local NER spans to entities
+  const nerTypeMap: Record<string, string> = {
+    PER: 'person',
+    PERSON: 'person',
+    LOC: 'place',
+    GPE: 'place',
+    ORG: 'org',
+    MISC: 'other',
+  };
+
+  let idx = 1;
+  for (const span of nerSpans) {
+    const clean = span.text.trim();
+    const norm = clean.toLowerCase();
+    if (!clean || clean.length < 2 || NOISE_ENTITY_NAMES.has(norm) || seenNames.has(norm)) continue;
+    seenNames.add(norm);
+
+    const candidate = candidates.find(
+      c => c.name?.toLowerCase() === norm || (c.aliases || []).some((a: string) => a.toLowerCase() === norm)
+    );
+    const tempId = `ner_${idx++}`;
+    const mappedType = nerTypeMap[span.type.toUpperCase()] || 'other';
+
+    entities.push({
+      temp_id: tempId,
+      type: candidate?.type || mappedType,
+      name: candidate?.name || clean,
+      aliases: [],
+      summary: null,
+      props: {},
+      match: candidate ? { existing_id: candidate.id, confidence: 0.9 } : null,
+    });
+    edges.push({ src_temp_id: 'me', dst_temp_id: tempId, relation: 'mentioned_with', props: {} });
+  }
+
+  // 3. Also match any known candidate entities mentioned verbatim in text
+  const lowerText = text.toLowerCase();
+  for (const c of candidates) {
+    if (!c.name || c.id === candidates[0]?.id) continue;
+    const norm = c.name.toLowerCase();
+    if (seenNames.has(norm) || norm.length < 3) continue;
+    if (lowerText.includes(norm)) {
+      seenNames.add(norm);
+      const tempId = `cand_${idx++}`;
+      entities.push({
+        temp_id: tempId,
+        type: c.type || 'other',
+        name: c.name,
+        aliases: [],
+        summary: c.summary || null,
+        props: {},
+        match: { existing_id: c.id, confidence: 0.95 },
+      });
+      edges.push({ src_temp_id: 'me', dst_temp_id: tempId, relation: 'mentioned_with', props: {} });
+    }
+  }
+
+  // 4. Extract semantic event/topic nodes & duration/status facts for everyday notes
+  //    (so non-proper-noun entries like "Had a release call today... blocked on database" create rich nodes!)
+  const TOPIC_PATTERNS: Array<{ regex: RegExp; name: string; type: string; summary: string }> = [
+    { regex: /\b(release call|deployment|deploy|production release)\b/i, name: 'Release Call', type: 'event', summary: 'Software release and deployment coordination' },
+    { regex: /\b(database|db|postgres|supabase|sql|migration)\b/i, name: 'Database', type: 'other', summary: 'Database infrastructure and data operations' },
+    { regex: /\b(standup|sync|meeting|1:1|interview|review call)\b/i, name: 'Work Meeting', type: 'event', summary: 'Team meeting or sync' },
+    { regex: /\b(workout|gym|leg day|push day|pull day|cardio|run|running)\b/i, name: 'Gym Workout', type: 'event', summary: 'Fitness and training session' },
+    { regex: /\b(bug|outage|incident|blocked|blocker)\b/i, name: 'Engineering Blocker', type: 'event', summary: 'Technical blocker or incident' },
+    { regex: /\b(trip|flight|vacation|drive|hotel|resort)\b/i, name: 'Travel & Trip', type: 'event', summary: 'Travel experience' },
+  ];
+
+  const durationMatch = text.match(/\b(\d+(?:\.\d+)?\s*(?:hours?|hrs?|minutes?|mins?))\b/i);
+  const isBlocked = /\b(blocked|delayed|stuck|unavailable|took longer)\b/i.test(text);
+
+  let primaryTopicTempId: string | null = null;
+  for (const pat of TOPIC_PATTERNS) {
+    if (pat.regex.test(text)) {
+      const norm = pat.name.toLowerCase();
+      if (seenNames.has(norm)) continue;
+      seenNames.add(norm);
+      const tempId = `topic_${idx++}`;
+      if (!primaryTopicTempId) primaryTopicTempId = tempId;
+      entities.push({
+        temp_id: tempId,
+        type: pat.type,
+        name: pat.name,
+        aliases: [],
+        summary: pat.summary,
+        props: {},
+        match: null,
+      });
+      edges.push({ src_temp_id: 'me', dst_temp_id: tempId, relation: pat.type === 'event' ? 'experienced' : 'worked_on', props: {} });
+    }
+  }
+
+  // If still only 'me' and no biographical facts, create a concise memory event node from the first clause
+  if (entities.length === 1 && facts.length === 0) {
+    const firstClause = text.split(/[.!?\n]/)[0]?.trim() || text.trim();
+    const shortTitle = firstClause.split(/\s+/).slice(0, 5).join(' ').replace(/[^\w\s-]/g, '').trim() || 'Daily Note';
+    const tempId = `event_${idx++}`;
+    primaryTopicTempId = tempId;
+    entities.push({
+      temp_id: tempId,
+      type: 'event',
+      name: shortTitle.charAt(0).toUpperCase() + shortTitle.slice(1),
+      aliases: [],
+      summary: text.slice(0, 160),
+      props: {},
+      match: null,
+    });
+    edges.push({ src_temp_id: 'me', dst_temp_id: tempId, relation: 'logged', props: {} });
+  }
+
+  if (primaryTopicTempId) {
+    if (durationMatch) {
+      facts.push({ entity_temp_id: primaryTopicTempId, key: 'duration', value: durationMatch[1] });
+    }
+    if (isBlocked) {
+      facts.push({ entity_temp_id: primaryTopicTempId, key: 'outcome', value: 'Delayed / Blocked' });
+    }
+  }
+
+  return {
+    event_date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+    event_time: null,
+    event_time_precision: 'unknown' as const,
+    date_end: null,
+    date_precision: 'day' as const,
+    entities,
+    edges,
+    facts,
+    event: null,
+    questions: []
+  };
 }
 
 function cacheSet(entryId: string, value: any) {
@@ -305,14 +489,19 @@ EXTRACTION RULES:
 
         timing.end("graph_context");
         timing.start("llm_extraction");
-        const extractionPromises = chunks.map(chunk => chatJSON({
-          system: systemPrompt,
-          prompt: `Raw Memory Entry (Chunk):\n"${chunk}"\n\nCandidate Existing Entities in Graph:\n${candidateContext}\n\nKnown Life Periods:\n${periodsContext}`,
-          schema: extractionSchema,
-          schemaDescription: EXTRACTION_SCHEMA_DESC
-        }));
-
-        const allExtractions = await Promise.all(extractionPromises);
+        let allExtractions: any[];
+        try {
+          const extractionPromises = chunks.map(chunk => chatJSON({
+            system: systemPrompt,
+            prompt: `Raw Memory Entry (Chunk):\n"${chunk}"\n\nCandidate Existing Entities in Graph:\n${candidateContext}\n\nKnown Life Periods:\n${periodsContext}`,
+            schema: extractionSchema,
+            schemaDescription: EXTRACTION_SCHEMA_DESC
+          }));
+          allExtractions = await Promise.all(extractionPromises);
+        } catch (llmErr: any) {
+          console.warn('[ingest] External LLM extraction failed, falling back to local NER/candidate breakdown:', llmErr?.message || llmErr);
+          allExtractions = [buildDeterministicExtraction(text, me.name, nerSpans, candidates)];
+        }
         timing.end("llm_extraction");
         timing.start("chunk_merge");
         const mergedEntities = new Map<string, any>();
@@ -348,6 +537,9 @@ EXTRACTION RULES:
             }
 
             const normName = ent.name.toLowerCase().trim();
+            if (!normName || NOISE_ENTITY_NAMES.has(normName)) {
+              continue;
+            }
             const entAliases = (ent.aliases || []).map((a: string) => a.toLowerCase().trim());
 
             let matchedKey: string | null = null;
@@ -420,9 +612,12 @@ EXTRACTION RULES:
           }
         }
 
+        const validTempIds = new Set(Array.from(mergedEntities.values()).map((e: any) => e.temp_id));
         const uniqueEdges = [];
         const edgeSeen = new Set();
         for (const e of mergedEdges) {
+          if (!e.src_temp_id || !e.dst_temp_id || e.src_temp_id === e.dst_temp_id) continue;
+          if (!validTempIds.has(e.src_temp_id) || !validTempIds.has(e.dst_temp_id)) continue;
           const key = `${e.src_temp_id}-${e.dst_temp_id}-${e.relation}`;
           if (!edgeSeen.has(key)) {
             edgeSeen.add(key);
