@@ -5,7 +5,7 @@ import HUD from './HUD'
 import ExploreCanvas from './ExploreCanvas'
 import Navigation from '@/components/ui/Navigation'
 import FloatingAddButton from '@/components/ui/FloatingAddButton'
-import SearchOverlay from './SearchOverlay'
+import BrainOmnibar from './BrainOmnibar'
 import OnThisDaySheet from './OnThisDaySheet'
 import EntityProfileSheet from './EntityProfileSheet'
 import LivingMindPanel from './LivingMindPanel'
@@ -455,8 +455,23 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         onFocusEntity={handleFocusEntity}
       />
 
-      {/* Search Overlay */}
-      <SearchOverlay
+      {/* Subtle Floating Brain Omnibar Launcher (only when no bottom tool/overlay is active) */}
+      {!showTimeline && !isReliving && !showOnboarding && !isAnyOverlayOpen && (
+        <button
+          type="button"
+          onClick={() => setIsSearchOpen(true)}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-2xl border border-white/15 hover:border-cyan-500/40 text-xs font-mono text-white/65 hover:text-white shadow-[0_8px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 transition-all pointer-events-auto max-w-[90vw]"
+        >
+          <span className="text-cyan-400">✦</span>
+          <span className="truncate">Ask anything, save a thought, or paste a URL...</span>
+          <kbd className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-white/10 border border-white/10 text-white/60">
+            ⌘K
+          </kbd>
+        </button>
+      )}
+
+      {/* Unified Brain Omnibar (Ask, Save Memory, Clip URL, or Jump to Node) */}
+      <BrainOmnibar
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         onSelectNode={id => {
@@ -465,6 +480,16 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         }}
         onSelectLobe={lobe => {
           setFocusedLobe(lobe)
+        }}
+        onFocusEntity={handleFocusEntity}
+        onGraphUpdated={createdIds => {
+          setGraphRefreshToken(prev => prev + 1)
+          const firstId = createdIds?.[0]
+          if (firstId) {
+            setTimeout(() => {
+              setFocusRequest({ id: firstId, nonce: Date.now() })
+            }, 650)
+          }
         }}
       />
 

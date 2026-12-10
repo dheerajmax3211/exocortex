@@ -67,12 +67,28 @@ export function getAuthHeaders(apiKey: string): Record<string, string> {
   return headers;
 }
 
+export interface RuntimeLlmConfig {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export function setRuntimeLlmConfig(cfg: RuntimeLlmConfig | null) {
+  (globalThis as any).__vbLlmOverride = cfg;
+}
+
+export function getRuntimeLlmConfig(): RuntimeLlmConfig | null {
+  return (globalThis as any).__vbLlmOverride || null;
+}
+
 export function getEnvConfig() {
-  const rawProvider = (process.env.LLM_PROVIDER || 'openai').toLowerCase();
+  const override = getRuntimeLlmConfig();
+  const rawProvider = (override?.provider || process.env.LLM_PROVIDER || 'openai').toLowerCase();
   let provider = rawProvider;
-  let baseUrl = process.env.LLM_BASE_URL || '';
-  let apiKey = process.env.LLM_API_KEY || '';
-  let model = process.env.LLM_MODEL || '';
+  let baseUrl = override?.baseUrl || process.env.LLM_BASE_URL || '';
+  let apiKey = override?.apiKey || process.env.LLM_API_KEY || '';
+  let model = override?.model || process.env.LLM_MODEL || '';
 
   if (provider === 'ollama') {
     baseUrl = baseUrl || 'http://localhost:11434';

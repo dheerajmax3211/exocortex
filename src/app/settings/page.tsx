@@ -16,6 +16,12 @@ export default function SettingsPage() {
   const [dreamStatus, setDreamStatus] = useState<string | null>(null)
   const [isTestingLlm, setIsTestingLlm] = useState(false)
   const [llmHealth, setLlmHealth] = useState<{ ok: boolean; status: string; message: string } | null>(null)
+  const [showLlmForm, setShowLlmForm] = useState(false)
+  const [cfgProvider, setCfgProvider] = useState('openai')
+  const [cfgBaseUrl, setCfgBaseUrl] = useState('https://api.openai.com/v1')
+  const [cfgModel, setCfgModel] = useState('gpt-4o-mini')
+  const [cfgApiKey, setCfgApiKey] = useState('')
+  const [isSavingLlm, setIsSavingLlm] = useState(false)
 
   useEffect(() => {
     setSpeakAsMe(localStorage.getItem('speakAsMe') === 'true')
@@ -39,6 +45,57 @@ export default function SettingsPage() {
       setLlmHealth({ ok: false, status: 'error', message: err?.message || 'Connection test failed' })
     } finally {
       setIsTestingLlm(false)
+    }
+  }
+
+  const applyLlmPreset = (preset: 'openai' | 'deepseek' | 'groq' | 'ollama') => {
+    if (preset === 'openai') {
+      setCfgProvider('openai')
+      setCfgBaseUrl('https://api.openai.com/v1')
+      setCfgModel('gpt-4o-mini')
+    } else if (preset === 'deepseek') {
+      setCfgProvider('openai')
+      setCfgBaseUrl('https://api.deepseek.com')
+      setCfgModel('deepseek-chat')
+    } else if (preset === 'groq') {
+      setCfgProvider('openai')
+      setCfgBaseUrl('https://api.groq.com/openai/v1')
+      setCfgModel('llama-3.3-70b-versatile')
+    } else {
+      setCfgProvider('ollama')
+      setCfgBaseUrl('http://localhost:11434')
+      setCfgModel('llama3.2')
+    }
+  }
+
+  const handleSaveLlmConfig = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsSavingLlm(true)
+    setLlmHealth(null)
+    try {
+      const res = await fetch('/api/settings/llm-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: cfgProvider,
+          baseUrl: cfgBaseUrl,
+          model: cfgModel,
+          apiKey: cfgApiKey,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        setLlmHealth({ ok: true, status: 'connected', message: data.message })
+        setShowLlmForm(false)
+        setCfgApiKey('')
+        fetch('/api/settings/info').then(r => r.json()).then(setInfo).catch(() => {})
+      } else {
+        setLlmHealth({ ok: false, status: 'error', message: data.error || 'Failed to verify key' })
+      }
+    } catch (err: any) {
+      setLlmHealth({ ok: false, status: 'error', message: err?.message || 'Save failed' })
+    } finally {
+      setIsSavingLlm(false)
     }
   }
 
@@ -234,14 +291,23 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-3 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={handleTestLlm}
-                    disabled={isTestingLlm}
-                    className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-mono text-xs transition-colors disabled:opacity-50"
-                  >
-                    {isTestingLlm ? 'Testing Connection...' : 'Test AI Brain Connection'}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleTestLlm}
+                      disabled={isTestingLlm}
+                      className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 font-mono text-xs transition-colors disabled:opacity-50"
+                    >
+                      {isTestingLlm ? 'Testing...' : 'Test Connection'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowLlmForm(v => !v)}
+                      className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 font-mono text-xs transition-colors"
+                    >
+                      {showLlmForm ? 'Hide Setup' : 'Configure API Key'}
+                    </button>
+                  </div>
                   {llmHealth && (
                     <span className={`text-[11px] font-mono px-2.5 py-1 rounded-lg border ${
                       llmHealth.ok
@@ -253,6 +319,55 @@ export default function SettingsPage() {
                     </span>
                   )}
                 </div>
+
+                {showLlmForm && (
+                  <form onSubmit={handleSaveLlmConfig} className="mt-4 p-4 rounded-xl bg-black/40 border border-white/10 space-y-3 font-sans">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(['openai', 'deepseek', 'groq', 'ollama'] as const).map(p => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => applyLlmPreset(p)}
+                          className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-[11px] font-mono uppercase text-white/80"
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        value={cfgBaseUrl}
+                        onChange={e => setCfgBaseUrl(e.target.value)}
+                        placeholder="Base URL (e.g. https://api.openai.com/v1)"
+                        className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                      <input
+                        type="text"
+                        value={cfgModel}
+                        onChange={e => setCfgModel(e.target.value)}
+                        placeholder="Model (e.g. gpt-4o-mini)"
+                        className="bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                    </div>
+                    {cfgProvider !== 'ollama' && (
+                      <input
+                        type="password"
+                        value={cfgApiKey}
+                        onChange={e => setCfgApiKey(e.target.value)}
+                        placeholder="Paste API Key (tested live before saving)"
+                        className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                      />
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isSavingLlm}
+                      className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-mono disabled:opacity-50"
+                    >
+                      {isSavingLlm ? 'Verifying & Saving...' : 'Verify & Save AI Provider'}
+                    </button>
+                  </form>
+                )}
 
                 <div className="mt-4 p-3 rounded-xl bg-white/5 border border-white/5 text-[11px] text-white/60 font-sans">
                   💡 <span className="font-semibold text-white/80">Works Cloud or Local:</span> Configure <code className="text-indigo-300 font-mono">LLM_PROVIDER</code> (<code className="text-indigo-300 font-mono">openai</code>, <code className="text-indigo-300 font-mono">commandcode</code>, or <code className="text-indigo-300 font-mono">ollama</code>) in your host env vars or <code className="text-indigo-300 font-mono">.env.local</code>.
