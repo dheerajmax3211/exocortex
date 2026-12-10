@@ -1761,10 +1761,23 @@ export default function ExploreCanvas({
           })
       );
 
+      const isOverviewQuietLeaf =
+        cameraMode === 'orbit' &&
+        !isFocusActive &&
+        !focusedLobe &&
+        activeLens === 'all' &&
+        !(highlightedEntityNames && highlightedEntityNames.length > 0) &&
+        !isUser &&
+        !isDomainHub &&
+        !isCategory &&
+        !node.isTension &&
+        (node.connectionCount || 0) <= 1;
+
       const isDimmed =
         (isFocusActive && !isThisActiveNode && !isConnectedNeighbor) ||
         (!isLensMatch && !isHighlighted) ||
-        (!isLobeMatch && !isThisActiveNode && !isHighlighted);
+        (!isLobeMatch && !isThisActiveNode && !isHighlighted) ||
+        isOverviewQuietLeaf;
 
       let colorHex = CATEGORY_COLORS[node.type] || CATEGORY_COLORS.other;
       if (isUser) colorHex = '#ffffff';
@@ -2129,6 +2142,7 @@ export default function ExploreCanvas({
       isNodeFuture,
       activeLens,
       focusedLobe,
+      cameraMode,
       highlightedEntityNames,
     ]
   );
