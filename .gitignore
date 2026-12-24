@@ -48,5 +48,6 @@ public/workbox-*.js
 *.tsbuildinfo
 next-env.d.ts
 
-# HyperFrames local cache & snapshot artifacts
+# HyperFrames local cache, snapshot artifacts & intermediate UI screen recordings
 **/.hyperframes/
+brag-output/composition/assets/clips/

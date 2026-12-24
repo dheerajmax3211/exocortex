@@ -1,0 +1,123 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #intro-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, #0c152b 0%, #050711 54%, #030308 100%);
+    }
+    #intro-stage {
+      position: absolute;
+      inset: 0;
+      padding: 120px 180px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .intro-h1 {
+      font-family: 'EB Garamond', serif;
+      font-size: 96px;
+      font-weight: 500;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+    .intro-h2 {
+      margin-top: 12px;
+      font-family: 'EB Garamond', serif;
+      font-size: 92px;
+      font-weight: 500;
+      line-height: 1.12;
+      color: #e2e8f0;
+    }
+    .intro-accent {
+      color: #7dd3fc;
+      font-style: italic;
+    }
+    .intro-sub {
+      margin-top: 38px;
+      max-width: 1220px;
+      font-size: 32px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      font-weight: 400;
+    }
+    .intro-pill {
+      margin-top: 44px;
+      padding: 12px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(125, 211, 252, 0.42);
+      background: rgba(8, 13, 26, 0.9);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 0.18em;
+      color: #bae6fd;
+    }
+  </style>
+
+  <div id="root" data-composition-id="intro" data-width="1920" data-height="1080">
+    <div id="intro-bg" data-layout-ignore></div>
+
+    <div id="intro-clip" class="clip" data-start="0" data-duration="5.5">
+      <div id="intro-stage">
+        <h1 id="intro-l1" class="intro-h1">You will grow old.</h1>
+        <p id="intro-l2" class="intro-h2">
+          Your memories should never <span class="intro-accent">fade</span>.
+        </p>
+        <p id="intro-sub" class="intro-sub">
+          Note apps become filing cabinets. AI wakes up with amnesia every day.
+          So I built a living digital brain that remembers everything you live.
+        </p>
+        <div id="intro-pill" class="intro-pill">
+          EXOCORTEX · LIVE PRODUCT WALKTHROUGH
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo(
+        '#intro-l1',
+        { opacity: 0, filter: 'blur(10px)', y: 16 },
+        { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.35, ease: 'power4.out' },
+        0.25
+      );
+      tl.fromTo(
+        '#intro-l2',
+        { opacity: 0, filter: 'blur(10px)', y: 18 },
+        { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.4, ease: 'power4.out' },
+        1.15
+      );
+      tl.fromTo(
+        '#intro-sub',
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' },
+        2.15
+      );
+      tl.fromTo(
+        '#intro-pill',
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' },
+        3.05
+      );
+      tl.to(
+        '#intro-stage',
+        { opacity: 0, filter: 'blur(8px)', duration: 0.28, ease: 'power3.in' },
+        5.18
+      );
+
+      window.__timelines['intro'] = tl;
+    })();
+  </script>
+</template>

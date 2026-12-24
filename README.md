@@ -20,7 +20,7 @@
 <br />
 
 <sub>
-  <strong>▶ Click the preview above</strong> to open the full 1080p HD launch film with audio (<a href="brag-output/brag.mp4"><code>brag-output/brag.mp4</code></a> · <a href="brag-output/brag.jpg">poster</a>)
+  <strong>▶ Click the preview above</strong> to watch the full <strong>48-second 1080p HD product walkthrough</strong> with live 3D WebGL brain footage &amp; audio (<a href="brag-output/brag.mp4"><code>brag-output/brag.mp4</code></a> · <a href="brag-output/brag.jpg">poster</a>)
 </sub>
 
 </div>

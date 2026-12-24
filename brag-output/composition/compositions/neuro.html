@@ -1,0 +1,126 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #neuro-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.14), transparent 50%),
+        radial-gradient(circle at 75% 70%, rgba(192, 132, 252, 0.14), transparent 50%),
+        #05060d;
+    }
+    #neuro-stage {
+      position: absolute;
+      inset: 0;
+      padding: 96px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .neuro-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 0.2em;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+    .neuro-title {
+      font-family: 'EB Garamond', serif;
+      font-size: 74px;
+      font-weight: 500;
+      color: #ffffff;
+      line-height: 1.08;
+      margin-bottom: 48px;
+    }
+    .neuro-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+    }
+    .neuro-card {
+      padding: 36px 34px;
+      border-radius: 24px;
+      background: rgba(12, 16, 30, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .neuro-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .neuro-card-h {
+      font-size: 32px;
+      font-weight: 600;
+      color: #f8fafc;
+      line-height: 1.2;
+    }
+    .neuro-card-p {
+      font-size: 24px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+  </style>
+
+  <div id="root" data-composition-id="neuro" data-width="1920" data-height="1080">
+    <div id="neuro-bg" data-layout-ignore></div>
+
+    <div id="neuro-clip" class="clip" data-start="0" data-duration="4.5">
+      <div id="neuro-stage">
+        <div id="neuro-kicker" class="neuro-kicker">COGNITIVE MEMORY ENGINE · UNDER THE HOOD</div>
+        <h2 id="neuro-title" class="neuro-title">Built on how human memory actually works.</h2>
+
+        <div class="neuro-grid">
+          <div id="nc-1" class="neuro-card">
+            <div class="neuro-tag" style="color: #7dd3fc">01 · Salience Gate</div>
+            <div class="neuro-card-h">Signal, not clutter</div>
+            <div class="neuro-card-p">
+              One-off trivia folds into event facts while people, places, and recurring ideas become permanent nodes.
+            </div>
+          </div>
+
+          <div id="nc-2" class="neuro-card">
+            <div class="neuro-tag" style="color: #d8b4fe">02 · Ebbinghaus + Hebbian</div>
+            <div class="neuro-card-h">Fades softly, never forgets</div>
+            <div class="neuro-card-p">
+              Active chapters glow bright; older memories settle gently without ever vanishing. Co-occurring memories wire stronger.
+            </div>
+          </div>
+
+          <div id="nc-3" class="neuro-card">
+            <div class="neuro-tag" style="color: #6ee7b7">03 · Spreading Activation</div>
+            <div class="neuro-card-h">One thought lights an era</div>
+            <div class="neuro-card-p">
+              Pulling any past memory ripples 2 hops outward across connected people, places, and life chapters.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#neuro-kicker', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out' }, 0.1);
+      tl.fromTo('#neuro-title', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.34, ease: 'power4.out' }, 0.2);
+      tl.fromTo('#nc-1', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.36, ease: 'power4.out' }, 0.45);
+      tl.fromTo('#nc-2', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.36, ease: 'power4.out' }, 0.72);
+      tl.fromTo('#nc-3', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.36, ease: 'power4.out' }, 0.99);
+
+      tl.to('#neuro-stage', { opacity: 0, filter: 'blur(6px)', duration: 0.24, ease: 'power3.in' }, 4.22);
+
+      window.__timelines['neuro'] = tl;
+    })();
+  </script>
+</template>
