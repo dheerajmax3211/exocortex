@@ -215,13 +215,19 @@ async function buildDeterministicGraphRAGFallback(
 
   const parts: string[] = [];
   const prefix = speakAsMe ? `I'm ${userName}` : `${userName}`;
+  const formatFactKey = (k: string) =>
+    k
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
 
   if (ragResult.seeds?.length > 0) {
-    const matched = ragResult.seeds
-      .slice(0, 5)
-      .map((s: any) => (s.summary ? `${s.name} (${s.summary})` : s.name));
+    const cleanSeeds = ragResult.seeds
+      .filter((s: any) => s.name && !['dish', 'item'].includes(String(s.type || '').toLowerCase()))
+      .slice(0, 4);
+    const chosen = cleanSeeds.length > 0 ? cleanSeeds : ragResult.seeds.slice(0, 4);
+    const matched = chosen.map((s: any) => (s.summary ? `${s.name} — ${s.summary}` : s.name));
     parts.push(
-      `${speakAsMe ? 'From my memory graph' : 'From your memory graph'}, relevant nodes include: ${matched.join('; ')}.`
+      `${speakAsMe ? 'Looking across my memory graph' : 'Looking across your memory graph'}, the strongest connected anchors are:\n• ${matched.join('\n• ')}`
     );
   } else if (topEntities && topEntities.length > 0) {
     const pillars = topEntities.filter((e: any) => e.summary).slice(0, 5).map((e: any) => e.name);
@@ -230,10 +236,14 @@ async function buildDeterministicGraphRAGFallback(
     );
   }
 
-  if (ragResult.facts?.length > 0) {
-    parts.push(`Key facts: ${ragResult.facts.slice(0, 5).map((f: any) => `${f.key}: ${f.value}`).join(' · ')}.`);
-  } else if (meFacts && meFacts.length > 0) {
-    parts.push(`Core attributes: ${meFacts.slice(0, 6).map((f: any) => `${f.key}: ${f.value}`).join(' · ')}.`);
+  const rawFacts = ragResult.facts?.length > 0 ? ragResult.facts : meFacts || [];
+  const cleanFacts = rawFacts
+    .filter((f: any) => f.key && f.value && !['quantity_eaten', 'source_url'].includes(f.key))
+    .slice(0, 5);
+  if (cleanFacts.length > 0) {
+    parts.push(
+      `Grounded facts: ${cleanFacts.map((f: any) => `${formatFactKey(f.key)}: ${f.value}`).join(' · ')}.`
+    );
   }
 
   if (mindState?.vectors) {
@@ -257,7 +267,7 @@ async function buildDeterministicGraphRAGFallback(
   }
 
   parts.push(
-    `\n(Note: External LLM API returned an auth/connection error — showing direct GraphRAG memory synthesis. Update LLM_API_KEY in .env.local or switch LLM_PROVIDER to ollama/openai for full conversational reasoning.)`
+    `Grounded local GraphRAG recall · connect Claude, OpenAI, or Ollama in Settings for deeper conversational sparring.`
   );
   return parts.join('\n\n');
 }
