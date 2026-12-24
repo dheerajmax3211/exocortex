@@ -1,0 +1,200 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #hook-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, #0c1326 0%, #05060f 52%, #030308 100%);
+    }
+    #hook-canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: block;
+    }
+    #hook-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 120px 180px;
+      text-align: center;
+    }
+    .hook-headline {
+      font-family: 'EB Garamond', serif;
+      font-size: 96px;
+      font-weight: 500;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+      text-shadow: 0 8px 40px rgba(3, 3, 8, 0.9);
+    }
+    .hook-line-2 {
+      margin-top: 14px;
+      color: #e2e8f0;
+    }
+    .hook-accent {
+      color: #7dd3fc;
+      font-style: italic;
+    }
+    .hook-eyebrow {
+      margin-top: 46px;
+      padding: 12px 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      background: rgba(7, 11, 22, 0.85);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      letter-spacing: 0.2em;
+      color: #bae6fd;
+    }
+  </style>
+
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div id="hook-bg" data-layout-ignore></div>
+    <canvas id="hook-canvas" width="1920" height="1080" data-layout-ignore></canvas>
+
+    <div id="hook-clip" class="clip" data-start="0" data-duration="4.5">
+      <div id="hook-stage">
+        <h1 id="hook-line-1" class="hook-headline" data-var-text="hookLine1">You will grow old.</h1>
+        <p id="hook-line-2" class="hook-headline hook-line-2">
+          Your memories should never <span class="hook-accent">fade</span>.
+        </p>
+        <div id="hook-eyebrow" class="hook-eyebrow">
+          EXOCORTEX · A PERSONAL DIGITAL HIPPOCAMPUS
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('hook-canvas');
+      const ctx = canvas.getContext('2d');
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rand = mulberry32(202601);
+      const pts = [];
+      const colors = ['#38bdf8', '#c084fc', '#34d399', '#f472b6', '#2dd4bf', '#fbbf24'];
+      for (let i = 0; i < 650; i++) {
+        const u = rand() * Math.PI * 2;
+        const v = Math.acos(2 * rand() - 1);
+        const hemi = i % 2 === 0 ? 1 : -1;
+        const rx = 250 + 38 * Math.sin(3 * u) * Math.sin(2 * v);
+        const ry = 195 + 24 * Math.cos(3 * v);
+        const rz = 320 + 30 * Math.sin(2 * u);
+        let x = Math.sin(v) * Math.cos(u) * rx;
+        x = Math.abs(x) * hemi + hemi * 14;
+        const y = Math.cos(v) * ry;
+        const z = Math.sin(v) * Math.sin(u) * rz;
+        pts.push({
+          x,
+          y,
+          z,
+          color: colors[i % colors.length],
+          size: 1.5 + rand() * 2.2,
+          phase: rand() * Math.PI * 2,
+        });
+      }
+
+      function renderBrain(t) {
+        ctx.clearRect(0, 0, 1920, 1080);
+        // Subtle 109.96 BPM beat-envelope glow (audio-reactive rhythm, no bars)
+        const beatPhase = (t * 109.96) / 60;
+        const beatPulse = Math.pow(0.5 + 0.5 * Math.cos(beatPhase * Math.PI * 2), 3);
+
+        const grad = ctx.createRadialGradient(960, 520, 40, 960, 520, 560);
+        grad.addColorStop(0, `rgba(56, 189, 248, ${(0.12 + 0.06 * beatPulse).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(129, 140, 248, ${(0.06 + 0.03 * beatPulse).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(3, 3, 8, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1920, 1080);
+
+        const yaw = 0.42 + t * 0.22;
+        const pitch = -0.14;
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const x1 = p.x * cosY - p.z * sinY;
+          const z1 = p.x * sinY + p.z * cosY;
+          const y2 = p.y * cosP - z1 * sinP;
+          const z2 = p.y * sinP + z1 * cosP;
+          const depth = 950 / (950 + z2);
+          const sx = 960 + x1 * depth;
+          const sy = 530 + y2 * depth;
+          const alpha = Math.max(0.08, Math.min(0.45, (depth - 0.55) * 0.65));
+
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(sx, sy, p.size * depth, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      window.addEventListener('hf-seek', (e) => {
+        renderBrain(e.detail.time || 0);
+      });
+      renderBrain(0);
+
+      const tl = gsap.timeline({ paused: true });
+
+      // Line 1: crisp blur-in, then dead still
+      tl.fromTo(
+        '#hook-line-1',
+        { opacity: 0, filter: 'blur(10px)', y: 16 },
+        { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.35, ease: 'power4.out' },
+        0.25
+      );
+
+      // Line 2: lands at 1.45s synced with warm bell
+      tl.fromTo(
+        '#hook-line-2',
+        { opacity: 0, filter: 'blur(10px)', y: 18 },
+        { opacity: 1, filter: 'blur(0px)', y: 0, duration: 0.4, ease: 'power4.out' },
+        1.45
+      );
+
+      // Eyebrow pill settles at 2.55s and holds through end
+      tl.fromTo(
+        '#hook-eyebrow',
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' },
+        2.55
+      );
+
+      // Clean exit blur-out just before scene ends at 4.5s
+      tl.to(
+        '#hook-stage',
+        { opacity: 0, filter: 'blur(8px)', duration: 0.25, ease: 'power3.in' },
+        4.2
+      );
+
+      window.__timelines['hook'] = tl;
+    })();
+  </script>
+</template>

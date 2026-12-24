@@ -1,0 +1,205 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #outro-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, #0d172e 0%, #050711 54%, #030308 100%);
+    }
+    #outro-canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: block;
+    }
+    #outro-stage {
+      position: absolute;
+      inset: 0;
+      padding: 110px 160px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .pillar-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      margin-bottom: 42px;
+    }
+    .pillar {
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: rgba(10, 15, 30, 0.9);
+      border: 1px solid rgba(125, 211, 252, 0.38);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      color: #e0f2fe;
+      letter-spacing: 0.05em;
+    }
+    .brand-mark {
+      font-family: 'EB Garamond', serif;
+      font-size: 132px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      color: #ffffff;
+      line-height: 1.0;
+      text-shadow: 0 12px 60px rgba(56, 189, 248, 0.28);
+    }
+    .closing-line {
+      margin-top: 26px;
+      font-family: 'EB Garamond', serif;
+      font-size: 46px;
+      font-style: italic;
+      color: #e2e8f0;
+      max-width: 1280px;
+      line-height: 1.25;
+    }
+    .repo-pill {
+      margin-top: 46px;
+      padding: 14px 30px;
+      border-radius: 999px;
+      background: rgba(8, 12, 24, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      color: #bae6fd;
+      letter-spacing: 0.06em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div id="outro-bg" data-layout-ignore></div>
+    <canvas id="outro-canvas" width="1920" height="1080" data-layout-ignore></canvas>
+
+    <div id="outro-clip" class="clip" data-start="0" data-duration="5.0">
+      <div id="outro-stage">
+        <div id="outro-pillars" class="pillar-row">
+          <div class="pillar">6-Lobe 3D Neural Atlas</div>
+          <div class="pillar">Ebbinghaus &amp; Hebbian Memory</div>
+          <div class="pillar">Native Claude MCP Server</div>
+        </div>
+
+        <h1 id="outro-brand" class="brand-mark" data-var-text="productName">EXOCORTEX</h1>
+
+        <p id="outro-closing" class="closing-line" data-var-text="closingLine">
+          Everything you have lived, been, and are becoming.
+        </p>
+
+        <div id="outro-repo" class="repo-pill" data-var-text="repoUrl">
+          github.com/dheerajmax3211/exocortex
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('outro-canvas');
+      const ctx = canvas.getContext('2d');
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rand = mulberry32(990077);
+      const stars = [];
+      const colors = ['#38bdf8', '#c084fc', '#34d399', '#f472b6', '#fbbf24', '#2dd4bf'];
+      for (let i = 0; i < 420; i++) {
+        const angle = rand() * Math.PI * 2;
+        const radius = 140 + rand() * 520;
+        stars.push({
+          angle,
+          radius,
+          yOff: (rand() - 0.5) * 420,
+          color: colors[i % colors.length],
+          size: 1.2 + rand() * 2.1,
+        });
+      }
+
+      function renderOutro(localT) {
+        ctx.clearRect(0, 0, 1920, 1080);
+        const absT = 16.5 + localT;
+        const beatPhase = (absT * 109.96) / 60;
+        const beatPulse = Math.pow(0.5 + 0.5 * Math.cos(beatPhase * Math.PI * 2), 3);
+
+        const grad = ctx.createRadialGradient(960, 520, 30, 960, 520, 620);
+        grad.addColorStop(0, `rgba(56, 189, 248, ${(0.14 + 0.05 * beatPulse).toFixed(3)})`);
+        grad.addColorStop(0.5, `rgba(192, 132, 252, ${(0.07 + 0.03 * beatPulse).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(3, 3, 8, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1920, 1080);
+
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const a = s.angle + localT * 0.06;
+          const x = 960 + Math.cos(a) * s.radius * 1.45;
+          const y = 540 + Math.sin(a) * s.radius * 0.55 + s.yOff * 0.45;
+          ctx.globalAlpha = 0.22;
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.arc(x, y, s.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      window.addEventListener('hf-seek', (e) => {
+        renderOutro(e.detail.time || 0);
+      });
+      renderOutro(0);
+
+      const tl = gsap.timeline({ paused: true });
+
+      // Architecture triad lands on strong cue 17.47s (local 0.97s)
+      // beat-locked: 17.47s
+      tl.fromTo(
+        '#outro-pillars',
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.4, ease: 'power4.out' },
+        0.92
+      );
+
+      // EXOCORTEX hero wordmark lands on strong cue 18.56s (local 2.06s)
+      // beat-locked: 18.56s
+      tl.fromTo(
+        '#outro-brand',
+        { opacity: 0, filter: 'blur(12px)', scale: 0.96 },
+        { opacity: 1, filter: 'blur(0px)', scale: 1, duration: 0.42, ease: 'power4.out' },
+        2.02
+      );
+
+      tl.fromTo(
+        '#outro-closing',
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.38, ease: 'power3.out' },
+        2.35
+      );
+
+      tl.fromTo(
+        '#outro-repo',
+        { opacity: 0, y: 12 },
+        { opacity: 1, y: 0, duration: 0.35, ease: 'power3.out' },
+        2.65
+      );
+
+      window.__timelines['outro'] = tl;
+    })();
+  </script>
+</template>

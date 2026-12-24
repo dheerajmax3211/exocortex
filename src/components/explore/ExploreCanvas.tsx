@@ -60,6 +60,11 @@ export interface Graph3DNode {
   createdAt?: string;
   startDate?: string;
   endDate?: string;
+  salience?: number;
+  recency?: number;
+  strength?: number;
+  mentionCount?: number;
+  isEpisodicDetail?: boolean;
 }
 
 export interface Graph3DLink {
@@ -68,6 +73,7 @@ export interface Graph3DLink {
   relation?: string;
   createdAt?: string;
   occurredOn?: string;
+  synapticWeight?: number;
   __srcLobe?: BrainLobeId;
   __dstLobe?: BrainLobeId;
   __isCrossLobe?: boolean;
@@ -321,6 +327,10 @@ export default function ExploreCanvas({
   });
   const pressedKeysRef = useRef<Set<string>>(new Set());
   const selectedNodeRef = useRef<Graph3DNode | null>(null);
+  const hoveredNodeRef = useRef<Graph3DNode | null>(null);
+  const focusedLobeRef = useRef<BrainLobeId | null>(focusedLobe);
+  const autoRotateSpeedRef = useRef<number>(isAutoOrbit && cameraMode === 'orbit' ? 0.25 : 0);
+  const lastSceneFrameTimeRef = useRef<number>(0);
 
   const [graphData, setGraphData] = useState<{ nodes: Graph3DNode[]; links: Graph3DLink[] }>({
     nodes: [],
@@ -370,6 +380,14 @@ export default function ExploreCanvas({
   useEffect(() => {
     selectedNodeRef.current = selectedNode;
   }, [selectedNode]);
+
+  useEffect(() => {
+    hoveredNodeRef.current = hoveredNode;
+  }, [hoveredNode]);
+
+  useEffect(() => {
+    focusedLobeRef.current = focusedLobe;
+  }, [focusedLobe]);
 
   const emitAngles = useCallback((angles: CameraAngles) => {
     const prev = lastAnglesRef.current;
@@ -433,13 +451,14 @@ export default function ExploreCanvas({
     };
   }, [mounted, webglSupported, threeLib, spriteTextLib, isGraphReady, canvasRetryKey]);
 
-  // Update Three.js OrbitControls auto-rotation based on isAutoOrbit & cameraMode
+  // Update Three.js OrbitControls auto-rotation mode when switching out of orbit
   useEffect(() => {
     if (!isGraphReady || !fgRef.current) return;
     const controls = fgRef.current.controls?.();
-    if (controls) {
-      controls.autoRotate = cameraMode === 'orbit' && isAutoOrbit;
-      controls.autoRotateSpeed = 0.25;
+    if (controls && cameraMode !== 'orbit') {
+      autoRotateSpeedRef.current = 0;
+      controls.autoRotateSpeed = 0;
+      controls.autoRotate = false;
     }
   }, [isGraphReady, isAutoOrbit, cameraMode]);
 
@@ -973,10 +992,43 @@ export default function ExploreCanvas({
       scene.add(lightGroup);
     }
 
-    // Single shared rAF loop for neural pulsing, orbital rings, and memory-foam spring-back
+    // Single shared rAF loop for neural pulsing, orbital rings, smooth hover brake, and memory-foam spring-back
+    const BASE_AUTO_ROTATE_SPEED = 0.25;
+    lastSceneFrameTimeRef.current = performance.now();
     const animateLiveScene = (now: number) => {
+      const dt = Math.min(
+        0.1,
+        Math.max(0.001, (now - lastSceneFrameTimeRef.current) * 0.001)
+      );
+      lastSceneFrameTimeRef.current = now;
       const t = now * 0.001;
       const liveScene = fgRef.current?.scene?.();
+      const liveControls = fgRef.current?.controls?.();
+
+      // Smooth inertial deceleration to 0 when hovering/selecting/focusing, and gentle spin-up on release
+      if (liveControls && cameraModeRef.current === 'orbit') {
+        const shouldRotate =
+          isAutoOrbitRef.current &&
+          !hoveredNodeRef.current &&
+          !selectedNodeRef.current &&
+          !focusedLobeRef.current;
+        const targetSpeed = shouldRotate ? BASE_AUTO_ROTATE_SPEED : 0;
+        const currentSpeed = autoRotateSpeedRef.current;
+        // Faster velvet brake on hover (~0.65s to full stop), gentler acceleration when resuming
+        const dampingRate = targetSpeed === 0 ? 5.2 : 2.6;
+        const alpha = 1 - Math.exp(-dampingRate * dt);
+        let nextSpeed = currentSpeed + (targetSpeed - currentSpeed) * alpha;
+
+        if (targetSpeed === 0 && nextSpeed < 0.0015) {
+          nextSpeed = 0;
+        } else if (targetSpeed > 0 && Math.abs(targetSpeed - nextSpeed) < 0.001) {
+          nextSpeed = targetSpeed;
+        }
+
+        autoRotateSpeedRef.current = nextSpeed;
+        liveControls.autoRotateSpeed = nextSpeed;
+        liveControls.autoRotate = nextSpeed > 0;
+      }
 
       if (nebulaGroupRef.current) {
         const np = nebulaGroupRef.current.position;
@@ -1771,7 +1823,7 @@ export default function ExploreCanvas({
         !isDomainHub &&
         !isCategory &&
         !node.isTension &&
-        (node.connectionCount || 0) <= 1;
+        (Boolean(node.isEpisodicDetail) || (node.connectionCount || 0) <= 1);
 
       const isDimmed =
         (isFocusActive && !isThisActiveNode && !isConnectedNeighbor) ||
@@ -1784,7 +1836,13 @@ export default function ExploreCanvas({
       else if (isDomainHub) colorHex = lobeColor;
       else if (isCategory) colorHex = lobeColor;
 
-      let baseRadius = Math.max(0.75, Math.min(1.45, 0.75 + (node.connectionCount || 0) * 0.09));
+      const salienceFactor = typeof node.salience === 'number' ? node.salience : 0.45;
+      const recencyFactor = typeof node.recency === 'number' ? node.recency : 0.85;
+
+      let baseRadius = Math.max(
+        0.68,
+        Math.min(1.52, 0.68 + salienceFactor * 0.52 + (node.connectionCount || 0) * 0.06)
+      );
       if (isUser) baseRadius = 3.2;
       else if (isDomainHub) baseRadius = 2.1;
       else if (isCategory) baseRadius = 1.45;
@@ -1851,6 +1909,7 @@ export default function ExploreCanvas({
         }
       }
 
+      const leafGlow = Number((0.36 + 0.44 * recencyFactor).toFixed(2));
       const baseIntensity = isDimmed
         ? 0.08
         : isHighlighted
@@ -1863,7 +1922,7 @@ export default function ExploreCanvas({
                 ? 1.15
                 : isCategory
                   ? 0.85
-                  : 0.55;
+                  : leafGlow;
 
       const coreMat = new THREE.MeshStandardMaterial({
         color: isUser ? '#ffffff' : colorHex,
@@ -2181,7 +2240,9 @@ export default function ExploreCanvas({
     if (typeof document !== 'undefined') {
       document.body.style.cursor = node ? 'pointer' : 'default';
     }
-    setHoveredNode(node as Graph3DNode | null);
+    const nextNode = (node as Graph3DNode | null) || null;
+    hoveredNodeRef.current = nextNode;
+    setHoveredNode(nextNode);
   }, []);
 
   const handleBackgroundClick = useCallback(() => {
@@ -2278,7 +2339,8 @@ export default function ExploreCanvas({
       }
       if (link.__isTensionLink) return 0.32;
       if (link.__isCrossLobe) return 0.24;
-      return 0.15;
+      const weight = typeof link.synapticWeight === 'number' ? link.synapticWeight : 0.45;
+      return Math.min(0.36, Math.max(0.12, 0.11 + weight * 0.14));
     },
     [activeFocusNode, isLinkFuture]
   );

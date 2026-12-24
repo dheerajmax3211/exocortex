@@ -1,123 +1,96 @@
-# 🧠 VirtualDheeraj (Virtual Brain / Exocortex)
+<div align="center">
 
-**VirtualDheeraj** is a personal memory knowledge graph and autonomous cognitive twin built with Next.js, Three.js WebGL, Supabase (`pgvector`), and local ONNX machine learning. Log free-form thoughts, notes, or Obsidian vaults—an extraction pipeline structures entities, relationships, and bi-temporal facts into a hierarchical memory graph rendered inside an **anatomical 3D brain** you can orbit, fly inside, scrub across time, query with streaming GraphRAG citations, and inspect via an MCP server.
+# 🧠 Exocortex
 
----
+### *You will grow old. Your memories should never fade.*
 
-## 🏛️ System Architecture
+**A biologically grounded, lifelong Digital Hippocampus — built to live alongside you as a living reminder of everything you have lived, everything you have been, and everything you are becoming.**
 
-```text
-+-----------------------------------------------------------------------------------+
-|                        CLIENT (Next.js 16 App Router + React 19)                  |
-|                                                                                   |
-|  Explore 3D Canvas (WebGL / react-force-graph-3d / Three.js)                      |
-|   ├── Anatomical Neural Atlas: 37,700-pt cortex/cerebellum/brainstem + 300 tracts |
-|   ├── 6-Lobe Containment & Physics (d3-force + clampNodeToBrainLobe)              |
-|   ├── Orbit Mode & Inside 360° Mode (WASD / Arrow flight + HUD telemetry)         |
-|   └── 4D Chronesthesia Scrubber · Neural Lens Bar · Cmd+K Search · Quick-Spar     |
-|                                                                                   |
-|  Pages: / (3D Brain) · /ask · /timeline · /browse · /import · /quiz · /settings   |
-+-----------------------------------------+-----------------------------------------+
-                                          | HTTPS / SSE Streams / JSON
-                                          v
-+-----------------------------------------------------------------------------------+
-|                     SERVER & INTELLIGENCE LAYER (Next.js API Routes)              |
-|                                                                                   |
-|  Ingestion & Import        Retrieval & Reasoning         Autonomous Living Mind   |
-|  ├── /api/ingest           ├── /api/ask (SSE + citations)├── /api/mind-state      |
-|  ├── /api/import           ├── /api/simulate (What-If)   ├── /api/insights        |
-|  ├── /api/import/markdown  ├── /api/quiz (SM-2 recall)   ├── /api/dream           |
-|  └── /api/demo/seed        └── /api/export (JSON / .zip) └── /api/briefing        |
-|                                                                                   |
-|  Local ONNX ML Pipeline (@xenova/transformers, zero external API cost)            |
-|  ├── Embeddings: Xenova/all-MiniLM-L6-v2 (384-dim vectors)                        |
-|  ├── NER:        Xenova/bert-base-NER                                             |
-|  ├── Reranker:   Xenova/ms-marco-MiniLM-L-6-v2                                    |
-|  └── Sentiment:  Xenova/distilbert-base-uncased-finetuned-sst-2-english           |
-|                                                                                   |
-|  LLM Router (src/lib/llm.ts) ──► Cloud (DeepSeek / CommandCode / OpenAI-compat)   |
-|                              ──► Local (Ollama / LM Studio)                       |
-|                              ──► Deterministic GraphRAG Fallbacks (keyless safe)  |
-+-------------------+---------------------------------------------+-----------------+
-                    |                                             ^
-                    v                                             | Stdio JSON-RPC
-+-----------------------------------------+     +-----------------+-----------------+
-|   SUPABASE POSTGRESQL + PGVECTOR        |     |   EXOCORTEX MCP SERVER            |
-|   ├── entries & entry_entities          |◄────┤   npm run mcp (src/mcp/server.ts) |
-|   ├── entities (hierarchical + Me root) |     |   Claude Desktop / Cursor / IDE   |
-|   ├── edges & cognitive clusters        |     +-----------------------------------+
-|   ├── facts (bi-temporal valid/invalid) |
-|   └── reviews, graph_layout, ml tables  |
-+-----------------------------------------+
-```
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js)](https://nextjs.org)
+[![Three.js WebGL](https://img.shields.io/badge/3D_Neural_Atlas-Three.js-049EF4?style=flat-square&logo=three.dot.js)](https://threejs.org)
+[![Supabase pgvector](https://img.shields.io/badge/Memory_Store-Supabase_+_pgvector-3ECF8E?style=flat-square&logo=supabase)](https://supabase.com)
+[![Claude MCP](https://img.shields.io/badge/MCP_Server-Claude_&_Cursor-c084fc?style=flat-square)](https://modelcontextprotocol.io)
+
+<br />
+
+<a href="brag-output/brag.mp4">
+  <img src="brag-output/brag-preview.gif" alt="Exocortex — 6-Lobe 3D Neural Atlas & Living Digital Hippocampus Demo" width="840" />
+</a>
+
+<br />
+
+<sub>
+  <strong>▶ Click the preview above</strong> to open the full 1080p HD launch film with audio (<a href="brag-output/brag.mp4"><code>brag-output/brag.mp4</code></a> · <a href="brag-output/brag.jpg">poster</a>)
+</sub>
+
+</div>
 
 ---
 
-## ✨ Key Features
+## 💭 Why I Built This
 
-### 1. Anatomical 6-Lobe 3D Brain & Inside 360° Mode
-- **37,700-point Procedural Neural Atlas** (`src/lib/graph/neural-atlas.ts`): Renders cerebral cortex, cerebellum, brainstem, and 300 white-matter connectome tracts.
-- **6 Anatomical Brain Lobes**: Domain hubs and entities map deterministically into anatomical regions—**Frontal** (Career, Finance, Relocation, Philosophy), **Temporal** (Media & Literature), **Parietal** (Travel & Places), **Occipital** (Photography & Items), **Limbic** (Relationships, Dining & Food), and **Cerebellum** (Health & Fitness)—with per-tick D3 containment clamping so nodes stay inside the brain shell.
-- **Structurally Distinct Neural Forms & Synapses**: Hubs, categories, people, places, media, food, and events render as distinct procedural 3D geometries with pulsing neural activity, volumetric lobe glows, floating 3D region labels, and interactive lobe focus pills.
-- **Orbit & Inside 360° Navigation**: Toggle between external **Orbit** inspection and **Inside 360°** first-person flight (`WASD` / `Arrow` keys, yaw/pitch HUD readout) directly inside your connectome.
+Most of our lives slip away quietly — not in dramatic moments, but in the ordinary ones we swear we'll never forget.
 
-### 2. 1-Click Demo Brain Onboarding
-- Clean or newly provisioned accounts see an onboarding banner (`OnboardingBanner`) with a **Load Demo Brain** action (`POST /api/demo/seed`).
-- Seeds a complete multi-year personal knowledge graph across all 6 anatomical lobes (entities, relationships, dated journal entries, bi-temporal facts with superseded history, and pre-populated `mind_state`) with **zero external LLM key required**.
+The late-night conversation with a friend that shifted your career. The exact feeling of sitting in a new city at 23, unsure if things would work out. The books that changed how you saw the world. The small promises you made to people you care about. The version of yourself you were five years ago, and how far you've grown since.
 
-### 3. Streaming Ask & Quick-Spar with 3D Camera Fly-To Citations
-- **SSE Streaming (`POST /api/ask`)**: Both the full-page **`/ask`** interface and the global **`Cmd+J` Quick-Spar** drawer stream grounded Hybrid GraphRAG responses in real time (with deterministic GraphRAG fallback if no LLM key is configured).
-- **3D Fly-To Entity Citations**: Responses emit clickable entity citation chips (`[[Entity]]`) alongside dated `[YYYY-MM-DD]` source links. Clicking an entity chip in Quick-Spar—or navigating via `/?focus=<entity>` from `/ask`—smoothly flies the 3D camera directly to that node inside the brain.
+Years pass, and our biological memory blurs the edges. Eventually, we grow old and forget.
 
-### 4. Autonomous Living Mind
-- **Subconscious Life Vectors & Cognitive Tensions** (`src/lib/subconscious-engine.ts`): Tracks core life vectors and surfaces active tensions across domains.
-- **Prediction Errors**: Compares expected goals/habits against observed entries and facts to flag drift or contradictions.
-- **Pattern Alerts**: Detects recurring cross-domain rhythms and structural cluster bridges.
-- **Reconsolidation Diffs**: Pairs superseded bi-temporal `facts` (`invalidated_at IS NOT NULL`) with their active replacements so you can inspect how beliefs or states evolved over time—and click any referenced entity to fly straight to its 3D node.
-- **Dream Consolidation (`/api/dream`)**: Periodic cross-year memory synthesis accessible from Settings.
+Meanwhile, the AI tools we talk to every day wake up with total amnesia. Every new chat starts from zero. And traditional note-taking apps turn into digital filing cabinets — thousands of dead markdown folders you write once and never open again.
 
-### 5. 4D Chronesthesia Scrubber, Decision Simulator & Recall Quiz
-- **4D Chronesthesia Scrubber**: Scrub across timestamps (`TemporalScrubber`) or hit play to watch your knowledge graph and synapses emerge chronologically with Web Audio soundscape feedback.
-- **Decision & Multiverse Simulator (`/api/simulate`)**: Stress-test hypothetical *"What if?"* choices against your personal facts, finances, relationships, and active tensions.
-- **SM-2 Recall Quiz (`/quiz`)**: Spaced-repetition memory recall over your recorded people, places, events, and facts.
-- **Ingestion, Timeline & Exploration**: Dictation-enabled memory capture, **Timeline** (`/timeline`) with *"On This Day"* recall, **Browse** (`/browse`), **Backfill Mode** (`/backfill`), and **`Cmd+K` Search** to jump directly to any entity or anatomical brain lobe.
+**I didn't want another note app. I wanted a brain.**
+
+I built **Exocortex** from a simple, deeply personal wish:
+
+> *I can get old and forget — but this should not. I want a second brain that lives with me over decades, remembers the people, places, chapters, and lessons that shaped me, matures as I mature, and reflects back everything I have lived, been, become, and am becoming.*
+
+So instead of building a flat list of documents or a noisy vector dump, I looked at how the **human brain actually works** — and started translating real cognitive neuroscience into working software.
 
 ---
 
-## 🔌 MCP Server (`npm run mcp`)
+## 🧬 How It Works Like a Real Brain
 
-VirtualDheeraj ships a **Stdio JSON-RPC 2.0 MCP Server** (`src/mcp/server.ts`) so external AI assistants like **Claude Desktop**, **Cursor**, or **Antigravity** can query and append to your personal knowledge graph directly.
+| Human Neuroscience | How Exocortex Implements It |
+| :--- | :--- |
+| **Anatomical Cortical Organization** | Your memories live inside a **37,700-point 6-Lobe 3D Neural Atlas** (`Frontal`, `Temporal`, `Parietal`, `Occipital`, `Limbic`, `Cerebellum`) threaded with 300 white-matter connectome tracts. |
+| **Salience Promotion Gate** | One-off episodic trivia (a random snack or disposable detail) folds cleanly into facts on the parent event, while meaningful people, places, projects, and repeated ideas promote into permanent semantic nodes — keeping a multi-decade brain crisp instead of cluttered. |
+| **Ebbinghaus Forgetting & Spaced Retention** | Active chapters and recurring people glow brighter in 3D space. Older untouched memories gently soften toward a persistent floor (`0.25`) — calming visual noise while ensuring **nothing you lived is ever truly lost**. |
+| **Hebbian Synaptic Weighting** | *"Neurons that fire together wire together."* Entities that co-occur across your life entries form stronger, more prominent synaptic connections over time. |
+| **Miller's Law Working Memory (`/today`)** | Human working memory holds ~4 chunks at once. Instead of overwhelming dashboards, `/today` surfaces at most **4 calm cards**: Open Loops (prospective memory), Memory Echo, Active Cognitive Focus, and Sleep Consolidation. |
+| **Spreading Activation & Chronesthesia** | Resurfacing one past memory propagates 2-hop activation across your graph, lighting up related people, places, and eras — and lets you *"Relive This Era"* chronologically across time. |
+| **Sleep Consolidation & Bitemporal Identity** | Periodic consolidation passes audit cortical balance, flag near-duplicate drift, and preserve bitemporal fact history so you can see not just *what* you believe today, but *who you were* when you believed something else. |
 
-### Prerequisites
-Ensure `.env.local` contains your Supabase credentials:
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-# Optional: pin a specific Supabase Auth user UUID (defaults to first user in Auth)
-EXOCORTEX_USER_ID=
-```
+---
 
-Run locally to verify:
-```bash
-npm run mcp
-```
+## ✨ What You Can Do With It Today
 
-### Exposed MCP Tools
-| Tool | Description | Required Arguments |
-| :--- | :--- | :--- |
-| `search_memories` | Keyword search across active `entities`, `facts`, and `entries` | `query` (`limit` optional, max 25) |
-| `get_entity_profile` | Full entity metadata, bi-temporal `facts` history, and incoming/outgoing `edges` | `name` |
-| `get_life_vectors` | Current subconscious life vectors and active cognitive tensions from `Me.props.mind_state` | *(none)* |
-| `list_recent_memories` | Most recent raw journal/memory `entries` ordered by creation time | *(none; `limit` optional, max 30)* |
-| `add_memory` | Inserts a new committed raw memory entry (`source: 'mcp'`) into `entries` | `text` |
+### 1. Explore Your 6-Lobe 3D Neural Atlas (`/`)
+- **Orbit & Inside 360° Mode**: Gently orbit your living mind (hovering any node smoothly decelerates the brain to a soft stop so you can inspect it effortlessly), or dive **Inside 360°** with `WASD` / Arrow flight directly through your connectome.
+- **4D Chronesthesia Scrubber & Relive Mode**: Scrub across years or press Play to watch your life graph grow from your earliest memories to today.
+- **1-Click Demo Brain**: Starting fresh? Load a complete multi-year sample brain across all 6 lobes with zero API key required.
 
-### Claude Desktop / Cursor Configuration
-Add the server to your Claude Desktop (`claude_desktop_config.json`) or Cursor MCP config (`~/.cursor/mcp.json`):
+### 2. Start Your Day in Calm Working Memory (`/today`)
+- **01 · Open Loops (Prospective Memory)**: Automatically extracts promises and intentions from your entries (*"I need to send Maya the book list"*) with 1-click **Done** resolution.
+- **02 · Memory Echo**: Surfaces *"On This Day"* anniversaries and past chapters paired with clickable **Spreading Activation** chips that fly you straight to those nodes in 3D.
+- **03 · Cognitive Focus**: Highlights your top active subconscious tension and life trajectory vectors.
+- **04 · Sleep Consolidation**: 1-click **"Run Tidy-Up"** summarizes your brain's recent growth, dominant cortical lobe, and duplicate candidates.
+
+### 3. Capture Anything Without Friction
+- **`⌘K` Brain Omnibar**: Unified Ask, Save, Web Clip, and Search launcher from anywhere in the brain.
+- **Drag-and-Drop Vault & Calendar Importers**: Drop Obsidian `.md` notes (preserving `[[wikilinks]]`, `#tags`, and YAML frontmatter) or `.ics` calendars straight onto the brain.
+- **Web Clipper (`/api/clip`) & Voice Capture**: Save articles or speak a thought aloud and watch it wire itself into the right lobe.
+
+### 4. Spar With Your First-Person Virtual Twin (`/ask` & `⌘J`)
+- Grounded Hybrid GraphRAG chat that cites real entities (`[[Entity]]`) and dated `[YYYY-MM-DD]` memories from your own life.
+- Clicking any cited entity flies the 3D camera straight to that memory inside your brain.
+- **Keyless Resilience**: Works out-of-the-box with deterministic fallbacks even without an external API key, and upgrades seamlessly when you connect Claude, OpenAI, DeepSeek, or local Ollama in `/settings`.
+
+### 5. Plug Your Living Memory Into Claude & Cursor (`npm run mcp`)
+Exocortex ships with a native **Stdio JSON-RPC 2.0 MCP Server** ([`src/mcp/server.ts`](src/mcp/server.ts)) so your identity isn't trapped inside one app — Claude Desktop, Claude Code, and Cursor can search your memories, inspect entity profiles, read your life vectors, and log new memories with your permission.
 
 ```json
 {
   "mcpServers": {
-    "virtual-brain": {
+    "exocortex": {
       "command": "npx",
       "args": [
         "tsx",
@@ -128,123 +101,117 @@ Add the server to your Claude Desktop (`claude_desktop_config.json`) or Cursor M
   }
 }
 ```
-> Replace `/ABSOLUTE/PATH/TO/VirtualDheeraj` with the absolute path to your local clone.
+
+| MCP Tool | What It Gives Your AI Assistant |
+| :--- | :--- |
+| `search_memories` | Search across active entities, bi-temporal facts, and journal entries |
+| `get_entity_profile` | Full profile, fact history, and connected synapses for any person, place, or idea |
+| `get_life_vectors` | Current subconscious life trajectories and active cognitive tensions |
+| `list_recent_memories` | Most recent logged life entries |
+| `add_memory` | Commit a new memory directly from your AI session back into your brain |
 
 ---
 
-## 📓 Obsidian `.md` Vault Import & Export
+## 🏛️ Architecture
 
-### Importing Obsidian / Markdown Notes (`/import`)
-1. Open **`/import`** in the web app (also linked from **Settings → Bulk Import**) and switch to the **`Obsidian / .md Vault`** tab.
-2. Select up to **50 `.md` files** per batch from your Obsidian vault.
-3. Click **`Import N Notes & [[Wikilinks]]`** (`POST /api/import/markdown`):
-   - Parses YAML frontmatter (`date: YYYY-MM-DD` and `tags: [...]`).
-   - Extracts inline `#tags` and stores them as `facts` on the note entity.
-   - Resolves `[[wikilinks]]` (including aliased `[[Target|Display]]`) into deduplicated entities and creates `links_to` graph synapses, while anchoring notes to your root `Me` node via `authored_note`.
-   - Saves the note markdown as a committed entry (`source: 'obsidian'`).
-
-*(Need to bulk-add plain lists instead? Use the **`Lists / CSV`** tab on `/import` to preview, deduplicate, and commit movies, shows, restaurants, books, or dishes.)*
-
-### Exporting as a Linked Obsidian Vault (`/settings`)
-1. Open **`/settings`** → **Data Management & Backup**.
-2. Click **`Export as Obsidian Vault (.zip)`** (`GET /api/export?format=obsidian`).
-3. Downloads `VirtualBrain-Obsidian-Vault.zip` containing:
-   - **`00_Knowledge_Graph_Index.md`**: Categorized master index linking every entity via `[[wikilinks]]`.
-   - **`<Entity>.md`**: One Markdown file per entity with YAML frontmatter (`id`, `type`, `aliases`, timestamps, `props`), summary, `## Discrete Facts`, and `## Connected Relations` linked via `[[wikilinks]]`.
-4. You can also click **`Export All Data`** (`GET /api/export`) to download a complete JSON archive of all database tables.
+```text
++------------------------------------------------------------------------------------+
+|                        CLIENT (Next.js 16 App Router + React 19)                   |
+|                                                                                    |
+|  3D Neural Atlas (/)             Calm Working Memory (/today)   Virtual Twin (/ask)|
+|  ├── 37,700-pt 6-lobe brain      ├── 01 Open Loops (resolve)    ├── Streaming SSE  |
+|  ├── Inertial hover brake        ├── 02 Memory Echo + 2-hop SA  ├── 3D citations   |
+|  ├── Orbit + Inside 360° flight  ├── 03 Active Cognitive Focus  └── ⌘J Quick-Spar  |
+|  └── ⌘K Omnibar · Relive Mode    └── 04 Sleep Consolidation                        |
++-----------------------------------------+------------------------------------------+
+                                          | HTTPS / SSE / JSON
+                                          v
++------------------------------------------------------------------------------------+
+|                      COGNITIVE & INTELLIGENCE LAYER (Next.js APIs)                 |
+|                                                                                    |
+|  Cognitive Memory Engine (src/lib/cognitive-memory.ts)                             |
+|  ├── Salience Promotion Gate (folds trivia, promotes people/places/events/repeats) |
+|  ├── Ebbinghaus Recency Curve (soft 0.25 floor — gentle fade, never erased)        |
+|  ├── Hebbian Co-Occurrence Synaptic Weighting                                      |
+|  ├── 2-Hop Spreading Activation & Deterministic Open-Loop Extraction               |
+|                                                                                    |
+|  Ingestion (/api/ingest, /api/clip, /api/import/markdown, /api/import/ics)         |
+|  LLM Router (src/lib/llm.ts) ──► Claude / OpenAI / DeepSeek / Ollama / Keyless     |
++-------------------+----------------------------------------------+-----------------+
+                    |                                              ^
+                    v                                              | Stdio JSON-RPC
++------------------------------------------+     +-----------------+-----------------+
+|   SUPABASE POSTGRESQL + PGVECTOR         |     |   EXOCORTEX MCP SERVER            |
+|   ├── entries & entry_entities           |◄────┤   npm run mcp (src/mcp/server.ts) |
+|   ├── entities (6-lobe hierarchy + Me)   |     |   Claude Desktop · Cursor · IDEs  |
+|   ├── edges, facts (bi-temporal), layout |     +-----------------------------------+
+|   └── Row-Level Security (cloud-ready)   |
++------------------------------------------+
+```
 
 ---
 
-## 🚀 Quickstart & Setup
+## 🚀 Run It Yourself (Local or Cloud-Hosted)
 
-### 1. Install Dependencies
+Exocortex is built on **Next.js + Supabase + Vercel** so you can run it locally in minutes **and** host your own private instance in the cloud to capture memories from your phone anywhere in the world.
+
+### 1. Clone & Install
 ```bash
-git clone <your-repo-url>
-cd VirtualDheeraj
+git clone https://github.com/dheerajmax3211/exocortex.git
+cd exocortex
 npm install
 ```
 
-### 2. Provision Supabase & Run Database Migrations
-1. Create a free project on [supabase.com](https://supabase.com).
-2. In **Project Settings → API**, copy your **Project URL**, **anon public key**, and **service_role key**.
-3. Open **SQL Editor** in the Supabase dashboard and run every migration file in [`supabase/migrations/`](supabase/migrations) **in numeric order from `001_init.sql` through `027_ml_inspection_tables.sql`**:
-   - Core schema, reviews & pgvector GraphRAG (`001_init.sql` – `003_advanced_memory_graph.sql`)
-   - Living intelligence & SQL graph analytics (`004_living_intelligence_engine.sql` – `008_extraordinary_architecture.sql`)
-   - Durable ingestion, secure RPCs, bi-temporal precision & atomic graph/entity writes (`009_durable_ingestion_and_temporal_facts.sql` – `026_durable_extraction_queue.sql`)
-   - Local ONNX ML inspection tables (`027_ml_inspection_tables.sql`)
-4. In **Authentication → URL Configuration**, set **Site URL** (e.g. `http://localhost:3000` or `http://localhost:3001`) and add `/auth/callback` to **Redirect URLs**. After your first sign-in, you can disable new signups in **Authentication → Settings** for single-user privacy.
+### 2. Set Up Supabase
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Run the SQL migrations in [`supabase/migrations/`](supabase/migrations) inside the Supabase SQL Editor (start with `001_init.sql` through `003_advanced_memory_graph.sql`, and optionally up through `027_ml_inspection_tables.sql` for full vector/RPC features — the app gracefully adapts to whichever migrations are applied).
+3. Copy your Project URL, `anon` key, and `service_role` key into `.env.local`:
 
-### 3. Configure Environment Variables (`.env.local`)
-Copy the template and fill in your values:
 ```bash
 cp .env.example .env.local
 ```
 
 ```env
-# Supabase
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
-# LLM Provider: 'commandcode' | 'openai' | 'ollama' | 'local'
-LLM_PROVIDER=commandcode
-LLM_BASE_URL=https://api.commandcode.ai
+# Optional — configure in .env.local or directly inside /settings
+LLM_PROVIDER=openai
+LLM_BASE_URL=https://api.openai.com/v1
 LLM_API_KEY=your-api-key
-LLM_MODEL=deepseek/deepseek-v4-flash
-
-# Timezone
-TZ=Asia/Kolkata
+LLM_MODEL=gpt-4o-mini
 ```
 
-#### Local / Offline LLM Setup (`ollama` or `lmstudio`)
-To run inference 100% locally with [Ollama](https://ollama.com):
-```bash
-ollama pull llama3.2
-```
-Then set in `.env.local`:
-```env
-LLM_PROVIDER=ollama
-LLM_BASE_URL=http://localhost:11434
-LLM_API_KEY=ollama
-LLM_MODEL=llama3.2
-```
-*(For LM Studio, set `LLM_PROVIDER=lmstudio`, `LLM_BASE_URL=http://localhost:1234`, and `LLM_MODEL=local-model`. VirtualDheeraj also falls back gracefully to deterministic GraphRAG / statistical summaries if no external LLM is reachable.)*
+*(Want 100% local AI? Point `LLM_PROVIDER=ollama` at `http://localhost:11434`. Have no key yet? Leave it blank — Exocortex still runs cleanly using its deterministic cognitive engine and GraphRAG fallback.)*
 
-### 4. Run the Development Server
+### 3. Launch
 ```bash
 npm run dev
-# Or on a custom port (e.g. 3001):
-npx next dev --webpack -p 3001
+# Or on port 3001:
+npx next dev -p 3001 --webpack
 ```
-Open the app in your browser, sign in, and click **Load Demo Brain** if starting from a clean database.
+Open `http://localhost:3000` (or `:3001`), sign in, and click **Load Demo Brain** — or drop your first memory into **`⌘K`** and watch your neural atlas come alive.
 
----
-
-## ✅ Verification & Test Commands
-
+### 4. Verify & Test
 ```bash
-# TypeScript type-checking
-npx tsc --noEmit
-
-# Neural Atlas geometry, lobe mapping & brain-shell containment tests
-npx tsx scripts/test-neural-atlas.ts
-
-# ESLint check
-npm run lint
-
-# Production Next.js build
-npm run build
-
-# Twin / subconscious engine check
-npm run test:engine
+npx tsc --noEmit                         # Type-check
+npx tsx scripts/test-cognitive-memory.ts # Cognitive salience, Ebbinghaus, spreading activation & open loops
+npx tsx scripts/test-neural-atlas.ts     # 6-lobe 3D brain geometry & shell containment
+npm run lint                             # ESLint
+npm run build                            # Production Next.js build
 ```
 
 ---
 
-## 🌐 Deployment & Automated Backups (Vercel)
+## 🌱 The Bigger Vision
 
-1. Push your repository to a **Private** GitHub repository and import it into [Vercel](https://vercel.com).
-2. Add your `.env.local` variables to Vercel **Environment Variables** (plus optional `GITHUB_TOKEN` and `GITHUB_BACKUP_REPO` for automated backups).
-3. [`vercel.json`](vercel.json) schedules two cron endpoints:
-   - `/api/keepalive` (`30 18 * * *` UTC) — prevents Supabase free-tier pausing.
-   - `/api/backup` (`30 20 * * 0` UTC) — commits weekly JSON database snapshots to `GITHUB_BACKUP_REPO`.
+Today, Exocortex is a working, open-source personal Digital Hippocampus. Tomorrow, the goal is much larger: **the universal, user-owned Lifelong Cognitive Continuity Layer** — helping individuals preserve decades of memory, helping families keep aging elders' stories alive, and giving every AI agent an authorized, portable memory of who you actually are.
+
+Read the full thesis and roadmap in [`STARTUP_PITCH.md`](STARTUP_PITCH.md).
+
+---
+
+<div align="center">
+  <sub>Built with care by <a href="https://github.com/dheerajmax3211">Dheeraj Srinivasa</a> — so the story of a life never has to fade.</sub>
+</div>

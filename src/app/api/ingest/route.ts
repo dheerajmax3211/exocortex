@@ -3,6 +3,7 @@ import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { chatJSON } from '@/lib/llm';
 import { stringSimilarity } from '@/lib/entity-resolution';
+import { applySaliencePromotionGate } from '@/lib/cognitive-memory';
 import { z } from 'zod';
 import { enqueueExtraction, completeJob } from '@/lib/server/extraction-queue';
 import { ServerTiming } from '@/lib/server/timing';
@@ -637,11 +638,17 @@ EXTRACTION RULES:
 
         timing.end("chunk_merge");
         timing.start("hierarchy");
-        const { restructureHierarchicalExtraction } = await import("@/lib/graph-hierarchy");
-        const hierarchicalResult = await restructureHierarchicalExtraction(
+        const gated = applySaliencePromotionGate(
           Array.from(mergedEntities.values()),
           uniqueEdges,
           uniqueFacts,
+          text
+        );
+        const { restructureHierarchicalExtraction } = await import("@/lib/graph-hierarchy");
+        const hierarchicalResult = await restructureHierarchicalExtraction(
+          gated.entities,
+          gated.edges,
+          gated.facts,
           candidates
         );
 

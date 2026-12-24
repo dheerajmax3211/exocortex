@@ -1,0 +1,342 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #today-bg {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 22% 14%, rgba(56, 189, 248, 0.12), transparent 46%),
+        radial-gradient(circle at 82% 72%, rgba(129, 140, 248, 0.12), transparent 46%),
+        #07070d;
+    }
+    #today-wrap {
+      position: absolute;
+      inset: 0;
+      padding: 68px 136px 76px 136px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .today-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+    .today-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 0.2em;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    .today-title {
+      font-family: 'EB Garamond', serif;
+      font-size: 62px;
+      font-weight: 500;
+      color: #f8fafc;
+      line-height: 1.05;
+    }
+    .today-badge {
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      color: #bae6fd;
+    }
+    .today-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 28px;
+      flex: 1;
+    }
+    .card {
+      border-radius: 24px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: rgba(14, 17, 30, 0.9);
+      padding: 32px 34px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+    }
+    .card-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .card-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .loop-item {
+      margin-top: 20px;
+      padding: 20px 22px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .loop-text {
+      font-size: 22px;
+      font-weight: 500;
+      color: #f8fafc;
+    }
+    .loop-meta {
+      margin-top: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: #cbd5e1;
+    }
+    .done-btn {
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 1px solid rgba(52, 211, 153, 0.55);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 600;
+      color: #a7f3d0;
+      flex-shrink: 0;
+    }
+    .echo-quote {
+      margin-top: 18px;
+      padding-left: 18px;
+      border-left: 3px solid #c084fc;
+      font-size: 22px;
+      line-height: 1.45;
+      color: #f1f5f9;
+    }
+    .chip-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(192, 132, 252, 0.18);
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: #e9d5ff;
+    }
+    .focus-title {
+      margin-top: 18px;
+      font-size: 26px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+    .focus-body {
+      margin-top: 10px;
+      font-size: 19px;
+      line-height: 1.48;
+      color: #cbd5e1;
+    }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .stat-box {
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      text-align: center;
+    }
+    .stat-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .stat-lbl {
+      margin-top: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      color: #cbd5e1;
+    }
+    .digest-note {
+      margin-top: 16px;
+      font-size: 18px;
+      color: #a7f3d0;
+    }
+    #today-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 26px;
+      height: 26px;
+      pointer-events: none;
+    }
+  </style>
+
+  <div id="root" data-composition-id="today" data-width="1920" data-height="1080">
+    <div id="today-bg" data-layout-ignore></div>
+
+    <div id="today-clip" class="clip" data-start="0" data-duration="6.0">
+      <div id="today-wrap">
+        <div id="today-header" class="today-header">
+          <div>
+            <div class="today-kicker">MILLER'S LAW · WORKING MEMORY (MAX 4)</div>
+            <h1 class="today-title">Today in Your Brain</h1>
+          </div>
+          <div class="today-badge">/today · Calm Cognitive Home</div>
+        </div>
+
+        <div class="today-grid">
+          <!-- Card 1: Open Loops -->
+          <div id="card-1" class="card">
+            <div>
+              <div class="card-row">
+                <span class="card-kicker" style="color: #7dd3fc">01 · Open Loops</span>
+                <span id="loop-status" style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #cbd5e1">Prospective Memory</span>
+              </div>
+              <div class="loop-item">
+                <div>
+                  <div class="loop-text">Send Maya the book list</div>
+                  <div class="loop-meta">Extracted from Mysore coffee note</div>
+                </div>
+                <div id="done-btn" class="done-btn">Done</div>
+              </div>
+            </div>
+            <div style="font-size: 16px; color: #cbd5e1">Promises captured automatically from journal entries.</div>
+          </div>
+
+          <!-- Card 2: Memory Echo -->
+          <div id="card-2" class="card">
+            <div>
+              <div class="card-row">
+                <span class="card-kicker" style="color: #d8b4fe">02 · Memory Echo</span>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #cbd5e1">On This Day · 4 yrs ago</span>
+              </div>
+              <div class="echo-quote">
+                "First solo trip to the coast — wrote down the life I wanted to build."
+              </div>
+            </div>
+            <div class="chip-row">
+              <span class="chip">Maya · core</span>
+              <span class="chip">Mysore · 1-hop</span>
+              <span class="chip">Journal · 2-hop</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Cognitive Focus -->
+          <div id="card-3" class="card">
+            <div>
+              <div class="card-row">
+                <span class="card-kicker" style="color: #fcd34d">03 · Cognitive Focus</span>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #fde68a">Active Tension</span>
+              </div>
+              <div class="focus-title">Builder ambition vs. quiet presence</div>
+              <div class="focus-body">
+                Surfaces recurring tensions and bitemporal belief shifts as your chapters evolve.
+              </div>
+            </div>
+            <div style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #cbd5e1">
+              Spreading Activation · Subconscious Engine
+            </div>
+          </div>
+
+          <!-- Card 4: Sleep Consolidation -->
+          <div id="card-4" class="card">
+            <div>
+              <div class="card-row">
+                <span class="card-kicker" style="color: #6ee7b7">04 · Sleep Consolidation</span>
+                <span style="font-family: 'JetBrains Mono', monospace; font-size: 15px; color: #a7f3d0">While You Slept</span>
+              </div>
+              <div class="stats-row">
+                <div class="stat-box">
+                  <div class="stat-num">165</div>
+                  <div class="stat-lbl">Memories</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-num">340</div>
+                  <div class="stat-lbl">Synapses</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-num" style="color: #7dd3fc">0</div>
+                  <div class="stat-lbl">Duplicates</div>
+                </div>
+              </div>
+            </div>
+            <div class="digest-note">Ebbinghaus retention keeps old chapters softly alive forever.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Simulated Cursor clicking Done -->
+      <svg id="today-cursor" viewBox="0 0 28 28" fill="none" data-layout-ignore>
+        <path d="M4 3L23 13.5L14.5 16L11.5 24.5L4 3Z" fill="#ffffff" stroke="#030308" stroke-width="2" />
+      </svg>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const doneBtn = document.getElementById('done-btn');
+      const loopStatus = document.getElementById('loop-status');
+
+      window.addEventListener('hf-seek', (e) => {
+        const t = e.detail.time || 0;
+        // beat-locked: 13.11s (local 2.61s) -> flip Done button to Resolved
+        if (t >= 2.61) {
+          doneBtn.textContent = '✓ Resolved';
+          loopStatus.textContent = '1 resolved today';
+        } else {
+          doneBtn.textContent = 'Done';
+          loopStatus.textContent = 'Prospective Memory';
+        }
+      });
+
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo(
+        '#today-header',
+        { opacity: 0, y: -14 },
+        { opacity: 1, y: 0, duration: 0.3, ease: 'power3.out' },
+        0.1
+      );
+
+      // beat-grid: card 1 at 10.93s (0.43), card 2 at 11.46s (0.96), card 3 at 12.02s (1.52), card 4 at 12.55s (2.05)
+      tl.fromTo('#card-1', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power4.out' }, 0.43);
+      tl.fromTo('#card-2', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power4.out' }, 0.96);
+      tl.fromTo('#card-3', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power4.out' }, 1.52);
+      tl.fromTo('#card-4', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power4.out' }, 2.05);
+
+      // Simulated cursor moves to Done button and clicks on strong cue 13.11s (local 2.61s)
+      // beat-locked: 13.11s
+      tl.fromTo(
+        '#today-cursor',
+        { opacity: 0, x: 640, y: 470 },
+        { opacity: 1, x: 830, y: 392, duration: 0.52, ease: 'power2.inOut' },
+        2.08
+      );
+      tl.to('#done-btn', { scale: 0.92, backgroundColor: '#059669', color: '#ffffff', duration: 0.12 }, 2.61);
+      tl.to('#done-btn', { scale: 1, duration: 0.16, ease: 'power2.out' }, 2.73);
+      tl.to('#today-cursor', { opacity: 0, duration: 0.25 }, 3.05);
+
+      // Clean exit right before 6.0s
+      tl.to('#today-wrap', { opacity: 0, filter: 'blur(6px)', duration: 0.25, ease: 'power3.in' }, 5.72);
+
+      window.__timelines['today'] = tl;
+    })();
+  </script>
+</template>

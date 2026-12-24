@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getOrCreateMeEntity } from '@/lib/db';
 import { analyzeKnowledgeGraphHybrid } from '@/lib/graph-analytics';
 import { isDomainHubName, isCategoryName } from '@/lib/graph-hierarchy';
+import { computeNodeCognitiveMetrics } from '@/lib/cognitive-memory';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -87,6 +88,68 @@ export async function GET(req: Request) {
 
     if (edgesError) throw edgesError;
 
+    // Fetch entry mentions for biological Ebbinghaus recency & Hebbian synaptic weighting
+    const mentionCountMap = new Map<string, number>();
+    const lastMentionMap = new Map<string, string>();
+    const coOccurrenceMap = new Map<string, number>();
+
+    try {
+      const [{ data: entryLinks }, { data: userEntries }] = await Promise.all([
+        supabase
+          .from('entry_entities')
+          .select('entity_id, entry_id')
+          .limit(3000),
+        supabase
+          .from('entries')
+          .select('id, entered_at, event_date')
+          .eq('user_id', user.id)
+          .order('entered_at', { ascending: false })
+          .limit(500),
+      ]);
+
+      const entryTimeById = new Map<string, string>();
+      const validEntryIds = new Set<string>();
+      for (const entry of userEntries || []) {
+        validEntryIds.add(entry.id);
+        const ts = entry.event_date || entry.entered_at;
+        if (ts) entryTimeById.set(entry.id, ts);
+      }
+
+      const entitiesByEntry = new Map<string, string[]>();
+      for (const link of entryLinks || []) {
+        if (!validEntryIds.has(link.entry_id)) continue;
+        mentionCountMap.set(link.entity_id, (mentionCountMap.get(link.entity_id) || 0) + 1);
+
+        const ts = entryTimeById.get(link.entry_id);
+        if (ts) {
+          const prev = lastMentionMap.get(link.entity_id);
+          if (!prev || new Date(ts).getTime() > new Date(prev).getTime()) {
+            lastMentionMap.set(link.entity_id, ts);
+          }
+        }
+
+        if (!entitiesByEntry.has(link.entry_id)) {
+          entitiesByEntry.set(link.entry_id, []);
+        }
+        entitiesByEntry.get(link.entry_id)!.push(link.entity_id);
+      }
+
+      // Hebbian co-occurrence ("neurons that fire together wire together")
+      for (const entIds of entitiesByEntry.values()) {
+        const capped = entIds.slice(0, 20);
+        for (let i = 0; i < capped.length; i++) {
+          for (let j = i + 1; j < capped.length; j++) {
+            const a = capped[i];
+            const b = capped[j];
+            const pairKey = a < b ? `${a}|${b}` : `${b}|${a}`;
+            coOccurrenceMap.set(pairKey, (coOccurrenceMap.get(pairKey) || 0) + 1);
+          }
+        }
+      }
+    } catch (memErr) {
+      console.warn('Cognitive memory metrics fallback:', memErr);
+    }
+
     // Run Graph Data Science Analytics: PageRank, Degree Centrality, and Bridge Detection
     const analyticsResult = await analyzeKnowledgeGraphHybrid(
       supabase,
@@ -138,12 +201,38 @@ export async function GET(req: Request) {
         e.props?.is_category || isCategoryName(e.name)
       );
 
+      const mentionCount = mentionCountMap.get(e.id) || 1;
+      const lastMentionAt = lastMentionMap.get(e.id) || e.start_date || e.created_at;
+      const cognitive = computeNodeCognitiveMetrics({
+        id: e.id,
+        name: e.name,
+        type: e.type,
+        summary: e.summary,
+        isUser,
+        isDomainHub,
+        isCategory,
+        isTension,
+        connectionCount: deg,
+        mentionCount,
+        createdAt: e.created_at,
+        startDate: e.start_date,
+        lastMentionAt,
+        props: e.props || {},
+      });
+
       return {
         id: e.id,
         name: e.name,
         type: e.type,
+        summary: e.summary,
         val: isUser ? 10 : (isDomainHub ? 7.0 : (isCategory ? 5.0 : normalizedScore)), // Hierarchical visual scale
         connectionCount: deg,
+        mentionCount,
+        lastMentionAt,
+        salience: cognitive.salience,
+        recency: cognitive.recency,
+        strength: cognitive.strength,
+        isEpisodicDetail: cognitive.isEpisodicDetail,
         isBridge,
         isUser,
         isDomainHub,
@@ -160,14 +249,23 @@ export async function GET(req: Request) {
       };
     });
 
-    // Format links
-    const links = (edges || []).map((e: any) => ({
-      source: e.src,
-      target: e.dst,
-      relation: e.relation,
-      createdAt: e.created_at,
-      occurredOn: e.occurred_on,
-    }));
+    // Format links with Hebbian synaptic weight
+    const links = (edges || []).map((e: any) => {
+      const pairKey = e.src < e.dst ? `${e.src}|${e.dst}` : `${e.dst}|${e.src}`;
+      const coCount = coOccurrenceMap.get(pairKey) || 0;
+      const synapticWeight = Number(
+        Math.min(1.5, 0.45 + Math.log1p(coCount) * 0.45).toFixed(3)
+      );
+
+      return {
+        source: e.src,
+        target: e.dst,
+        relation: e.relation,
+        createdAt: e.created_at,
+        occurredOn: e.occurred_on,
+        synapticWeight,
+      };
+    });
 
     // Fetch cognitive clusters
     const { data: clusters } = await supabase
