@@ -13,14 +13,14 @@
 
 <br />
 
-<a href="brag-output/brag.mp4">
+<a href="https://github.com/dheerajmax3211/exocortex/raw/main/brag-output/brag.mp4">
   <img src="brag-output/brag-preview.gif" alt="Exocortex — 6-Lobe 3D Neural Atlas & Living Digital Hippocampus Demo" width="840" />
 </a>
 
 <br />
 
 <sub>
-  <strong>▶ Click the preview above</strong> to watch the full <strong>48-second 1080p HD product walkthrough</strong> with live 3D WebGL brain footage &amp; audio (<a href="brag-output/brag.mp4"><code>brag-output/brag.mp4</code></a> · <a href="brag-output/brag.jpg">poster</a>)
+  <strong>▶ Click the animated preview above</strong> to stream or download the full <strong>48-second 1080p 30fps HD walkthrough</strong> with live 3D WebGL brain footage &amp; audio (<a href="https://github.com/dheerajmax3211/exocortex/raw/main/brag-output/brag.mp4">Watch 1080p MP4</a> · <a href="brag-output/brag.mp4">repo file</a> · <a href="brag-output/brag.jpg">poster</a>)
 </sub>
 
 </div>
@@ -44,6 +44,15 @@ I built **Exocortex** from a simple, deeply personal wish:
 > *I can get old and forget — but this should not. I want a second brain that lives with me over decades, remembers the people, places, chapters, and lessons that shaped me, matures as I mature, and reflects back everything I have lived, been, become, and am becoming.*
 
 So instead of building a flat list of documents or a noisy vector dump, I looked at how the **human brain actually works** — and started translating real cognitive neuroscience into working software.
+
+---
+
+## 📸 Inside Exocortex (Live UI)
+
+| 6-Lobe 3D Neural Atlas (`/`) | Working Memory (`/today`) | Virtual Twin (`/ask`) |
+| :---: | :---: | :---: |
+| <a href="brag-output/brag.jpg"><img src="brag-output/brag.jpg" alt="6-Lobe 3D Neural Atlas" width="280" /></a> | <a href="brag-output/screen-today.jpg"><img src="brag-output/screen-today.jpg" alt="Today Miller's Law Working Memory" width="280" /></a> | <a href="brag-output/screen-ask.jpg"><img src="brag-output/screen-ask.jpg" alt="Virtual Twin GraphRAG with 3D Citations" width="280" /></a> |
+| *37,700 cortical points, 300 connectome tracts, hover-deceleration orbit & Inside 360°* | *4 calm cards: Open Loops, Memory Echo + Spreading Activation, Focus & Sleep Consolidation* | *Grounded local GraphRAG recall & clickable `View in 3D` brain citations* |
 
 ---
 
