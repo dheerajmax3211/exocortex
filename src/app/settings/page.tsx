@@ -14,6 +14,7 @@ import {
   importEncryptedExocortexArchive,
   ingestPassiveMemoriesLocally,
   isLocalFirstMode,
+  resetLocalBrowserBrain,
   setStorageMode,
   syncBrowserDeltasToCloud,
   type StorageMode,
@@ -228,6 +229,18 @@ export default function SettingsPage() {
     } finally {
       setIsPushingDeltas(false)
     }
+  }
+
+  const handleResetLocalDeviceVault = async () => {
+    if (!window.confirm('Clear all memories stored in this browser\'s local IndexedDB vault and start completely fresh locally?')) {
+      return
+    }
+    await resetLocalBrowserBrain()
+    setStorageMode('local')
+    setStorageModeState('local')
+    const st = await getLocalBrowserStats()
+    setBrowserStats(st)
+    setVaultMessage('Local on-device vault wiped cleanly — switched to fresh 100% Local-First Offline Mode.')
   }
 
   const handleCheckOfflineNotifications = async (dispatchAlert = false) => {
@@ -849,6 +862,13 @@ export default function SettingsPage() {
                 className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-mono text-xs transition-colors"
               >
                 Check Offline Nudges
+              </button>
+              <button
+                type="button"
+                onClick={handleResetLocalDeviceVault}
+                className="px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/30 text-rose-300 font-mono text-xs transition-colors"
+              >
+                Reset Local Device Vault
               </button>
             </div>
 

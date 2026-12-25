@@ -794,6 +794,29 @@ export async function getLocalBrowserStats(): Promise<LocalStoreStats> {
   return store.getStats();
 }
 
+/**
+ * Completely wipes the on-device Browser IndexedDB vault so the user can start a fresh local brain.
+ */
+export async function resetLocalBrowserBrain(): Promise<void> {
+  if (singletonStore) {
+    await singletonStore.close();
+    singletonStore = null;
+    initPromise = null;
+  }
+  if (typeof indexedDB !== 'undefined') {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.deleteDatabase('exocortex_local_brain_v1');
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+      req.onblocked = () => resolve();
+    });
+  }
+  if (typeof window !== 'undefined') {
+    sessionStorage.removeItem('virtual_twin_messages');
+    window.dispatchEvent(new CustomEvent('vb:graph-updated', { detail: { source: 'local_reset' } }));
+  }
+}
+
 export async function getLocalConsolidationAudit() {
   const store = await getBrowserBrainStore();
   const [entries, entities, facts] = await Promise.all([

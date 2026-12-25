@@ -62,6 +62,9 @@ brag-output/composition/assets/clips/
 *.sqlite-wal
 *.sqlite-shm
 
+# Personal private data backups (stored locally inside repo, NEVER pushed to GitHub)
+/backups/
+
 # Native build artifacts (Rust Tauri / Capacitor)
 /src-tauri/target/
 /ios/
