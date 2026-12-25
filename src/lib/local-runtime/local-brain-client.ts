@@ -179,6 +179,96 @@ function extractLocalProperEntities(text: string): Array<{ name: string; type: s
     .map(([name, type]) => ({ name, type }));
 }
 
+const MONTH_NUMS: Record<string, string> = {
+  jan: '01', january: '01',
+  feb: '02', february: '02',
+  mar: '03', march: '03',
+  apr: '04', april: '04',
+  may: '05',
+  jun: '06', june: '06',
+  jul: '07', july: '07',
+  aug: '08', august: '08',
+  sep: '09', sept: '09', september: '09',
+  oct: '10', october: '10',
+  nov: '11', november: '11',
+  dec: '12', december: '12',
+};
+
+/**
+ * Infers an exact or approximate historical ISO event date from natural phrasing
+ * (e.g., "10 years ago", "Back in July 2016", "March 12, 2018", "Summer of 2014", "1998-05-03").
+ * Falls back to today's date when no historical date is mentioned.
+ */
+export function inferHistoricalEventDate(text: string, referenceDate = new Date()): string {
+  const fallback = referenceDate.toISOString().slice(0, 10);
+
+  // 1. Explicit ISO date (1900–2099)
+  const iso = text.match(/\b((?:19|20)\d{2}-\d{2}-\d{2})\b/);
+  if (iso) return iso[1];
+
+  // 2. "Month DD, YYYY" (e.g. "March 12, 2018" or "Oct 2nd 2016")
+  const mdy = text.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*((?:19|20)\d{2}))\b/i
+  );
+  if (mdy) {
+    const mm = MONTH_NUMS[mdy[1].toLowerCase()];
+    const dd = String(Number(mdy[2])).padStart(2, '0');
+    if (mm && Number(dd) >= 1 && Number(dd) <= 31) return `${mdy[3]}-${mm}-${dd}`;
+  }
+
+  // 3. "DD Month YYYY" (e.g. "14 May 2016")
+  const dmy = text.match(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s*,?\s*((?:19|20)\d{2})\b/i
+  );
+  if (dmy) {
+    const mm = MONTH_NUMS[dmy[2].toLowerCase()];
+    const dd = String(Number(dmy[1])).padStart(2, '0');
+    if (mm && Number(dd) >= 1 && Number(dd) <= 31) return `${dmy[3]}-${mm}-${dd}`;
+  }
+
+  // 4. "Month YYYY" (e.g. "July 2015", "in Oct 2016")
+  const my = text.match(
+    /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+(?:of\s+)?((?:19|20)\d{2})\b/i
+  );
+  if (my) {
+    const mm = MONTH_NUMS[my[1].toLowerCase()];
+    if (mm) return `${my[2]}-${mm}-01`;
+  }
+
+  // 5. Season + Year (e.g. "summer of 2015", "winter 2017")
+  const seasonYear = text.match(/\b(spring|summer|monsoon|autumn|fall|winter)\s+(?:of\s+)?((?:19|20)\d{2})\b/i);
+  if (seasonYear) {
+    const s = seasonYear[1].toLowerCase();
+    const mm =
+      s === 'spring' ? '04' : s === 'summer' ? '06' : s === 'monsoon' ? '07' : s === 'winter' ? '12' : '10';
+    return `${seasonYear[2]}-${mm}-01`;
+  }
+
+  // 6. Explicit past year ("back in 2016", "in 2014", "during 2011", "around 2015", "from 2010")
+  const yearOnly = text.match(
+    /\b(?:back\s+in|in|during|around|circa|year|from|since)\s+((?:19|20)\d{2})\b/i
+  );
+  if (yearOnly) {
+    return `${yearOnly[1]}-01-01`;
+  }
+
+  // 7. Relative past years/months ("10 years ago", "5 years back", "6 months ago")
+  const yearsAgo = text.match(/\b(\d{1,2})\s+years?\s+(?:ago|back)\b/i);
+  if (yearsAgo) {
+    const d = new Date(referenceDate.getTime());
+    d.setUTCFullYear(d.getUTCFullYear() - Number(yearsAgo[1]));
+    return d.toISOString().slice(0, 10);
+  }
+  const monthsAgo = text.match(/\b(\d{1,2})\s+months?\s+(?:ago|back)\b/i);
+  if (monthsAgo) {
+    const d = new Date(referenceDate.getTime());
+    d.setUTCMonth(d.getUTCMonth() - Number(monthsAgo[1]));
+    return d.toISOString().slice(0, 10);
+  }
+
+  return fallback;
+}
+
 /**
  * 100% Offline, Zero-API-Key Memory Capture & Deterministic Graph Extraction.
  * Writes directly to Browser IndexedDB, computes 384-dim embeddings, extracts
@@ -200,9 +290,7 @@ export async function ingestMemoryLocally(
   const me = await ensureRootMeEntity(store);
 
   const nowIso = new Date().toISOString();
-  // Detect explicit ISO date or Month Day inside text if not provided
-  const isoMatch = text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
-  const eventDate = opts?.eventDate || isoMatch?.[1] || nowIso.slice(0, 10);
+  const eventDate = (opts?.eventDate && opts.eventDate.trim()) || inferHistoricalEventDate(text);
 
   const entry: MemoryEntryRecord = {
     id: `local-entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,

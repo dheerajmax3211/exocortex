@@ -7,6 +7,7 @@ import { AudioRecorder } from './AudioRecorder'
 import InstantVoiceMic from './InstantVoiceMic'
 import { subscribeMicVerified } from '@/lib/voice-support'
 import {
+  inferHistoricalEventDate,
   ingestMemoryLocally,
   isLocalFirstMode,
   resonateLocally,
@@ -20,6 +21,7 @@ interface AddMemorySheetProps {
 
 export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: AddMemorySheetProps) {
   const [text, setText] = useState(initialText)
+  const [customEventDate, setCustomEventDate] = useState('')
   const [interimVoice, setInterimVoice] = useState('')
   const [micVerified, setMicVerified] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -87,17 +89,22 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
 
     try {
       if (isLocalFirstMode()) {
-        await ingestMemoryLocally(text, { source: 'local_quick_add' })
+        await ingestMemoryLocally(text, {
+          eventDate: customEventDate || undefined,
+          source: 'local_quick_add',
+        })
         setText('')
+        setCustomEventDate('')
         setResonanceMatches([])
         onClose()
         return
       }
 
+      const payloadText = customEventDate ? `[Date: ${customEventDate}] ${text}` : text
       const res = await fetch('/api/ingest?async=true', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text: payloadText, event_date: customEventDate || undefined })
       })
       
       if (!res.ok) {
@@ -242,9 +249,50 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
     )
   }
 
+  const detectedHistoricalDate =
+    !customEventDate && text.trim().length >= 8
+      ? inferHistoricalEventDate(text)
+      : null
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const showDetectedPastBadge =
+    Boolean(detectedHistoricalDate && detectedHistoricalDate !== todayIso)
+
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose}>
       <div className="flex flex-col h-full space-y-4 pt-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-white/50">
+          <span>
+            Log today — or any memory from years ago (e.g. &ldquo;Back in July 2016…&rdquo; or &ldquo;10 years ago…&rdquo;)
+          </span>
+          <label className="flex items-center gap-1.5 text-[10px] text-cyan-300/80 bg-white/5 border border-white/10 rounded-full px-2.5 py-1">
+            <span>Date:</span>
+            <input
+              type="date"
+              value={customEventDate}
+              onChange={(e) => setCustomEventDate(e.target.value)}
+              aria-label="Memory date (optional)"
+              className="bg-transparent text-white/90 focus:outline-none text-[10px] font-mono"
+            />
+            {customEventDate && (
+              <button
+                type="button"
+                onClick={() => setCustomEventDate('')}
+                className="text-white/50 hover:text-white ml-0.5"
+                title="Reset to auto-detect"
+              >
+                ×
+              </button>
+            )}
+          </label>
+        </div>
+
+        {showDetectedPastBadge && (
+          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">
+            <span>🕰</span>
+            <span>Auto-dated to past timeline: <strong>{detectedHistoricalDate}</strong></span>
+          </div>
+        )}
+
         <textarea
           ref={textareaRef}
           value={text}
