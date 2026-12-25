@@ -51,3 +51,7 @@ next-env.d.ts
 # HyperFrames local cache, snapshot artifacts & intermediate UI screen recordings
 **/.hyperframes/
 brag-output/composition/assets/clips/
+
+# Local Neocortex private MLX runtime, training corpora & personal LoRA weight snapshots
+/.neocortex/
+*.safetensors

@@ -224,10 +224,43 @@ export default function SettingsPage() {
 
         <div className="space-y-6">
           {/* Quick Access to Specialized Facilities */}
-          <section className="bg-[#12121c] border border-white/10 rounded-2xl p-6 shadow-lg">
-            <h2 className="text-xs font-mono uppercase tracking-wider text-indigo-400 font-semibold mb-4">
+          <section className="bg-[#12121c] border border-white/10 rounded-2xl p-6 shadow-lg space-y-4">
+            <h2 className="text-xs font-mono uppercase tracking-wider text-indigo-400 font-semibold">
               AI Memory Facilities
             </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Link
+                href="/neocortex"
+                className="p-4 rounded-xl bg-gradient-to-br from-violet-500/15 via-cyan-500/10 to-transparent hover:from-violet-500/25 hover:via-cyan-500/15 border border-violet-400/35 transition-all flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-white">Neocortex Self-LoRA</div>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    MLX LOCAL
+                  </span>
+                </div>
+                <div className="text-[11px] text-white/60 mt-1">
+                  Train local .safetensors neural weights from your memories
+                </div>
+              </Link>
+
+              <Link
+                href="/bootstrap"
+                className="p-4 rounded-xl bg-gradient-to-br from-cyan-500/15 via-indigo-500/10 to-transparent hover:from-cyan-500/25 hover:via-indigo-500/15 border border-cyan-400/35 transition-all flex flex-col justify-between"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm font-semibold text-white">ChatGPT Life Bootstrap</div>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-500/30">
+                    60s IMPORT
+                  </span>
+                </div>
+                <div className="text-[11px] text-white/60 mt-1">
+                  Import ChatGPT/Claude exports with Salience Firewall
+                </div>
+              </Link>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Link 
                 href="/import"

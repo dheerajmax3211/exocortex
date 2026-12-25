@@ -10,6 +10,7 @@ import * as readline from 'node:readline';
 import { createClient } from '@supabase/supabase-js';
 import { buildCognitiveFingerprint } from '../lib/cognitive-memory';
 import { isDomainHubName, isCategoryName } from '../lib/graph-hierarchy';
+import { detectHardwareInfo, getServerStatus, listSnapshots } from '../lib/server/neocortex-manager';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -64,6 +65,14 @@ const TOOLS = [
   {
     name: 'get_cognitive_fingerprint',
     description: 'Get the user living Cognitive Fingerprint: core values, energy givers vs. drainers, saved personal principles, blind spots, evolved perspectives, and natural voice cadence.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'get_neocortex_status',
+    description: 'Inspect locally trained MLX Self-LoRA Neocortex weight snapshots (.safetensors), Apple Silicon hardware readiness, and active local inference status.',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -257,6 +266,33 @@ async function handleToolCall(name: string, args: Record<string, any>) {
       .limit(limit);
 
     return { entries: entries || [] };
+  }
+
+  if (name === 'get_neocortex_status') {
+    const hardware = detectHardwareInfo();
+    const snapshots = listSnapshots();
+    const server = await getServerStatus();
+    return {
+      hardware: {
+        chipName: hardware.chipName,
+        totalMemoryGb: hardware.totalMemoryGb,
+        isAppleSilicon: hardware.isAppleSilicon,
+        mlxInstalled: hardware.mlxInstalled,
+        mlxLmVersion: hardware.mlxLmVersion,
+      },
+      server,
+      snapshots: snapshots.map((s) => ({
+        id: s.id,
+        version: s.version,
+        label: s.label,
+        baseModel: s.baseModel,
+        adapterSizeMb: Number((s.adapterSizeBytes / (1024 * 1024)).toFixed(2)),
+        finalTrainLoss: s.finalTrainLoss,
+        finalValLoss: s.finalValLoss,
+        trainCount: s.trainCount,
+        createdAt: s.createdAt,
+      })),
+    };
   }
 
   if (name === 'add_memory') {

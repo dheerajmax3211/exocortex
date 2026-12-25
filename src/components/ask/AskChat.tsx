@@ -19,6 +19,7 @@ interface Message {
   citations?: string[];
   entityCitations?: EntityCitation[];
   isNotRecorded?: boolean;
+  neocortex?: { active: boolean; snapshotId: string; baseModel: string } | null;
 }
 
 export default function AskChat() {
@@ -34,6 +35,11 @@ export default function AskChat() {
   const [showFingerprint, setShowFingerprint] = useState(false);
   const [fingerprint, setFingerprint] = useState<CognitiveFingerprint | null>(null);
   const [loadingFingerprint, setLoadingFingerprint] = useState(false);
+  const [neocortexLive, setNeocortexLive] = useState<{
+    running: boolean;
+    enabled: boolean;
+    snapshotId: string | null;
+  } | null>(null);
 
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -59,6 +65,19 @@ export default function AskChat() {
       }
     });
     const unsubMic = subscribeMicVerified(setMicVerified);
+
+    fetch('/api/neocortex/status?dataset=0')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.server) {
+          setNeocortexLive({
+            running: Boolean(data.server.running),
+            enabled: Boolean(data.preferences?.enabled),
+            snapshotId: data.server.activeSnapshotId || data.preferences?.activeSnapshotId || null,
+          });
+        }
+      })
+      .catch(() => {});
 
     return () => {
       unsubTts();
@@ -304,6 +323,7 @@ export default function AskChat() {
                 ? payload.entityCitations
                 : [];
               const isNotRecorded = Boolean(payload.isNotRecorded);
+              const neocortexMeta = payload.neocortex || null;
 
               streamedContent = finalContent;
               setMessages((prev) =>
@@ -315,6 +335,7 @@ export default function AskChat() {
                         citations,
                         entityCitations,
                         isNotRecorded,
+                        neocortex: neocortexMeta,
                       }
                     : m
                 )
@@ -355,7 +376,8 @@ export default function AskChat() {
           content: data.content || data.answer,
           citations: Array.isArray(data.citations) ? data.citations : [],
           entityCitations: Array.isArray(data.entityCitations) ? data.entityCitations : [],
-          isNotRecorded: Boolean(data.isNotRecorded)
+          isNotRecorded: Boolean(data.isNotRecorded),
+          neocortex: data.neocortex || null,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       }
@@ -415,6 +437,28 @@ export default function AskChat() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            href="/neocortex"
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
+              neocortexLive?.running && neocortexLive?.enabled
+                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/60 hover:text-white'
+            }`}
+            title="Manage local MLX Self-LoRA neural weights"
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                neocortexLive?.running && neocortexLive?.enabled
+                  ? 'bg-emerald-400 animate-pulse'
+                  : 'bg-white/30'
+              }`}
+            />
+            <span className="hidden md:inline">
+              {neocortexLive?.running && neocortexLive?.enabled
+                ? `Neocortex · ${neocortexLive.snapshotId || 'Local'}`
+                : 'Neocortex'}
+            </span>
+          </Link>
           <button
             type="button"
             onClick={toggleFingerprintDrawer}
@@ -581,6 +625,14 @@ export default function AskChat() {
                     <span className="inline-block w-1.5 h-4 ml-1 bg-cyan-400/80 animate-pulse align-middle rounded-sm" />
                   )}
                 </div>
+
+                {/* Local Neocortex Weight Badge */}
+                {msg.role === 'assistant' && msg.neocortex?.active && (
+                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    <span>Local Neocortex Weights · {msg.neocortex.snapshotId}</span>
+                  </div>
+                )}
 
                 {/* Clickable 3D Entity Citations */}
                 {msg.role === 'assistant' && msg.entityCitations && msg.entityCitations.length > 0 && (

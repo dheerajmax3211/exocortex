@@ -439,6 +439,12 @@ export async function POST(req: Request) {
     const { getOrRefreshMindState } = await import('@/lib/subconscious-engine');
     const { getOrCreateMeEntity } = await import('@/lib/db');
     const { computeAndCacheFingerprint } = await import('@/lib/server/fingerprint');
+    const {
+      getServerStatus,
+      NEOCORTEX_DEFAULT_URL,
+      streamNeocortexChat,
+      callNeocortexChat,
+    } = await import('@/lib/server/neocortex-manager');
 
     const [ragResult, mindState, me, fingerprint] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
@@ -446,6 +452,25 @@ export async function POST(req: Request) {
       getOrCreateMeEntity(supabase, user.id),
       computeAndCacheFingerprint(supabase, user.id).catch(() => null),
     ]);
+
+    const neocortexPref = (me?.props as any)?.neocortex;
+    const neocortexUrl =
+      typeof neocortexPref?.serverUrl === 'string' && neocortexPref.serverUrl
+        ? neocortexPref.serverUrl
+        : NEOCORTEX_DEFAULT_URL;
+    const neocortexServer = neocortexPref?.enabled
+      ? await getServerStatus(neocortexUrl).catch(() => null)
+      : null;
+    const useLocalNeocortex = Boolean(
+      neocortexPref?.enabled && neocortexServer?.running && !imageUrl
+    );
+    const activeNeocortexMeta = useLocalNeocortex
+      ? {
+          active: true,
+          snapshotId: neocortexServer?.activeSnapshotId || neocortexPref?.activeSnapshotId || 'local-mlx',
+          baseModel: neocortexServer?.baseModel || neocortexPref?.baseModel || 'mlx-local',
+        }
+      : null;
 
     const ragContext = formatGraphRAGContext(ragResult);
 
@@ -490,40 +515,75 @@ RULES OF ENGAGEMENT:
     if (shouldStream) {
       return createSSEResponse(async emit => {
         let finalContent = '';
+        let servedByNeocortex = false;
         const filter = new StreamingTagFilter();
 
-        try {
-          for await (const rawChunk of chatStream({
-            system: systemPrompt,
-            messages,
-            tools: []
-          })) {
-            const cleanDelta = filter.push(rawChunk);
-            if (cleanDelta) {
-              finalContent += cleanDelta;
-              emit({ type: 'delta', text: cleanDelta });
+        if (useLocalNeocortex) {
+          try {
+            const neocortexMessages = [
+              { role: 'system', content: systemPrompt },
+              ...messages.map((m: any) => ({
+                role: m.role,
+                content: typeof m.content === 'string' ? m.content : latestUserMessage,
+              })),
+            ];
+            for await (const rawChunk of streamNeocortexChat(neocortexUrl, neocortexMessages, {
+              temperature: 0.5,
+              maxTokens: 420,
+            })) {
+              const cleanDelta = filter.push(rawChunk);
+              if (cleanDelta) {
+                finalContent += cleanDelta;
+                emit({ type: 'delta', text: cleanDelta });
+              }
             }
+            const trailing = filter.flush();
+            if (trailing) {
+              finalContent += trailing;
+              emit({ type: 'delta', text: trailing });
+            }
+            if (finalContent.trim()) {
+              servedByNeocortex = true;
+            }
+          } catch (neoErr: any) {
+            console.warn('[ask] Local Neocortex stream unavailable, falling back:', neoErr?.message || neoErr);
           }
-          const trailing = filter.flush();
-          if (trailing) {
-            finalContent += trailing;
-            emit({ type: 'delta', text: trailing });
-          }
-        } catch (llmError: any) {
-          console.warn('[ask] Streaming LLM unavailable, streaming GraphRAG fallback:', llmError?.message || llmError);
-          if (!finalContent.trim()) {
-            const fallbackText = await buildDeterministicGraphRAGFallback(
-              supabase,
-              user.id,
-              me,
-              userName,
-              speak_as_me,
-              ragResult,
-              mindState,
-              fingerprint
-            );
-            finalContent = fallbackText;
-            streamTextInChunks(fallbackText, emit);
+        }
+
+        if (!servedByNeocortex) {
+          try {
+            for await (const rawChunk of chatStream({
+              system: systemPrompt,
+              messages,
+              tools: []
+            })) {
+              const cleanDelta = filter.push(rawChunk);
+              if (cleanDelta) {
+                finalContent += cleanDelta;
+                emit({ type: 'delta', text: cleanDelta });
+              }
+            }
+            const trailing = filter.flush();
+            if (trailing) {
+              finalContent += trailing;
+              emit({ type: 'delta', text: trailing });
+            }
+          } catch (llmError: any) {
+            console.warn('[ask] Streaming LLM unavailable, streaming GraphRAG fallback:', llmError?.message || llmError);
+            if (!finalContent.trim()) {
+              const fallbackText = await buildDeterministicGraphRAGFallback(
+                supabase,
+                user.id,
+                me,
+                userName,
+                speak_as_me,
+                ragResult,
+                mindState,
+                fingerprint
+              );
+              finalContent = fallbackText;
+              streamTextInChunks(fallbackText, emit);
+            }
           }
         }
 
@@ -560,7 +620,8 @@ RULES OF ENGAGEMENT:
           answer: finalContent,
           citations,
           entityCitations,
-          isNotRecorded
+          isNotRecorded,
+          neocortex: servedByNeocortex ? activeNeocortexMeta : null,
         });
       });
     }
@@ -568,31 +629,55 @@ RULES OF ENGAGEMENT:
     // 5. Standard Non-Streaming JSON Path
     let finalContent = '';
     let toolCalls: any[] = [];
+    let servedByNeocortex = false;
 
-    try {
-      const result = await chatWithTools({
-        system: systemPrompt,
-        messages,
-        tools: ASK_TOOLS,
-        maxSteps: 3,
-        executeTool: async (name, args) => {
-          return await executeAskTool(name, args, supabase);
-        }
-      });
-      finalContent = stripReasoningAndDSML(result.content || '').trim();
-      toolCalls = result.toolCalls || [];
-    } catch (llmError: any) {
-      console.warn('[ask] External LLM unavailable, using direct GraphRAG fallback:', llmError?.message || llmError);
-      finalContent = await buildDeterministicGraphRAGFallback(
-        supabase,
-        user.id,
-        me,
-        userName,
-        speak_as_me,
-        ragResult,
-        mindState,
-        fingerprint
-      );
+    if (useLocalNeocortex) {
+      try {
+        const neocortexMessages = [
+          { role: 'system', content: systemPrompt },
+          ...messages.map((m: any) => ({
+            role: m.role,
+            content: typeof m.content === 'string' ? m.content : latestUserMessage,
+          })),
+        ];
+        finalContent = stripReasoningAndDSML(
+          await callNeocortexChat(neocortexUrl, neocortexMessages, {
+            temperature: 0.5,
+            maxTokens: 420,
+          })
+        ).trim();
+        if (finalContent) servedByNeocortex = true;
+      } catch (neoErr: any) {
+        console.warn('[ask] Local Neocortex non-stream failed, falling back:', neoErr?.message || neoErr);
+      }
+    }
+
+    if (!servedByNeocortex) {
+      try {
+        const result = await chatWithTools({
+          system: systemPrompt,
+          messages,
+          tools: ASK_TOOLS,
+          maxSteps: 3,
+          executeTool: async (name, args) => {
+            return await executeAskTool(name, args, supabase);
+          }
+        });
+        finalContent = stripReasoningAndDSML(result.content || '').trim();
+        toolCalls = result.toolCalls || [];
+      } catch (llmError: any) {
+        console.warn('[ask] External LLM unavailable, using direct GraphRAG fallback:', llmError?.message || llmError);
+        finalContent = await buildDeterministicGraphRAGFallback(
+          supabase,
+          user.id,
+          me,
+          userName,
+          speak_as_me,
+          ragResult,
+          mindState,
+          fingerprint
+        );
+      }
     }
 
     const citations = extractDateCitations(finalContent);
@@ -613,7 +698,8 @@ RULES OF ENGAGEMENT:
         toolCalls,
         citations,
         entityCitations,
-        isNotRecorded
+        isNotRecorded,
+        neocortex: servedByNeocortex ? activeNeocortexMeta : null,
       }),
       {
         headers: { 'Content-Type': 'application/json' }

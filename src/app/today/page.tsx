@@ -600,6 +600,21 @@ export default function TodayPage() {
                   </p>
                 )}
 
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-violet-500/10 border border-violet-400/25 px-3 py-2.5">
+                  <div className="text-[11px] text-violet-100/90">
+                    <span className="font-mono uppercase text-[10px] text-violet-300 block">
+                      Deep Sleep · Neocortex
+                    </span>
+                    Distill memories into local <code className="font-mono text-emerald-300">.safetensors</code> weights
+                  </div>
+                  <Link
+                    href="/neocortex"
+                    className="shrink-0 px-2.5 py-1 rounded-lg bg-violet-600/80 hover:bg-violet-500 text-white text-[10px] font-mono transition-colors"
+                  >
+                    Open Studio &rarr;
+                  </Link>
+                </div>
+
                 {proposalToast && (
                   <div className="mb-3 rounded-xl bg-cyan-500/12 border border-cyan-400/30 px-3 py-2 text-[11px] font-mono text-cyan-200">
                     ✓ {proposalToast}
