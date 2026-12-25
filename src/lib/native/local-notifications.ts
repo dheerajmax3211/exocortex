@@ -1,6 +1,7 @@
 import {
   deduplicateEntries,
   extractAtomicClaims,
+  extractUpcomingPlans,
   type AtomicClaim,
   type LifeArc,
   type MemoryEntryRecord,
@@ -9,6 +10,7 @@ import {
 } from '@/lib/neuro-symbolic';
 
 export type OfflineNotificationKind =
+  | 'upcoming_plan'
   | 'on_this_day'
   | 'open_promise'
   | 'habit_drift'
@@ -124,6 +126,37 @@ export function computeOfflineNotifications(args: {
   });
 
   const notifications: ScheduledLocalNotification[] = [];
+
+  // 0. Upcoming / Due-Today Prospective Plans (birthdays, flights, appointments, deadlines!)
+  const upcomingPlans = extractUpcomingPlans({
+    entries: canonicalEntries,
+    todayIso: refDate,
+    horizonDays: 7,
+    includeYesterday: false,
+    limit: 4,
+  });
+  for (const plan of upcomingPlans) {
+    if (plan.daysUntil > 2) continue; // Alert on Today (0), Tomorrow (1), and 2-day heads-up (2)
+    const id = `plan-${plan.id}-${refDate}`;
+    const header =
+      plan.daysUntil === 0
+        ? `Happening Today · ${plan.kind === 'birthday' ? '🎂' : '📅'}`
+        : plan.daysUntil === 1
+          ? 'Coming Up Tomorrow'
+          : `In ${plan.daysUntil} Days (${plan.dueDate})`;
+    notifications.push({
+      id,
+      numericId: stableNumericId(id),
+      kind: 'upcoming_plan',
+      title: header,
+      body: `${plan.title} (noted on ${plan.loggedDate})`,
+      scheduledAtIso: `${refDate}T08:00:00.000Z`,
+      deepLink: '/today',
+      evidenceEntryIds: [plan.entryId],
+      priority: plan.daysUntil === 0 ? 'high' : 'normal',
+      meta: { dueDate: plan.dueDate, daysUntil: plan.daysUntil, kind: plan.kind },
+    });
+  }
 
   // 1. On This Day Anniversaries (exact MM-DD in prior years, or exact 1/2/3-month chapter echoes)
   const refMonthDay = refDate.slice(5, 10);

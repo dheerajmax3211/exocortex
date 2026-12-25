@@ -6,7 +6,9 @@ import type { LocalStoreStats, PortableBrainSnapshot } from '@/lib/storage/memor
 import {
   deduplicateEntries,
   extractAtomicClaims,
+  extractUpcomingPlans,
   findAssociativeResonance,
+  resolveFutureDateFromSentence,
   runConsolidationAnalysis,
   solveQuerySymbolically,
   type MemoryEntityRecord,
@@ -201,6 +203,12 @@ const MONTH_NUMS: Record<string, string> = {
  */
 export function inferHistoricalEventDate(text: string, referenceDate = new Date()): string {
   const fallback = referenceDate.toISOString().slice(0, 10);
+
+  // If the text describes an upcoming future plan ("birthday in 4 days", "flight tomorrow", "next Monday"),
+  // keep its logged event_date anchored on today so countdown math stays exact!
+  if (resolveFutureDateFromSentence(text, fallback)) {
+    return fallback;
+  }
 
   // 1. Explicit ISO date (1900–2099)
   const iso = text.match(/\b((?:19|20)\d{2}-\d{2}-\d{2})\b/);
@@ -707,6 +715,13 @@ export async function getLocalTodayPayload() {
     .filter((e) => e.id !== me.id && !e.props?.is_domain_hub)
     .map((e) => e.name);
   const openLoops = extractOpenLoopsFromEntries(canonicalEntries, knownEntityNames, resolvedSet, 4);
+  const upcomingPlans = extractUpcomingPlans({
+    entries: canonicalEntries,
+    resolvedIds: resolvedSet,
+    horizonDays: 60,
+    includeYesterday: true,
+    limit: 6,
+  });
 
   // Memory Echo + Spreading Activation
   const sortedDesc = [...canonicalEntries].sort((a, b) =>
@@ -764,6 +779,7 @@ export async function getLocalTodayPayload() {
   return {
     userName: me.name,
     greeting: `Running 100% offline on-device (${canonicalEntries.length} memories, ${claims.length} verified claims, zero API keys).`,
+    upcomingPlans,
     openLoops,
     resolvedLoopsCount: resolvedSet.size,
     memoryEcho,

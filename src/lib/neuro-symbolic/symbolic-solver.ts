@@ -1,5 +1,6 @@
 import { extractAtomicClaims, normalizeDateIso } from './claims';
 import { buildCanonicalEpisodes, deduplicateEntries } from './consolidator';
+import { extractUpcomingPlans } from './future-plans';
 import type {
   AtomicClaim,
   CanonicalEpisode,
@@ -132,7 +133,7 @@ export function classifyQueryIntent(query: string): QueryIntent {
   if (/\b(who came|who went|who joined|who was with me|companions)\b/i.test(lower)) {
     return 'companions_or_people';
   }
-  if (/\b(promise|promises|open loops?|need to do|owed|owe|unfinished|todo)\b/i.test(lower)) {
+  if (/\b(promise|promises|open loops?|need to do|owed|owe|unfinished|todo|upcoming|coming up|plans|birthdays?|scheduled)\b/i.test(lower)) {
     return 'open_loops';
   }
   if (/\b(what is my (?:current |latest )?(?:weight|salary|ctc|savings|role|job|employer|height|goal weight|fitness goal))\b/i.test(lower)) {
@@ -800,9 +801,50 @@ export function solveQuerySymbolically(params: {
   }
 
   // =========================================================================
-  // 8. OPEN PROMISES / PROSPECTIVE MEMORY LOOPS
+  // 8. OPEN PROMISES & UPCOMING FUTURE PLANS
   // =========================================================================
   if (intent === 'open_loops') {
+    const wantsUpcoming = /\b(upcoming|coming up|plans|birthdays?|scheduled)\b/i.test(query);
+    const upcomingPlans = extractUpcomingPlans({
+      entries: canonicalEntries,
+      horizonDays: 90,
+      includeYesterday: false,
+      limit: 6,
+    });
+
+    if (wantsUpcoming && upcomingPlans.length > 0) {
+      const receipts: EvidenceReceipt[] = upcomingPlans.map((p) => ({
+        id: p.id,
+        date: p.loggedDate,
+        title: `Scheduled for ${p.dueDate} (${p.countdownLabel})`,
+        quote: p.exactQuote,
+        sourceEntryId: p.entryId,
+        kind: 'entry',
+        relevance: 0.98,
+      }));
+      return {
+        solved: true,
+        intent,
+        abstained: false,
+        confidence: 0.98,
+        answer: `${speakAsMe ? 'I have' : 'You have'} **${upcomingPlans.length}** upcoming ${
+          upcomingPlans.length === 1 ? 'plan' : 'plans'
+        }:\n${upcomingPlans
+          .map((p) => `• **${p.countdownLabel}** (${p.dueDate}): ${p.title}`)
+          .join('\n')}`,
+        evidence: buildBundle(
+          receipts,
+          0.98,
+          [],
+          [],
+          [],
+          [{ value: upcomingPlans.length, raw: String(upcomingPlans.length) }],
+          upcomingPlans.map((p) => p.dueDate)
+        ),
+        computedMeta: { upcomingCount: upcomingPlans.length },
+      };
+    }
+
     const promises = claims.filter((c) => c.predicate === 'open_promise');
     // Filter out promises explicitly marked done in a later entry
     const allLowerText = canonicalEntries.map((e) => ({

@@ -12,6 +12,7 @@ import {
   isLocalFirstMode,
   resonateLocally,
 } from '@/lib/local-runtime/local-brain-client'
+import { resolveFutureDateFromSentence } from '@/lib/neuro-symbolic'
 
 interface AddMemorySheetProps {
   isOpen: boolean
@@ -249,11 +250,15 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
     )
   }
 
-  const detectedHistoricalDate =
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const detectedFutureDueDate =
     !customEventDate && text.trim().length >= 8
+      ? resolveFutureDateFromSentence(text, todayIso)
+      : null
+  const detectedHistoricalDate =
+    !customEventDate && !detectedFutureDueDate && text.trim().length >= 8
       ? inferHistoricalEventDate(text)
       : null
-  const todayIso = new Date().toISOString().slice(0, 10)
   const showDetectedPastBadge =
     Boolean(detectedHistoricalDate && detectedHistoricalDate !== todayIso)
 
@@ -262,7 +267,7 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
       <div className="flex flex-col h-full space-y-4 pt-2">
         <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-white/50">
           <span>
-            Log today — or any memory from years ago (e.g. &ldquo;Back in July 2016…&rdquo; or &ldquo;10 years ago…&rdquo;)
+            Log today, a past memory (&ldquo;July 2016…&rdquo;), or a future plan (&ldquo;birthday in 4 days&rdquo;)
           </span>
           <label className="flex items-center gap-1.5 text-[10px] text-cyan-300/80 bg-white/5 border border-white/10 rounded-full px-2.5 py-1">
             <span>Date:</span>
@@ -285,6 +290,15 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
             )}
           </label>
         </div>
+
+        {detectedFutureDueDate && (
+          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono text-emerald-200">
+            <span>📅</span>
+            <span>
+              Future plan tracked for <strong>{detectedFutureDueDate}</strong> — will surface automatically in <strong>/today</strong>
+            </span>
+          </div>
+        )}
 
         {showDetectedPastBadge && (
           <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">

@@ -15,6 +15,7 @@ import {
   type SleepProposal,
 } from '@/lib/cognitive-memory';
 import { computeAndCacheFingerprint } from '@/lib/server/fingerprint';
+import { extractUpcomingPlans } from '@/lib/neuro-symbolic';
 
 interface DuplicateCandidate {
   aId: string;
@@ -125,8 +126,15 @@ export async function GET() {
       .filter((e) => e.id !== me.id && !isDomainHubName(e.name) && !isCategoryName(e.name))
       .map((e) => e.name);
 
-    // 1. Prospective Memory — Open Loops (Miller's Law: cap at 4)
+    // 1. Prospective Memory — Upcoming Plans (count down to TODAY) & Open Loops (Miller's Law: cap at 4)
     const openLoops = extractOpenLoopsFromEntries(safeEntries, knownEntityNames, resolvedSet, 4);
+    const upcomingPlans = extractUpcomingPlans({
+      entries: safeEntries,
+      resolvedIds: resolvedSet,
+      horizonDays: 60,
+      includeYesterday: true,
+      limit: 6,
+    });
 
     // 2. Chronesthesia — Memory Echo ("On This Day" or resurfaced past memory) + Spreading Activation
     const now = new Date();
@@ -296,6 +304,7 @@ export async function GET() {
       greeting:
         (mindState as any)?.greeting ||
         'Your living memory is awake. Here are the 4 things worth holding in working memory today.',
+      upcomingPlans,
       openLoops,
       resolvedLoopsCount: resolvedLoops.length,
       memoryEcho,

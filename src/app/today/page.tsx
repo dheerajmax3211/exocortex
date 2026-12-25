@@ -47,9 +47,23 @@ interface SleepProposalItem {
   payload: Record<string, any>;
 }
 
+interface UpcomingPlan {
+  id: string;
+  entryId: string;
+  title: string;
+  exactQuote: string;
+  loggedDate: string;
+  dueDate: string;
+  daysUntil: number;
+  status: 'today' | 'tomorrow' | 'upcoming' | 'yesterday';
+  countdownLabel: string;
+  kind: 'birthday' | 'travel' | 'appointment' | 'meeting' | 'deadline' | 'plan';
+}
+
 interface TodayPayload {
   userName: string;
   greeting: string;
+  upcomingPlans?: UpcomingPlan[];
   openLoops: OpenLoop[];
   resolvedLoopsCount: number;
   memoryEcho: {
@@ -183,6 +197,7 @@ export default function TodayPage() {
           prev
             ? {
                 ...prev,
+                upcomingPlans: (prev.upcomingPlans || []).filter((p) => p.id !== loopId),
                 openLoops: prev.openLoops.filter((l) => l.id !== loopId),
                 resolvedLoopsCount: prev.resolvedLoopsCount + 1,
               }
@@ -200,6 +215,7 @@ export default function TodayPage() {
           prev
             ? {
                 ...prev,
+                upcomingPlans: (prev.upcomingPlans || []).filter((p) => p.id !== loopId),
                 openLoops: prev.openLoops.filter((l) => l.id !== loopId),
                 resolvedLoopsCount: prev.resolvedLoopsCount + 1,
               }
@@ -411,26 +427,81 @@ export default function TodayPage() {
 
         {data && !loading && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* CARD 1: Prospective Memory — Open Loops */}
+            {/* CARD 1: Prospective Memory — Upcoming Plans & Open Loops */}
             <section className="rounded-2xl border border-white/10 bg-[#0d0e17]/80 backdrop-blur-xl p-6 flex flex-col justify-between shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
               <div>
                 <div className="flex items-center justify-between mb-4">
                   <span className="text-[11px] font-mono uppercase tracking-[0.18em] text-cyan-300">
-                    01 · Open Loops
+                    01 · Upcoming Plans &amp; Open Loops
                   </span>
                   <span className="text-[11px] font-mono text-white/40">
                     {data.resolvedLoopsCount} resolved
                   </span>
                 </div>
 
-                {data.openLoops.length === 0 ? (
+                {data.upcomingPlans && data.upcomingPlans.length > 0 && (
+                  <div className="space-y-2.5 mb-4">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-300/80">
+                      📅 Scheduled &amp; Countdown Radar
+                    </p>
+                    {data.upcomingPlans.map((plan) => {
+                      const isToday = plan.status === 'today';
+                      const isTomorrow = plan.status === 'tomorrow';
+                      return (
+                        <div
+                          key={plan.id}
+                          className={`rounded-xl p-3 flex items-start justify-between gap-3 border ${
+                            isToday
+                              ? 'bg-emerald-500/15 border-emerald-400/45 shadow-[0_0_20px_rgba(16,185,129,0.18)]'
+                              : isTomorrow
+                                ? 'bg-cyan-500/10 border-cyan-400/30'
+                                : 'bg-white/[0.03] border-white/10'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                              <span
+                                className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+                                  isToday
+                                    ? 'bg-emerald-400 text-black border-emerald-300'
+                                    : isTomorrow
+                                      ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/35'
+                                      : 'bg-white/5 text-white/75 border-white/15'
+                                }`}
+                              >
+                                {plan.kind === 'birthday' ? '🎂 ' : ''}{plan.countdownLabel}
+                              </span>
+                              <span className="text-[10px] font-mono text-white/50">
+                                {formatDateLabel(plan.dueDate)}
+                              </span>
+                            </div>
+                            <p className="text-sm text-white/95 leading-snug">{plan.title}</p>
+                            <p className="text-[10px] font-mono text-white/40 mt-1">
+                              Logged {formatDateLabel(plan.loggedDate)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={resolvingId === plan.id}
+                            onClick={() => handleResolveLoop(plan.id)}
+                            className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 transition-colors disabled:opacity-50"
+                          >
+                            {resolvingId === plan.id ? '…' : 'Done'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {data.openLoops.length === 0 && (!data.upcomingPlans || data.upcomingPlans.length === 0) ? (
                   <div className="py-6 text-center rounded-xl bg-white/[0.02] border border-dashed border-white/10">
                     <p className="text-sm text-white/75 mb-1">Working memory is clear</p>
                     <p className="text-xs text-white/45">
-                      Write promises like &ldquo;I need to call…&rdquo; in any memory to track them here automatically.
+                      Write future plans (&ldquo;Aarav&apos;s birthday is in 4 days&rdquo;) or promises (&ldquo;I need to call…&rdquo;) in any memory to track them here automatically.
                     </p>
                   </div>
-                ) : (
+                ) : data.openLoops.length > 0 ? (
                   <ul className="space-y-3">
                     {data.openLoops.map((loop) => (
                       <li
@@ -465,7 +536,7 @@ export default function TodayPage() {
                       </li>
                     ))}
                   </ul>
-                )}
+                ) : null}
               </div>
             </section>
 
