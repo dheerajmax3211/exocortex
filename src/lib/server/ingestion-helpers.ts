@@ -84,9 +84,9 @@ export async function safeAtomicCommit(supabase: SupabaseClient, payload: any) {
       if (edgeErr) console.warn('Direct edge insert error:', edgeErr.message);
     }
 
-    // 4. Direct fact writes
+    // 4. Direct fact writes (with safe fallback if optional temporal columns aren't migrated)
     for (const fact of factWrites) {
-      const factData: any = {
+      const baseFact: any = {
         user_id: user_id,
         entity_id: fact.entity_id,
         key: fact.key,
@@ -94,12 +94,16 @@ export async function safeAtomicCommit(supabase: SupabaseClient, payload: any) {
         entry_id: entry_id,
         valid_from: fact.valid_from || null
       };
-      if (fact.valid_time_start !== undefined) factData.valid_time_start = fact.valid_time_start;
-      if (fact.valid_time_precision !== undefined) factData.valid_time_precision = fact.valid_time_precision;
-      if (fact.supersedes_fact_id !== undefined) factData.supersedes_fact_id = fact.supersedes_fact_id;
+      const extendedFact: any = { ...baseFact };
+      if (fact.valid_time_start !== undefined) extendedFact.valid_time_start = fact.valid_time_start;
+      if (fact.valid_time_precision !== undefined) extendedFact.valid_time_precision = fact.valid_time_precision;
+      if (fact.supersedes_fact_id !== undefined) extendedFact.supersedes_fact_id = fact.supersedes_fact_id;
 
-      const { error: factErr } = await supabase.from('facts').insert(factData);
-      if (factErr) console.warn('Direct fact insert error:', factErr.message);
+      const { error: factErr } = await supabase.from('facts').insert(extendedFact);
+      if (factErr) {
+        const { error: retryErr } = await supabase.from('facts').insert(baseFact);
+        if (retryErr) console.warn('Direct fact insert error:', retryErr.message);
+      }
     }
 
     // 5. Link entry_entities junction table

@@ -1,24 +1,17 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isCronRequest } from '@/lib/server/cron-auth';
 import { getMetricsSummary } from '@/lib/server/metrics';
 
 export async function GET(request: Request) {
-  // Simple auth check
-  const authHeader = request.headers.get('authorization');
-  const cronSecret = process.env.CRON_SECRET;
-  
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
-    // If there's no auth header, or it doesn't match cron secret, we might also want to allow authenticated users via session.
-    const supabase = await createClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    
-    if (!session) {
+  const supabase = await createClient();
+  if (!isCronRequest(request)) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
   }
 
-  const supabase = await createClient();
-  
   // Get counts
   const { count: entityCount } = await supabase.from('entities').select('*', { count: 'exact', head: true });
   const { count: edgeCount } = await supabase.from('edges').select('*', { count: 'exact', head: true });
@@ -27,10 +20,10 @@ export async function GET(request: Request) {
 
   const { data: lastEntry } = await supabase
     .from('entries')
-    .select('created_at')
-    .order('created_at', { ascending: false })
+    .select('entered_at')
+    .order('entered_at', { ascending: false })
     .limit(1)
-    .single();
+    .maybeSingle();
 
   const metrics = getMetricsSummary();
 
@@ -44,7 +37,7 @@ export async function GET(request: Request) {
     },
     system: {
       uptime: process.uptime(),
-      last_extraction: lastEntry?.created_at || null,
+      last_extraction: lastEntry?.entered_at || null,
       migrations_applied: ['001', '002', '003'] // Hardcoded for now based on instructions
     }
   });

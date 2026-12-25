@@ -174,21 +174,30 @@ export async function computeReconsolidationDiffs(
 
     if (!invError && invalidatedFacts && invalidatedFacts.length > 0) {
       const entityIds = Array.from(new Set(invalidatedFacts.map(f => f.entity_id).filter(Boolean)));
-      const [activeRes, entRes] = await Promise.all([
-        supabase
+      let activeRes = await supabase
+        .from('facts')
+        .select('id, entity_id, key, value, supersedes_fact_id, learned_at, valid_from, as_of')
+        .eq('user_id', userId)
+        .in('entity_id', entityIds)
+        .is('invalidated_at', null)
+        .limit(100);
+
+      if (activeRes.error && (activeRes.error.code === '42703' || activeRes.error.message?.includes('supersedes_fact_id'))) {
+        activeRes = await supabase
           .from('facts')
-          .select('id, entity_id, key, value, supersedes_fact_id, learned_at, valid_from, as_of')
+          .select('id, entity_id, key, value, learned_at, valid_from, as_of')
           .eq('user_id', userId)
           .in('entity_id', entityIds)
           .is('invalidated_at', null)
-          .limit(100),
-        supabase
-          .from('entities')
-          .select('id, name')
-          .eq('user_id', userId)
-          .in('id', entityIds)
-          .is('deleted_at', null)
-      ]);
+          .limit(100) as any;
+      }
+
+      const entRes = await supabase
+        .from('entities')
+        .select('id, name')
+        .eq('user_id', userId)
+        .in('id', entityIds)
+        .is('deleted_at', null);
 
       const entityNameMap = new Map<string, string>(
         (entRes.data || []).map((e: any) => [e.id, e.name])
