@@ -4,11 +4,29 @@ import React, { useState, useEffect } from 'react'
 import Navigation from '@/components/ui/Navigation'
 import Link from 'next/link'
 import { detectNativeCapabilities, type NativeCapabilityReport } from '@/lib/native/os-ai-bridge'
+import {
+  checkAndDispatchOfflineNotifications,
+  getLocalBrowserStats,
+  getLocalConsolidationAudit,
+  getStorageMode,
+  hydrateBrowserFromCloudVault,
+  isLocalFirstMode,
+  setStorageMode,
+  syncBrowserDeltasToCloud,
+  type StorageMode,
+} from '@/lib/local-runtime/local-brain-client'
+import type { LocalStoreStats } from '@/lib/storage/memory-store'
+import type { OfflineNotificationPlan } from '@/lib/native/local-notifications'
 
 export default function SettingsPage() {
   const [speakAsMe, setSpeakAsMe] = useState(false)
   const [autoSave, setAutoSave] = useState(true)
   const [theme, setTheme] = useState('dark')
+  const [storageMode, setStorageModeState] = useState<StorageMode>('cloud')
+  const [browserStats, setBrowserStats] = useState<LocalStoreStats | null>(null)
+  const [isHydratingBrowser, setIsHydratingBrowser] = useState(false)
+  const [isPushingDeltas, setIsPushingDeltas] = useState(false)
+  const [notificationPlan, setNotificationPlan] = useState<OfflineNotificationPlan | null>(null)
   const [info, setInfo] = useState<any>(null)
   const [vaultStatus, setVaultStatus] = useState<any>(null)
   const [isSyncingVault, setIsSyncingVault] = useState(false)
@@ -35,21 +53,94 @@ export default function SettingsPage() {
     setSpeakAsMe(localStorage.getItem('speakAsMe') === 'true')
     setAutoSave(localStorage.getItem('autoSave') !== 'false')
     setTheme(localStorage.getItem('theme') || 'dark')
+    const mode = getStorageMode()
+    setStorageModeState(mode)
 
-    fetch('/api/settings/info')
-      .then(res => res.json())
-      .then(data => setInfo(data))
+    getLocalBrowserStats()
+      .then(st => setBrowserStats(st))
       .catch(() => {})
 
-    fetch('/api/local-vault')
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => { if (data) setVaultStatus(data) })
-      .catch(() => {})
+    if (mode !== 'local') {
+      fetch('/api/settings/info')
+        .then(res => res.json())
+        .then(data => setInfo(data))
+        .catch(() => {})
+
+      fetch('/api/local-vault')
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => { if (data) setVaultStatus(data) })
+        .catch(() => {})
+    }
 
     detectNativeCapabilities()
       .then(caps => setNativeCaps(caps))
       .catch(() => {})
   }, [])
+
+  const handleToggleStorageMode = async (next: StorageMode) => {
+    setStorageMode(next)
+    setStorageModeState(next)
+    setVaultMessage(
+      next === 'local'
+        ? 'Switched to 100% Local-First Offline Mode — /, /ask, /today, /timeline & /browse now run directly off on-device IndexedDB with zero server calls.'
+        : 'Switched back to Cloud Sync Mode (Supabase + local SQLite mirror).'
+    )
+    getLocalBrowserStats().then(setBrowserStats).catch(() => {})
+  }
+
+  const handleHydrateBrowserOffline = async () => {
+    setIsHydratingBrowser(true)
+    setVaultMessage(null)
+    try {
+      const counts = await hydrateBrowserFromCloudVault()
+      const st = await getLocalBrowserStats()
+      setBrowserStats(st)
+      setVaultMessage(
+        `Copied ${counts.entries} entries, ${counts.entities} entities & ${counts.facts} facts into on-device Browser IndexedDB for 100% offline use.`
+      )
+    } catch (err: any) {
+      setVaultMessage('Hydrate failed: ' + (err?.message || 'Network error'))
+    } finally {
+      setIsHydratingBrowser(false)
+    }
+  }
+
+  const handlePushBrowserDeltas = async () => {
+    setIsPushingDeltas(true)
+    setVaultMessage(null)
+    try {
+      const res = await syncBrowserDeltasToCloud()
+      const st = await getLocalBrowserStats()
+      setBrowserStats(st)
+      setVaultMessage(
+        res.pushed > 0
+          ? `Pushed ${res.pushed} offline delta(s) to cloud vault (${res.remaining} pending).`
+          : 'No pending offline deltas to sync.'
+      )
+    } catch (err: any) {
+      setVaultMessage('Delta sync failed: ' + (err?.message || 'Offline'))
+    } finally {
+      setIsPushingDeltas(false)
+    }
+  }
+
+  const handleCheckOfflineNotifications = async (dispatchAlert = false) => {
+    try {
+      const { plan, dispatchedCount } = await checkAndDispatchOfflineNotifications({
+        dispatchNativeOrWeb: dispatchAlert,
+      })
+      setNotificationPlan(plan)
+      if (dispatchAlert) {
+        setVaultMessage(
+          dispatchedCount > 0
+            ? `Dispatched ${dispatchedCount} offline memory notification(s) directly on this device.`
+            : `Computed ${plan.notifications.length} offline nudge(s) (grant browser notification permission to display desktop banners).`
+        )
+      }
+    } catch (err: any) {
+      setVaultMessage('Notification check error: ' + (err?.message || 'Unknown'))
+    }
+  }
 
   const handleSyncVaultPull = async () => {
     setIsSyncingVault(true)
@@ -105,6 +196,11 @@ export default function SettingsPage() {
   const handleConsolidationDryRun = async () => {
     setIsAuditingConsolidation(true)
     try {
+      if (isLocalFirstMode()) {
+        const localAudit = await getLocalConsolidationAudit()
+        setConsolidationReport(localAudit)
+        return
+      }
       const res = await fetch('/api/consolidate')
       const data = await res.json()
       if (res.ok && data.report) {
@@ -512,16 +608,66 @@ export default function SettingsPage() {
 
           {/* Local-First SQLite Vault & Neuro-Symbolic Hygiene */}
           <section className="bg-[#12121c] border border-cyan-500/20 rounded-2xl p-6 shadow-lg space-y-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <h2 className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold">
-                Local-First SQLite Vault &amp; Episode Hygiene
+                Local-First Brain Engine &amp; Offline Vault
               </h2>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                ZERO-API-KEY READY
+                {storageMode === 'local' ? '● 100% LOCAL OFFLINE' : 'CLOUD + LOCAL MIRROR'}
               </span>
             </div>
 
-            {vaultStatus?.stats ? (
+            {/* Primary Storage Mode Switcher */}
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/40 border border-white/10">
+              <button
+                type="button"
+                onClick={() => handleToggleStorageMode('local')}
+                className={`py-2 px-3 rounded-lg text-xs font-mono transition-all ${
+                  storageMode === 'local'
+                    ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                100% Local-First (Zero Server)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleStorageMode('cloud')}
+                className={`py-2 px-3 rounded-lg text-xs font-mono transition-all ${
+                  storageMode === 'cloud'
+                    ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40'
+                    : 'text-white/60 hover:text-white'
+                }`}
+              >
+                Cloud Sync (Supabase)
+              </button>
+            </div>
+
+            {/* On-Device Browser IndexedDB Stats */}
+            {browserStats && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
+                <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/20 p-2.5">
+                  <div className="text-base text-white">{browserStats.entries}</div>
+                  <div className="text-[10px] text-white/50">On-Device Entries</div>
+                </div>
+                <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/20 p-2.5">
+                  <div className="text-base text-white">{browserStats.entities}</div>
+                  <div className="text-[10px] text-white/50">Local Nodes</div>
+                </div>
+                <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/20 p-2.5">
+                  <div className="text-base text-amber-300">{browserStats.pendingSync}</div>
+                  <div className="text-[10px] text-white/50">Pending Sync</div>
+                </div>
+                <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-400/20 p-2.5">
+                  <div className="text-base text-emerald-300">
+                    {(browserStats.bytesOnDisk / 1024).toFixed(0)} KB
+                  </div>
+                  <div className="text-[10px] text-white/50">Device Vault</div>
+                </div>
+              </div>
+            )}
+
+            {vaultStatus?.stats && storageMode !== 'local' && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
                 <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
                   <div className="text-base text-white">{vaultStatus.stats.entries}</div>
@@ -529,7 +675,7 @@ export default function SettingsPage() {
                 </div>
                 <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
                   <div className="text-base text-white">{vaultStatus.stats.entities}</div>
-                  <div className="text-[10px] text-white/45">Entities</div>
+                  <div className="text-[10px] text-white/45">SQLite Entities</div>
                 </div>
                 <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
                   <div className="text-base text-white">{vaultStatus.stats.embeddings}</div>
@@ -541,32 +687,48 @@ export default function SettingsPage() {
                       ? `${(vaultStatus.stats.bytesOnDisk / 1024).toFixed(0)} KB`
                       : '0 KB'}
                   </div>
-                  <div className="text-[10px] text-white/45">On-Disk Size</div>
+                  <div className="text-[10px] text-white/45">SQLite Disk Size</div>
                 </div>
               </div>
-            ) : (
-              <p className="text-xs text-white/55">
-                Sync your memories into a local SQLite + FTS5 + float32 vault for sub-25ms offline recall and portable backups.
-              </p>
             )}
 
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={handleSyncVaultPull}
-                disabled={isSyncingVault}
-                className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 font-mono text-xs transition-colors disabled:opacity-50"
-              >
-                {isSyncingVault ? 'Syncing SQLite…' : 'Sync to Local SQLite'}
-              </button>
-              <button
-                type="button"
-                onClick={handlePortableVaultExport}
-                disabled={isExporting}
-                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/85 font-mono text-xs transition-colors disabled:opacity-50"
-              >
-                Export Portable Snapshot
-              </button>
+              {storageMode !== 'local' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleHydrateBrowserOffline}
+                    disabled={isHydratingBrowser}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 font-mono text-xs transition-colors disabled:opacity-50"
+                  >
+                    {isHydratingBrowser ? 'Copying Offline…' : 'Take Brain Offline (Copy to Device)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSyncVaultPull}
+                    disabled={isSyncingVault}
+                    className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 font-mono text-xs transition-colors disabled:opacity-50"
+                  >
+                    {isSyncingVault ? 'Syncing SQLite…' : 'Sync to Local SQLite'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePushBrowserDeltas}
+                    disabled={isPushingDeltas}
+                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/85 font-mono text-xs transition-colors disabled:opacity-50"
+                  >
+                    {isPushingDeltas ? 'Pushing Deltas…' : 'Push Offline Deltas → Cloud'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePortableVaultExport}
+                    disabled={isExporting}
+                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/85 font-mono text-xs transition-colors disabled:opacity-50"
+                  >
+                    Export Portable Snapshot
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={handleConsolidationDryRun}
@@ -575,7 +737,34 @@ export default function SettingsPage() {
               >
                 {isAuditingConsolidation ? 'Auditing…' : 'Audit Duplicates & Episodes'}
               </button>
+              <button
+                type="button"
+                onClick={() => handleCheckOfflineNotifications(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 font-mono text-xs transition-colors"
+              >
+                Check Offline Nudges
+              </button>
             </div>
+
+            {notificationPlan && (
+              <div className="p-3.5 rounded-xl bg-amber-500/[0.06] border border-amber-400/20 space-y-2 text-xs">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-amber-300">
+                  Offline Living Brain Nudges ({notificationPlan.notifications.length} computed locally)
+                </div>
+                {notificationPlan.notifications.length === 0 ? (
+                  <p className="text-white/55 text-[11px]">
+                    No pending anniversaries, open promises, or habit drifts detected in your on-device vault right now.
+                  </p>
+                ) : (
+                  notificationPlan.notifications.slice(0, 4).map((n) => (
+                    <div key={n.id} className="border-t border-white/5 pt-1.5">
+                      <div className="font-medium text-white/90 text-[11px]">{n.title}</div>
+                      <div className="text-white/60 text-[11px]">{n.body}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
 
             {vaultMessage && (
               <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-xs font-mono text-cyan-200">

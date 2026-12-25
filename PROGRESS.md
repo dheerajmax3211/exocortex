@@ -47,22 +47,20 @@
 
 ---
 
-## Phase 2 — Local-First Storage & Sync Core (DONE — `100%`)
+## Phase 2 — Local-First Storage, Zero-Server Runtime & Sync Core (DONE — `100%`)
 - [x] Built unified platform-agnostic [`src/lib/storage/memory-store.ts`](src/lib/storage/memory-store.ts) (`MemoryStore`, `PortableBrainSnapshot`, `SyncDeltaOp`, `LocalStoreStats`).
-- [x] Built on-device [`src/lib/storage/sqlite-store.ts`](src/lib/storage/sqlite-store.ts) on Node 24's built-in `node:sqlite` (`WAL` + Porter `FTS5` + `Float32Array` cosine search + `sync_outbox`, Webpack-safe via `process.getBuiltinModule('node:sqlite')`, **`504 KB`** on disk for 4 full months of daily entries + vectors!).
-- [x] Built browser/PWA offline [`src/lib/storage/browser-local-store.ts`](src/lib/storage/browser-local-store.ts) backed by `IndexedDB`.
-- [x] Built dual-mode 384-dim [`src/lib/storage/local-embeddings.ts`](src/lib/storage/local-embeddings.ts) (0-MB `<1ms` compact semantic embedder + optional ~22 MB quantized MiniLM ONNX).
-- [x] Built delta-based cloud sync engine [`src/lib/storage/sync-engine.ts`](src/lib/storage/sync-engine.ts) (`pushLocalDeltasToSupabase` & `pullSupabaseSnapshotToLocal`).
-- [x] Built [`src/app/api/local-vault/route.ts`](src/app/api/local-vault/route.ts) (`GET` status + `POST` `pull`/`push`/`export`), gitignored `/.exocortex/`, and wired the **Local-First SQLite Vault & Episode Hygiene** card into [`src/app/settings/page.tsx`](src/app/settings/page.tsx).
+- [x] Built on-device [`src/lib/storage/sqlite-store.ts`](src/lib/storage/sqlite-store.ts) on Node 24's built-in `node:sqlite` (`WAL` + Porter `FTS5` + `Float32Array` cosine search + `sync_outbox`, **`504 KB`** on disk for 4 full months of daily entries + vectors).
+- [x] Built browser/PWA offline [`src/lib/storage/browser-local-store.ts`](src/lib/storage/browser-local-store.ts) (`IndexedDB`) + dual-mode 384-dim [`src/lib/storage/local-embeddings.ts`](src/lib/storage/local-embeddings.ts) + delta sync [`src/lib/storage/sync-engine.ts`](src/lib/storage/sync-engine.ts).
+- [x] Built **True Zero-Account Local-First Client Runtime** [`src/lib/local-runtime/local-brain-client.ts`](src/lib/local-runtime/local-brain-client.ts) and wired **100% Local-First Offline Mode** across `middleware.ts`, `page.tsx`, `ExploreCanvas.tsx`, `AskChat.tsx`, `AddMemorySheet.tsx`, `BrainOmnibar.tsx`, `/today`, `/timeline`, `/browse`, and `/settings` (plus 1-click Cloud→Device offline hydration, `ingest_deltas` sync back to cloud, and `EXOCORTEX_STATIC_EXPORT=1` in `next.config.ts`).
+- [x] Passed **`9/9` Zero-Account Playwright Airplane-Mode Offline E2E** (100% of `/api/**` network requests aborted from launch; verified offline 3D Brain, 4 IndexedDB memory captures, live offline Associative Resonance, exact `3 days` Coorg recall, `67.5 kg (-2.5 kg)` weight evolution, honest abstention, `/today` open loops, `/timeline` reload persistence, `/browse` local entities, and `/settings` episode audit + offline nudges with `0` page errors).
 
 ---
 
 ## Phase 3 — Cross-Platform Native Shell (<45 MB) & OS-AI Bridges (DONE — `100%`)
-- [x] Built [`src/lib/native/os-ai-bridge.ts`](src/lib/native/os-ai-bridge.ts) — unified platform detector & zero-API-key phraser router wrapping OS-native AI responses (`AppleFoundationModels`, `AndroidGeminiNano`, `LocalMLX`) inside Stage 4 Fact-Verification Shield.
-- [x] Built [`src/lib/native/local-notifications.ts`](src/lib/native/local-notifications.ts) — 100% offline scheduler generating On This Day Anniversaries, Open Promise Reminders, Silent Habit Drift Nudges (backed by verified positive claims), and Trajectory Milestones.
-- [x] Created Capacitor 7 cross-platform config [`capacitor.config.ts`](capacitor.config.ts) + iOS/iPadOS Swift bridge [`native/ios/ExocortexNativeBridge.swift`](native/ios/ExocortexNativeBridge.swift) + Android Kotlin AICore bridge [`native/android/ExocortexNativeBridge.kt`](native/android/ExocortexNativeBridge.kt).
-- [x] Created lightweight macOS Tauri v2 desktop shell (`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/src/main.rs`) with global `⌥Space` capture hotkey & tray support.
-- [x] Authored complete [`NATIVE_BUILD.md`](NATIVE_BUILD.md) with audited `<45 MB` binary footprint budget (`~10.1–13.1 MB` initial install, max `~35 MB` with optional MiniLM ONNX) + wired live platform diagnostics into `/settings`.
+- [x] Built [`src/lib/native/os-ai-bridge.ts`](src/lib/native/os-ai-bridge.ts) & [`src/lib/native/local-notifications.ts`](src/lib/native/local-notifications.ts) and wired live **Check Offline Nudges** web/native notification dispatch into `/settings`.
+- [x] **Compiled & executed real macOS Rust Tauri v2 release binary** (`src-tauri/target/release/exocortex-desktop`: **`3.3 MB`** on disk with `src-tauri/build.rs`, capabilities, icon, `⌥Space` capture, tray & notifications).
+- [x] **Compiled & executed real Apple Silicon Swift 6.4.2 FoundationModels binary** ([`native/macos/ExocortexAppleIntelligenceProbe.swift`](native/macos/ExocortexAppleIntelligenceProbe.swift), **`58 KB`**) on Xcode 27.2 / macOS 27.2.1 — verified live `osAiAvailable: true` and real on-device `LanguageModelSession` phrasing (`0 MB` bundled LLM, zero API keys).
+- [x] Verified iOS Capacitor Swift bridge [`native/ios/ExocortexNativeBridge.swift`](native/ios/ExocortexNativeBridge.swift) via `swiftc -parse` (`0` syntax errors), created [`capacitor.config.ts`](capacitor.config.ts), Android Kotlin AICore bridge [`native/android/ExocortexNativeBridge.kt`](native/android/ExocortexNativeBridge.kt), and [`NATIVE_BUILD.md`](NATIVE_BUILD.md). *(Note: running `npx cap add ios/android` Xcode/Gradle packaging & testing on physical Android AICore hardware happens during Phase 4 release packaging.)*
 
 ---
 

@@ -4,8 +4,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   
-  // Allow public routes
+  // Allow public routes or explicit client-side Local-First Offline Mode
+  const isLocalModeCookie = request.cookies.get('exocortex_mode')?.value === 'local'
   if (pathname.startsWith('/auth') || pathname === '/api/keepalive') {
+    return NextResponse.next()
+  }
+  if (isLocalModeCookie && !pathname.startsWith('/api/')) {
     return NextResponse.next()
   }
 
@@ -17,14 +21,12 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ status: 'ok', warning: 'unconfigured' })
     }
     if (pathname.startsWith('/api/')) {
-      return NextResponse.json({ error: 'Supabase credentials not configured' }, { status: 503 })
+      return NextResponse.json({ error: 'Supabase credentials not configured (use Local-First Mode)' }, { status: 503 })
     }
-    if (pathname !== '/auth/login') {
-      const url = request.nextUrl.clone()
-      url.pathname = '/auth/login'
-      return NextResponse.redirect(url)
-    }
-    return NextResponse.next()
+    // Zero-account Local-First boot when Supabase isn't configured!
+    const res = NextResponse.next()
+    res.cookies.set('exocortex_mode', 'local', { path: '/', maxAge: 31536000, sameSite: 'lax' })
+    return res
   }
 
   let supabaseResponse = NextResponse.next({ request })

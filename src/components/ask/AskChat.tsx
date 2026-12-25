@@ -10,6 +10,7 @@ import {
   subscribeTtsVerified,
 } from '@/lib/voice-support';
 import type { CognitiveFingerprint } from '@/lib/cognitive-memory';
+import { askLocalBrain, isLocalFirstMode } from '@/lib/local-runtime/local-brain-client';
 
 interface VerificationReceipt {
   id: string;
@@ -84,18 +85,20 @@ export default function AskChat() {
     });
     const unsubMic = subscribeMicVerified(setMicVerified);
 
-    fetch('/api/neocortex/status?dataset=0')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.server) {
-          setNeocortexLive({
-            running: Boolean(data.server.running),
-            enabled: Boolean(data.preferences?.enabled),
-            snapshotId: data.server.activeSnapshotId || data.preferences?.activeSnapshotId || null,
-          });
-        }
-      })
-      .catch(() => {});
+    if (!isLocalFirstMode()) {
+      fetch('/api/neocortex/status?dataset=0')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.server) {
+            setNeocortexLive({
+              running: Boolean(data.server.running),
+              enabled: Boolean(data.preferences?.enabled),
+              snapshotId: data.server.activeSnapshotId || data.preferences?.activeSnapshotId || null,
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       unsubTts();
@@ -283,6 +286,23 @@ export default function AskChat() {
     const assistantId = (Date.now() + 1).toString();
 
     try {
+      // Zero-Server Local-First Offline Mode (runs 100% on-device IndexedDB + Neuro-Symbolic + OS-AI Bridge)
+      if (isLocalFirstMode()) {
+        const localRes = await askLocalBrain(messageText, speakAsMe);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: assistantId,
+            role: 'assistant',
+            content: localRes.answer,
+            entityCitations: localRes.entityCitations,
+            isNotRecorded: localRes.verification.source === 'abstained',
+            verification: localRes.verification,
+          },
+        ]);
+        return;
+      }
+
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -8,14 +8,14 @@ Exocortex is engineered as a **sub-45 MB, zero-API-key, local-first Neuro-Symbol
 
 | Component | iOS / iPadOS (`.ipa`) | Android (`.aab` / `.apk`) | macOS Tauri (`.dmg`) | Web / PWA |
 | :--- | :---: | :---: | :---: | :---: |
-| Native shell (WKWebView / Android WebView / Tauri Rust binary) | ~4.5 MB | ~5.5 MB | ~7.8 MB | 0 MB |
+| Native shell (WKWebView / Android WebView / Tauri Rust binary) | ~4.5 MB | ~5.5 MB | **3.3 MB** *(measured release build!)* | 0 MB |
 | Exocortex Web UI + Three.js 3D Neural Atlas (gzipped/brotli) | ~4.2 MB | ~4.2 MB | ~4.2 MB | ~4.2 MB |
-| Neuro-Symbolic Core (Claims, Consolidator, Solver, Shield, Resonance) | ~0.18 MB | ~0.18 MB | ~0.18 MB | ~0.18 MB |
+| Neuro-Symbolic Core + Zero-Server Local Brain Runtime | ~0.20 MB | ~0.20 MB | ~0.20 MB | ~0.20 MB |
 | Local SQLite + FTS5 + Float32 Vector Store | ~1.2 MB | ~1.4 MB | ~0.9 MB | 0 MB (IDB) |
 | Compact Zero-MB Semantic Embeddings (384-dim) | **0 MB** | **0 MB** | **0 MB** | **0 MB** |
 | Optional On-Demand Quantized MiniLM ONNX (downloaded after install) | 0 MB* (+22 MB opt) | 0 MB* (+22 MB opt) | 0 MB* (+22 MB opt) | 0 MB* |
-| OS-Native Generative Phrasing (Apple Foundation Models / Android AICore Gemini Nano) | **0 MB** (OS-provided) | **0 MB** (OS-provided) | **0 MB** (OS-provided) | Deterministic (0 MB) |
-| **Total Initial App Store Download** | **~10.1 MB** (max ~32 MB w/ ONNX) | **~11.3 MB** (max ~33 MB w/ ONNX) | **~13.1 MB** (max ~35 MB w/ ONNX) | **~4.4 MB** |
+| OS-Native Generative Phrasing (Apple Foundation Models / Android AICore Gemini Nano) | **0 MB** (OS-provided) | **0 MB** (OS-provided) | **0 MB** *(verified live via 58 KB Swift probe!)* | Deterministic (0 MB) |
+| **Total Initial App Store Download** | **~10.1 MB** (max ~32 MB w/ ONNX) | **~11.3 MB** (max ~33 MB w/ ONNX) | **~8.6 MB** (max ~31 MB w/ ONNX) | **~4.4 MB** |
 
 > All four targets stay well below the **45 MB** budget even with optional neural embeddings enabled, and operate at **~10–13 MB** out of the box with zero API keys and near-zero hallucination.
 

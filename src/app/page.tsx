@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import ExploreView from '@/components/explore/ExploreView'
@@ -5,6 +6,16 @@ import ExploreView from '@/components/explore/ExploreView'
 import { getOrCreateMeEntity } from '@/lib/db'
 
 export default async function Home() {
+  const cookieStore = await cookies()
+  const isLocalMode =
+    cookieStore.get('exocortex_mode')?.value === 'local' ||
+    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+
+  if (isLocalMode) {
+    return <ExploreView nodeCount={0} edgeCount={0} />
+  }
+
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/auth/login')

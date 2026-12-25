@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Navigation from '@/components/ui/Navigation'
+import { getLocalEntitiesPayload, isLocalFirstMode } from '@/lib/local-runtime/local-brain-client'
 
 interface Entity {
   id: string
@@ -24,6 +25,11 @@ export default function BrowsePage() {
     async function fetchEntities() {
       setLoading(true)
       try {
+        if (isLocalFirstMode()) {
+          const list = await getLocalEntitiesPayload(type, search)
+          setEntities(list)
+          return
+        }
         const query = new URLSearchParams()
         if (type !== 'All') query.set('type', type)
         if (search) query.set('search', search)
@@ -33,9 +39,16 @@ export default function BrowsePage() {
           const data = await res.json()
           const list = Array.isArray(data) ? data : data.entities || data.data || []
           setEntities(list)
+        } else {
+          const list = await getLocalEntitiesPayload(type, search)
+          setEntities(list)
         }
       } catch (err) {
         console.error(err)
+        try {
+          const list = await getLocalEntitiesPayload(type, search)
+          setEntities(list)
+        } catch {}
       } finally {
         setLoading(false)
       }

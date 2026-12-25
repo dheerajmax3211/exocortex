@@ -6,6 +6,7 @@ import NodeCard from './NodeCard';
 import { playNodeTone, isAudioEnabled, toggleAudio } from '@/lib/audio/soundscapes';
 import type { NeuralLens } from './NeuralLensBar';
 import { runSpreadingActivation, type AffectiveProfile } from '@/lib/cognitive-memory';
+import { getLocalGraphPayload, isLocalFirstMode } from '@/lib/local-runtime/local-brain-client';
 
 import {
   type BrainLobeId,
@@ -624,8 +625,19 @@ export default function ExploreCanvas({
 
     const fetchGraph = async () => {
       try {
-        const res = await fetch(`/api/graph${currentContextId ? `?parent=${currentContextId}` : ''}`);
-        const data = await res.json();
+        let data: any;
+        if (isLocalFirstMode()) {
+          data = await getLocalGraphPayload();
+        } else {
+          try {
+            const res = await fetch(`/api/graph${currentContextId ? `?parent=${currentContextId}` : ''}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            data = await res.json();
+          } catch {
+            // Seamless offline fallback to on-device IndexedDB graph
+            data = await getLocalGraphPayload();
+          }
+        }
         if (cancelled) return;
 
         const rawNodes: Graph3DNode[] = data.nodes || [];

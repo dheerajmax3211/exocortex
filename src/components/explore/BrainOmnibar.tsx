@@ -2,6 +2,13 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { BRAIN_LOBE_LIST, BrainLobeId, EntityCitation } from '@/lib/graph/neural-atlas';
+import {
+  askLocalBrain,
+  getLocalEntitiesPayload,
+  ingestMemoryLocally,
+  isLocalFirstMode,
+  resonateLocally,
+} from '@/lib/local-runtime/local-brain-client';
 
 interface BrainOmnibarProps {
   isOpen: boolean;
@@ -73,6 +80,17 @@ export default function BrainOmnibar({
     const timer = setTimeout(async () => {
       setLoadingSearch(true);
       try {
+        if (isLocalFirstMode()) {
+          const [ents, resMatches] = await Promise.all([
+            getLocalEntitiesPayload('All', trimmedQ),
+            detected === 'memory' && trimmedQ.length >= 16
+              ? resonateLocally(trimmedQ, 2)
+              : Promise.resolve([]),
+          ]);
+          setResults(ents.slice(0, 8));
+          setResonance(resMatches);
+          return;
+        }
         const [entRes, resRes] = await Promise.all([
           fetch(`/api/entities?search=${encodeURIComponent(trimmedQ)}`),
           detected === 'memory' && trimmedQ.length >= 16
@@ -138,6 +156,15 @@ export default function BrainOmnibar({
         });
         setQuery('');
       } else if (intent === 'question') {
+        if (isLocalFirstMode()) {
+          const localAns = await askLocalBrain(trimmed, true);
+          setActionResult({
+            kind: 'answer',
+            text: localAns.answer,
+            citations: localAns.entityCitations,
+          });
+          return;
+        }
         const res = await fetch('/api/ask', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -152,6 +179,16 @@ export default function BrainOmnibar({
           citations: data.entityCitations || [],
         });
       } else {
+        if (isLocalFirstMode()) {
+          const saved = await ingestMemoryLocally(trimmed, { source: 'local_omnibar' });
+          onGraphUpdated?.(saved.createdEntities.map((e) => e.id));
+          setActionResult({
+            kind: 'saved',
+            text: `Saved offline to local brain (${saved.claimsCount} atomic claim${saved.claimsCount === 1 ? '' : 's'} extracted).`,
+          });
+          setQuery('');
+          return;
+        }
         // Direct Save Memory: /api/ingest (sync) -> /api/ingest/commit
         const ingestRes = await fetch('/api/ingest', {
           method: 'POST',

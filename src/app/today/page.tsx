@@ -3,6 +3,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import Navigation from '@/components/ui/Navigation';
+import {
+  getLocalTodayPayload,
+  isLocalFirstMode,
+  resolveLocalLoop,
+} from '@/lib/local-runtime/local-brain-client';
 
 interface OpenLoop {
   id: string;
@@ -117,9 +122,19 @@ export default function TodayPage() {
     arcsCount: number;
   } | null>(null);
 
+  const [localModeActive, setLocalModeActive] = useState(false);
+
   const loadToday = useCallback(async () => {
     try {
       setError(null);
+      if (isLocalFirstMode()) {
+        setLocalModeActive(true);
+        const localPayload = await getLocalTodayPayload();
+        setData(localPayload as unknown as TodayPayload);
+        if (localPayload.neuroAudit) setNeuroAudit(localPayload.neuroAudit);
+        return;
+      }
+      setLocalModeActive(false);
       const res = await fetch('/api/today');
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -141,7 +156,15 @@ export default function TodayPage() {
         })
         .catch(() => {});
     } catch (err: any) {
-      setError(err?.message || 'Unable to load Today cognitive briefing');
+      // Seamless offline fallback to on-device IndexedDB briefing
+      try {
+        setLocalModeActive(true);
+        const localPayload = await getLocalTodayPayload();
+        setData(localPayload as unknown as TodayPayload);
+        if (localPayload.neuroAudit) setNeuroAudit(localPayload.neuroAudit);
+      } catch {
+        setError(err?.message || 'Unable to load Today cognitive briefing');
+      }
     } finally {
       setLoading(false);
     }
@@ -154,6 +177,19 @@ export default function TodayPage() {
   const handleResolveLoop = async (loopId: string) => {
     setResolvingId(loopId);
     try {
+      if (localModeActive || isLocalFirstMode()) {
+        await resolveLocalLoop(loopId);
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                openLoops: prev.openLoops.filter((l) => l.id !== loopId),
+                resolvedLoopsCount: prev.resolvedLoopsCount + 1,
+              }
+            : prev
+        );
+        return;
+      }
       const res = await fetch('/api/today', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -314,8 +350,13 @@ export default function TodayPage() {
         {/* Calm Header */}
         <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-cyan-400/80 mb-1.5">
-              {todayDisplay} · Working Memory (Max 4)
+            <p className="text-[11px] font-mono uppercase tracking-[0.22em] text-cyan-400/80 mb-1.5 flex items-center gap-2">
+              <span>{todayDisplay} · Working Memory (Max 4)</span>
+              {localModeActive && (
+                <span className="px-2 py-0.5 rounded-full text-[9px] bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 tracking-wider">
+                  LOCAL-FIRST OFFLINE
+                </span>
+              )}
             </p>
             <h1 className="text-3xl sm:text-4xl font-serif font-normal text-white tracking-tight">
               {data ? `Good day, ${data.userName}` : 'Today in Your Brain'}

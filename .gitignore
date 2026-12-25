@@ -61,3 +61,8 @@ brag-output/composition/assets/clips/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# Native build artifacts (Rust Tauri / Capacitor)
+/src-tauri/target/
+/ios/
+/android/

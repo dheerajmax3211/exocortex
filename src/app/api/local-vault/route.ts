@@ -136,6 +136,52 @@ export async function POST(req: Request) {
       return NextResponse.json(result);
     }
 
+    if (action === 'ingest_deltas') {
+      const deltas = Array.isArray(body?.deltas) ? body.deltas : [];
+      const syncedIds: string[] = [];
+
+      await withUserSqliteStore(user.id, async (store) => {
+        for (const op of deltas) {
+          if (!op?.id || !op?.table || !op?.payload) continue;
+          try {
+            if (op.table === 'entries') {
+              await store.upsertEntry(op.payload);
+              const { error } = await supabase.from('entries').upsert(
+                {
+                  raw_text: op.payload.raw_text,
+                  event_date: op.payload.event_date || null,
+                  entered_at: op.payload.entered_at || new Date().toISOString(),
+                  source: op.payload.source || 'local_offline',
+                  status: 'committed',
+                  user_id: user.id,
+                }
+              );
+              if (!error) syncedIds.push(op.id);
+            } else if (op.table === 'entities') {
+              await store.upsertEntity(op.payload);
+              syncedIds.push(op.id);
+            } else if (op.table === 'edges') {
+              await store.upsertEdge(op.payload);
+              syncedIds.push(op.id);
+            } else if (op.table === 'facts') {
+              await store.upsertFact(op.payload);
+              syncedIds.push(op.id);
+            }
+          } catch {
+            // Keep failed delta queued for next retry
+          }
+        }
+        await store.setMeta('last_push_at', new Date().toISOString());
+      });
+
+      return NextResponse.json({
+        ok: true,
+        action: 'ingest_deltas',
+        syncedIds,
+        syncedCount: syncedIds.length,
+      });
+    }
+
     if (action === 'export') {
       const me = await getOrCreateMeEntity(supabase, user.id).catch(() => null);
       const snapshot = await withUserSqliteStore(user.id, async (store) => {

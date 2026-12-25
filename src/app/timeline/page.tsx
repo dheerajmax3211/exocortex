@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import Navigation from '@/components/ui/Navigation'
+import { getLocalTimelinePayload, isLocalFirstMode } from '@/lib/local-runtime/local-brain-client'
 
 interface Entry {
   id: string
@@ -19,14 +20,26 @@ export default function TimelinePage() {
   const fetchTimeline = async (filter?: string | null) => {
     setLoading(true)
     try {
+      if (isLocalFirstMode()) {
+        const localData = await getLocalTimelinePayload(filter)
+        setEntries(localData.entriesByDate || {})
+        return
+      }
       const url = filter ? `/api/timeline?search=${encodeURIComponent(filter)}` : '/api/timeline'
       const res = await fetch(url)
       if (res.ok) {
         const data = await res.json()
         setEntries(data.entriesByDate || {})
+      } else {
+        const localData = await getLocalTimelinePayload(filter)
+        setEntries(localData.entriesByDate || {})
       }
     } catch (err) {
       console.error(err)
+      try {
+        const localData = await getLocalTimelinePayload(filter)
+        setEntries(localData.entriesByDate || {})
+      } catch {}
     } finally {
       setLoading(false)
     }

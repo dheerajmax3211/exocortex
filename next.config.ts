@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 import withPWA from 'next-pwa';
 
+const isStaticExport = process.env.EXOCORTEX_STATIC_EXPORT === '1';
+
 const nextConfig: NextConfig = {
+  ...(isStaticExport ? { output: 'export', images: { unoptimized: true } } : {}),
   serverExternalPackages: ['@xenova/transformers', 'onnxruntime-node'],
   webpack: (config, { isServer }) => {
     if (!isServer) {

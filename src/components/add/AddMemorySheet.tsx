@@ -5,6 +5,11 @@ import BottomSheet from '../ui/BottomSheet'
 import ReviewSheet from './ReviewSheet'
 import { AudioRecorder } from './AudioRecorder'
 import { subscribeMicVerified } from '@/lib/voice-support'
+import {
+  ingestMemoryLocally,
+  isLocalFirstMode,
+  resonateLocally,
+} from '@/lib/local-runtime/local-brain-client'
 
 interface AddMemorySheetProps {
   isOpen: boolean
@@ -39,6 +44,11 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
     }
     const timer = setTimeout(async () => {
       try {
+        if (isLocalFirstMode()) {
+          const matches = await resonateLocally(trimmed, 3)
+          setResonanceMatches(matches)
+          return
+        }
         const res = await fetch('/api/resonate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -67,6 +77,14 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
     setIsProcessing(true)
 
     try {
+      if (isLocalFirstMode()) {
+        await ingestMemoryLocally(text, { source: 'local_quick_add' })
+        setText('')
+        setResonanceMatches([])
+        onClose()
+        return
+      }
+
       const res = await fetch('/api/ingest?async=true', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
