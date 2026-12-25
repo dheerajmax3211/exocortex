@@ -97,6 +97,48 @@ function truncateText(text: string, maxLen: number): string {
   return (lastBreak > maxLen * 0.6 ? sliced.slice(0, lastBreak) : sliced).trim() + '…';
 }
 
+function splitEntryIntoChunks(rawText: string, maxChunkChars = 720): string[] {
+  const cleaned = cleanWhitespace(rawText);
+  if (cleaned.length <= maxChunkChars) return [cleaned];
+
+  const paragraphs = cleaned
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 24);
+
+  const chunks: string[] = [];
+  let current = '';
+
+  const flush = () => {
+    if (current.trim().length >= 24) {
+      chunks.push(current.trim());
+    }
+    current = '';
+  };
+
+  for (const para of paragraphs.length > 0 ? paragraphs : [cleaned]) {
+    if (para.length > maxChunkChars) {
+      flush();
+      const sentences = para.split(/(?<=[.!?])\s+/);
+      for (const sent of sentences) {
+        if ((current + ' ' + sent).trim().length > maxChunkChars && current.length >= 120) {
+          flush();
+        }
+        current = current ? `${current} ${sent}` : sent;
+      }
+      flush();
+    } else if ((current + '\n\n' + para).trim().length > maxChunkChars && current.length >= 120) {
+      flush();
+      current = para;
+    } else {
+      current = current ? `${current}\n\n${para}` : para;
+    }
+  }
+  flush();
+
+  return chunks.length > 0 ? chunks.slice(0, 12) : [truncateText(cleaned, maxChunkChars)];
+}
+
 function formatFactKey(key: string): string {
   return key
     .replace(/[_-]+/g, ' ')
@@ -402,7 +444,7 @@ export function compileHippocampusDataset(
   }
 
   // =========================================================================
-  // AXIS 2: EPISODIC AUTOBIOGRAPHICAL RECALL
+  // AXIS 2: EPISODIC AUTOBIOGRAPHICAL RECALL (Full Multi-Chunk Coverage)
   // =========================================================================
   let entriesUsed = 0;
   const validEntries = (input.entries || []).filter(
@@ -416,25 +458,43 @@ export function compileHippocampusDataset(
       date ? `Recall my memory from ${date} about ${topic}.` : `Walk me through my memory of ${topic}.`,
     (topic: string, date: string | null) =>
       date ? `Tell me about ${topic} (${date}).` : `What did I experience with ${topic}?`,
+    (topic: string, date: string | null) =>
+      date ? `What stood out to me on ${date} around ${topic}?` : `How did I feel about ${topic}?`,
   ];
 
-  for (let idx = 0; idx < validEntries.length; idx++) {
-    const entry = validEntries[idx];
-    const text = truncateText(entry.raw_text, 620);
+  let episodicIdx = 0;
+  for (const entry of validEntries) {
+    const chunks = splitEntryIntoChunks(entry.raw_text, 720);
     const dateStr = formatHumanDate(entry.event_date || entry.entered_at);
-    const topicHint = extractEntryTopicHint(text, leafNamesSorted);
-    if (!topicHint) continue;
+    let entryContributed = false;
 
-    entriesUsed++;
-    const affect = analyzeEmotionalAffect(text);
-    const emotionNote =
-      affect.emotion !== 'neutral' && affect.arousal >= 0.35
-        ? ` Looking back, that moment carried a clear tone of ${affect.emotion}${affect.isFlashbulb ? ' and stood out as a vivid flashbulb memory' : ''}.`
-        : '';
+    for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+      const chunkText = chunks[cIdx];
+      const topicHint = extractEntryTopicHint(chunkText, leafNamesSorted);
+      if (!topicHint) continue;
 
-    const promptFn = episodicPrompts[idx % episodicPrompts.length];
-    const response = `${dateStr ? `On ${dateStr}: ` : ''}${text}${emotionNote}`;
-    pushExample('episodic', promptFn(topicHint, dateStr), response, `entry:${entry.id}`);
+      entryContributed = true;
+      const affect = analyzeEmotionalAffect(chunkText);
+      const emotionNote =
+        affect.emotion !== 'neutral' && affect.arousal >= 0.4
+          ? ` Looking back, that moment carried a clear feeling of ${affect.emotion}${
+              affect.isFlashbulb ? ' and stayed with me vividly' : ''
+            }.`
+          : '';
+
+      const promptFn = episodicPrompts[episodicIdx % episodicPrompts.length];
+      episodicIdx++;
+      const naturalChunk = toNaturalFirstPerson(chunkText, userName);
+      const response = `${dateStr ? `On ${dateStr}: ` : ''}${naturalChunk}${emotionNote}`;
+      pushExample(
+        'episodic',
+        promptFn(topicHint, dateStr),
+        response,
+        `entry:${entry.id}:chunk:${cIdx}`
+      );
+    }
+
+    if (entryContributed) entriesUsed++;
   }
 
   // =========================================================================
@@ -461,7 +521,7 @@ export function compileHippocampusDataset(
     })
     .filter((x) => x.richness >= 2)
     .sort((a, b) => b.richness - a.richness)
-    .slice(0, 45);
+    .slice(0, 85);
 
   const relationalPromptTemplates = [
     (name: string) => `What do I remember about ${name}?`,

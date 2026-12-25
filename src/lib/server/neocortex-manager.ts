@@ -206,7 +206,18 @@ export function cancelCurrentTrainingJob(): { cancelled: boolean; message: strin
       // ignore
     }
   }
-  const { statusPath } = getNeocortexPaths();
+  const { statusPath, snapshotsDir } = getNeocortexPaths();
+  if (status.snapshotId && isValidSnapshotId(status.snapshotId)) {
+    const partialDir = path.join(snapshotsDir, status.snapshotId);
+    const manifestPath = path.join(partialDir, 'manifest.json');
+    if (fs.existsSync(partialDir) && !fs.existsSync(manifestPath)) {
+      try {
+        fs.rmSync(partialDir, { recursive: true, force: true });
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+  }
   const next: NeocortexJobStatus = {
     ...status,
     state: 'cancelled',
@@ -268,25 +279,25 @@ export async function loadAndCompileUserDataset(
         .select('id, name, type, summary, aliases, props')
         .eq('user_id', userId)
         .is('deleted_at', null)
-        .limit(400),
+        .limit(1000),
       supabase
         .from('edges')
         .select('src, dst, relation, occurred_on')
         .eq('user_id', userId)
         .is('deleted_at', null)
-        .limit(800),
+        .limit(2000),
       supabase
         .from('entries')
         .select('id, raw_text, event_date, entered_at, source')
         .eq('user_id', userId)
         .order('entered_at', { ascending: false })
-        .limit(250),
+        .limit(1000),
       supabase
         .from('facts')
         .select('entity_id, key, value, valid_from')
         .eq('user_id', userId)
         .is('invalidated_at', null)
-        .limit(400),
+        .limit(1500),
       computeAndCacheFingerprint(supabase, userId).catch(() => null),
     ]);
 

@@ -7,6 +7,7 @@ with hot-swappable snapshots and real token-by-token SSE streaming.
 """
 
 import argparse
+import gc
 import json
 import os
 import threading
@@ -41,7 +42,11 @@ class NeocortexEngine:
             if self.model is not None:
                 del self.model
                 self.model = None
-                mx.clear_cache()
+            if self.tokenizer is not None:
+                del self.tokenizer
+                self.tokenizer = None
+            gc.collect()
+            mx.clear_cache()
 
             resolved_adapter = (
                 adapter_path
