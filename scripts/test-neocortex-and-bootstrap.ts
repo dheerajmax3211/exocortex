@@ -213,4 +213,35 @@ test('5. Respects idempotency deduplication for already-imported external IDs', 
   assert.equal(preview.recommendedCount, 3);
 });
 
+test('6. Parses Anthropic 2026 Claude memories-000.zip format & weighted domain scoring', () => {
+  const claudeMemories = {
+    account_uuid: 'acc-1',
+    conversations_memory:
+      '**Work context**\nDheeraj is a software developer at TransUnion working on backend systems.\n\n**Personal context**\nPassionate about photography, fitness, and building Exocortex.',
+    memory_files: [
+      {
+        path: '/people/mother.md',
+        content: 'Mom lives in Mysore and loved the Ooty family trip.',
+        updated_at: '2026-10-20T08:00:00Z',
+      },
+      {
+        path: '/topics/fitness.md',
+        content: 'Committed to strength training 4 days a week and hitting protein targets.',
+        updated_at: '2026-12-23T08:00:00Z',
+      },
+    ],
+  };
+
+  const preview = buildBootstrapPreview(claudeMemories);
+  assert.equal(preview.format, 'claude_memories');
+  assert.equal(preview.totalConversations, 4);
+  assert.equal(preview.recommendedCount, 4);
+  const fitnessMem = preview.conversations.find((c) => c.title.includes('Fitness'));
+  assert.ok(fitnessMem);
+  assert.equal(fitnessMem.domain, 'Health & Fitness');
+  const momMem = preview.conversations.find((c) => c.title.includes('Mother'));
+  assert.ok(momMem);
+  assert.ok(momMem.entities.some((e) => e.name === 'Mother' && e.type === 'person'));
+});
+
 console.log(`\nAll ${passed} Neocortex & Life Bootstrap test suites passed!\n`);

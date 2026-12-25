@@ -1,7 +1,7 @@
 import { analyzeEmotionalAffect, type AffectiveProfile } from '@/lib/cognitive-memory';
 import { mapEntityToBrainLobe, type BrainLobeId } from '@/lib/graph/neural-atlas';
 
-export type ChatExportFormat = 'chatgpt' | 'claude' | 'generic' | 'unknown';
+export type ChatExportFormat = 'chatgpt' | 'claude' | 'claude_memories' | 'generic' | 'unknown';
 
 export type NoiseCategory =
   | 'code_debug'
@@ -101,40 +101,40 @@ const FIRST_PERSON_PERSONAL_RE =
 
 const DOMAIN_RULES: Array<{ domain: string; lobe: BrainLobeId; pattern: RegExp }> = [
   {
-    domain: 'Travel & Places',
-    lobe: 'parietal',
-    pattern:
-      /\b(trip|travel|itinerary|vacation|flight|hotel|resort|road trip|backpacking|visa|ooty|goa|bangalore|bengaluru|mysore|tokyo|kyoto|europe|bali|manali|coorg|himalayas|trek|beach|mountain)\b/i,
-  },
-  {
     domain: 'Health & Fitness',
     lobe: 'cerebellum',
     pattern:
-      /\b(gym|workout|leg day|protein|calories|weight loss|running|marathon|sleep|insomnia|diet|fasting|meditation|habit|routine|fitness|strength|cardio|stretch|back pain|doctor|blood test)\b/i,
-  },
-  {
-    domain: 'Relationships & Social',
-    lobe: 'limbic',
-    pattern:
-      /\b(friend|family|parents|mom|dad|mother|father|brother|sister|dating|girlfriend|boyfriend|partner|marriage|wedding|breakup|loneliness|conflict|apology|trust|boundaries|birthday|reunion)\b/i,
+      /\b(gym|workout|leg day|protein|calories|weight loss|skinny fat|fat loss|running|marathon|sleep|insomnia|diet|fasting|meditation|habit|routine|fitness|strength|cardio|stretch|back pain|doctor|blood test|alcohol|alcoholism|smoking|cigarettes|quit drinking|quit smoking|sedentary)\b/gi,
   },
   {
     domain: 'Career & Projects',
     lobe: 'frontal',
     pattern:
-      /\b(startup|career|job|interview|promotion|salary|founder|side project|launch|product|users|revenue|investor|quit|resign|portfolio|freelance|saas|github|open source|architecture|roadmap|money|savings|invest|budget|finance|debt)\b/i,
+      /\b(startup|career|job|resume|interview|promotion|salary|founder|side project|launch|product|users|revenue|investor|quit|resign|portfolio|freelance|saas|github|open source|architecture|roadmap|money|savings|invest|investing|sip|mutual fund|trading|budget|finance|debt|estate|platform|memory graph|virtual brain|exocortex|transunion)\b/gi,
+  },
+  {
+    domain: 'Relationships & Social',
+    lobe: 'limbic',
+    pattern:
+      /\b(friend|friends|family|parents|mom|dad|mother|father|brother|sister|dating|girlfriend|boyfriend|partner|marriage|wedding|breakup|loneliness|conflict|apology|trust|boundaries|birthday|reunion|roasting|social skills)\b/gi,
   },
   {
     domain: 'Mind & Reflection',
     lobe: 'limbic',
     pattern:
-      /\b(journal|reflect|reflection|meaning|purpose|anxious|anxiety|burnout|overwhelmed|clarity|reset|mindset|therapy|identity|growing older|memory|regret|gratitude|philosophy|stoic|discipline|procrastination|focus)\b/i,
+      /\b(journal|reflect|reflection|meaning|purpose|anxious|anxiety|burnout|overwhelmed|clarity|reset|life reset|mindset|therapy|identity|growing older|memory|regret|gratitude|philosophy|stoic|discipline|procrastination|focus|loss|grief|rebuild life|confidence)\b/gi,
   },
   {
     domain: 'Media & Learning',
     lobe: 'temporal',
     pattern:
-      /\b(book|novel|reading|movie|film|cinema|series|anime|podcast|music|album|song|concert|photography|camera|lens|art|history|neuroscience|psychology|course|learning)\b/i,
+      /\b(book|books|novel|reading|movie|film|cinema|series|anime|podcast|music|album|song|concert|photography|photographer|camera|lens|shoot|art|history|neuroscience|psychology|course|learning|headphones)\b/gi,
+  },
+  {
+    domain: 'Travel & Places',
+    lobe: 'parietal',
+    pattern:
+      /\b(trip|travel|itinerary|vacation|flight|hotel|resort|road trip|backpacking|visa|ooty|goa|mysore|tokyo|kyoto|europe|bali|manali|coorg|himalayas|ladakh|trek|beach|mountain)\b/gi,
   },
 ];
 
@@ -156,6 +156,8 @@ const ENTITY_STOPWORDS = new Set([
   'been', 'have', 'from', 'with', 'into', 'over', 'after', 'before', 'life', 'work', 'time',
   'year', 'years', 'month', 'months', 'week', 'weeks', 'day', 'days', 'people', 'person',
   'thing', 'things', 'something', 'anything', 'nothing', 'everything', 'someone', 'everyone',
+  'multi', 'search', 'cloud', 'code', 'gemini', 'java', 'deepseek', 'nvidia', 'playwright',
+  'dialogflow', 'jira', 'uml', 'gcp', 'aws', 'azure', 'cline', 'cursor', 'sonnet', 'opus',
 ]);
 
 function toIsoDate(ts: unknown): string {
@@ -359,10 +361,104 @@ function parseGenericConversation(raw: any, index: number): ParsedChatConversati
   };
 }
 
+function parseClaudeMemoriesPayload(raw: any): ParsedChatConversation[] {
+  if (!raw || typeof raw !== 'object') return [];
+  if (typeof raw.conversations_memory !== 'string' && !Array.isArray(raw.memory_files)) {
+    return [];
+  }
+
+  const parsed: ParsedChatConversation[] = [];
+  const nowIso = new Date().toISOString();
+
+  // 1. Parse top-level conversations_memory split by bold section headers (**Work context**, etc.)
+  if (typeof raw.conversations_memory === 'string' && raw.conversations_memory.trim().length >= 30) {
+    const sections = raw.conversations_memory
+      .split(/\n(?=\*\*[^*\n]+\*\*\s*\n)/)
+      .map((s: string) => s.trim())
+      .filter(Boolean);
+
+    sections.forEach((sec: string, idx: number) => {
+      const headerMatch = sec.match(/^\*\*([^*\n]+)\*\*\s*\n([\s\S]+)$/);
+      const title = headerMatch ? `Claude Memory — ${headerMatch[1].trim()}` : `Claude Core Memory #${idx + 1}`;
+      const body = headerMatch ? headerMatch[2].trim() : sec;
+      if (body.length < 25) return;
+      const { era, year, eventDate } = getEraLabel(nowIso);
+      parsed.push({
+        externalId: `claude-core-memory-${idx}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        sourceFormat: 'claude_memories',
+        title,
+        createdAtIso: nowIso,
+        updatedAtIso: nowIso,
+        eventDate,
+        era,
+        year,
+        userTurns: 3,
+        assistantTurns: 0,
+        userCharCount: body.length,
+        turns: [{ role: 'user', text: body, timestampIso: nowIso }],
+      });
+    });
+  }
+
+  // 2. Parse structured memory_files ([{ path, content, updated_at }])
+  if (Array.isArray(raw.memory_files)) {
+    for (let i = 0; i < raw.memory_files.length; i++) {
+      const mf = raw.memory_files[i];
+      if (!mf || typeof mf.content !== 'string' || mf.content.trim().length < 25) continue;
+      const rawPath = String(mf.path || mf.filename || mf.name || `memory-${i}.md`);
+      const baseSlug = rawPath
+        .replace(/^.*\//, '')
+        .replace(/\.md$/i, '')
+        .replace(/[-_]+/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+        .trim();
+      const folder = rawPath.includes('/people/')
+        ? 'Person'
+        : rawPath.includes('/topics/')
+          ? 'Topic'
+          : rawPath.includes('/areas/')
+            ? 'Area'
+            : 'Profile';
+      const title = baseSlug || `Claude Memory File ${i + 1}`;
+      const updatedIso = toIsoDate(mf.updated_at || nowIso);
+      const { era, year, eventDate } = getEraLabel(updatedIso);
+
+      parsed.push({
+        externalId: `claude-memory-file:${rawPath.toLowerCase()}`,
+        sourceFormat: 'claude_memories',
+        title: `${title} (${folder})`,
+        createdAtIso: updatedIso,
+        updatedAtIso: updatedIso,
+        eventDate,
+        era,
+        year,
+        userTurns: 4,
+        assistantTurns: 0,
+        userCharCount: mf.content.trim().length,
+        turns: [{ role: 'user', text: mf.content.trim(), timestampIso: updatedIso }],
+      });
+    }
+  }
+
+  return parsed;
+}
+
 export function parseChatExportPayload(payload: unknown): {
   format: ChatExportFormat;
   conversations: ParsedChatConversation[];
 } {
+  // Check Anthropic 2026 Claude Memories dossier format ({ conversations_memory, memory_files })
+  if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    const obj = payload as Record<string, any>;
+    if (typeof obj.conversations_memory === 'string' || Array.isArray(obj.memory_files)) {
+      const memConvs = parseClaudeMemoriesPayload(obj);
+      if (memConvs.length > 0) {
+        memConvs.sort((a, b) => a.createdAtIso.localeCompare(b.createdAtIso));
+        return { format: 'claude_memories', conversations: memConvs };
+      }
+    }
+  }
+
   let list: any[] = [];
   if (Array.isArray(payload)) {
     list = payload;
@@ -432,11 +528,20 @@ function stripCodeBlocks(text: string): string {
 }
 
 function classifyDomainAndLobe(text: string, title: string): { domain: string; lobe: BrainLobeId } {
-  const combined = `${title}\n${text}`;
+  const titleStr = String(title || '');
+  const bodyStr = String(text || '').slice(0, 2500);
+
+  let best: { domain: string; lobe: BrainLobeId; score: number } | null = null;
   for (const rule of DOMAIN_RULES) {
-    if (rule.pattern.test(combined)) {
-      return { domain: rule.domain, lobe: rule.lobe };
+    const titleHits = (titleStr.match(rule.pattern) || []).length;
+    const bodyHits = (bodyStr.match(rule.pattern) || []).length;
+    const score = titleHits * 4 + bodyHits;
+    if (score > 0 && (!best || score > best.score)) {
+      best = { domain: rule.domain, lobe: rule.lobe, score };
     }
+  }
+  if (best) {
+    return { domain: best.domain, lobe: best.lobe };
   }
   const fallbackLobe = mapEntityToBrainLobe({ name: title, type: 'concept' });
   return { domain: 'Mind & Reflection', lobe: fallbackLobe };
@@ -506,18 +611,33 @@ function extractCleanEntities(
 
   // 4. Always anchor meaningful conversations with a clean theme/event entity derived from title
   const cleanedTitle = title
+    .replace(/^[\p{Emoji}\s]+/gu, '')
+    .replace(/\s*\((Person|Topic|Area|Profile)\)\s*$/i, '')
+    .replace(/^Claude Memory\s*[—-]\s*/i, '')
     .replace(/^(help with|question about|how to|advice on|thoughts on|ideas for)\s+/i, '')
+    .replace(/\n[\s\S]*$/, '')
+    .trim()
+    .slice(0, 56)
     .trim();
-  if (cleanedTitle.length >= 4 && cleanedTitle.length <= 48 && !/^conversation\s*\(/i.test(cleanedTitle)) {
-    const titleType: ExtractedBootstrapEntity['type'] =
-      domain === 'Travel & Places'
+  if (cleanedTitle.length >= 3 && !/^(conversation|claude chat)\s*\(/i.test(cleanedTitle)) {
+    const isPersonMemory = /\(Person\)$/i.test(title);
+    const titleType: ExtractedBootstrapEntity['type'] = isPersonMemory
+      ? 'person'
+      : domain === 'Travel & Places'
         ? 'event'
         : domain === 'Career & Projects'
           ? 'project'
           : domain === 'Health & Fitness'
             ? 'activity'
-            : 'concept';
-    addEntity(cleanedTitle, titleType, `Personal memory cluster distilled from ChatGPT/Claude conversation`, domain);
+            : domain === 'Media & Learning'
+              ? 'media'
+              : 'concept';
+    addEntity(
+      cleanedTitle,
+      titleType,
+      `Personal memory anchor distilled from ${title}`,
+      isPersonMemory ? 'Relationships & Social' : domain
+    );
   }
 
   return Array.from(found.values()).slice(0, 6);
@@ -550,6 +670,11 @@ export function analyzeChatConversation(
     noiseCategory = 'duplicate';
     noiseReason = 'Already imported into your Exocortex';
     score = 0;
+  } else if (conv.sourceFormat === 'claude_memories') {
+    // Claude's own saved personal memory dossiers are pre-distilled high-signal autobiographical facts
+    score = 92;
+    signals.push('Curated Claude personal memory dossier');
+    if (affect.isFlashbulb) signals.push(`Flashbulb emotional peak (${affect.emotion})`);
   } else {
     // Positive signals
     if (uniquePersonalMatches.size >= 4) {
@@ -622,15 +747,25 @@ export function analyzeChatConversation(
     .filter((t) => t.length >= 16)
     .slice(0, 5);
 
-  const rawDistilled = [
-    `[${conv.sourceFormat === 'claude' ? 'Claude' : 'ChatGPT'} · ${conv.eventDate}] ${conv.title}`,
-    substantiveUserTurns
-      .map((t) => (t.length > 280 ? t.slice(0, 277).trim() + '…' : t))
-      .join(' — '),
-  ]
-    .filter(Boolean)
-    .join(': ')
-    .slice(0, 1150);
+  const sourceTag =
+    conv.sourceFormat === 'claude_memories'
+      ? 'Claude Memory'
+      : conv.sourceFormat === 'claude'
+        ? 'Claude'
+        : 'ChatGPT';
+
+  const rawDistilled =
+    conv.sourceFormat === 'claude_memories'
+      ? `[${sourceTag} · ${conv.eventDate}] ${conv.title}: ${cleanUserText}`.slice(0, 2800)
+      : [
+          `[${sourceTag} · ${conv.eventDate}] ${conv.title}`,
+          substantiveUserTurns
+            .map((t) => (t.length > 280 ? t.slice(0, 277).trim() + '…' : t))
+            .join(' — '),
+        ]
+          .filter(Boolean)
+          .join(': ')
+          .slice(0, 1150);
 
   const { redacted: redactedMemory, count: redactionCount } = redactSensitiveSecrets(rawDistilled);
   const entities = extractCleanEntities(conv.title, redactSensitiveSecrets(cleanUserText).redacted, domain);

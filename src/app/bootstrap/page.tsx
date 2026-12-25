@@ -249,7 +249,7 @@ export default function BootstrapPage() {
           </h1>
           <p className="text-sm text-white/65 leading-relaxed max-w-2xl">
             Drop your official <strong className="text-white">ChatGPT Export (.zip or conversations.json)</strong> or{' '}
-            <strong className="text-white">Claude conversations.json</strong>. Our local{' '}
+            <strong className="text-white">Claude conversations-000.zip &amp; memories-000.zip</strong>. Our local{' '}
             <span className="text-cyan-300">Biological Salience Firewall</span> automatically strips out
             coding stack traces, trivia, and secrets — keeping only your real thoughts, life eras,
             people, trips, and turning points with exact historical dates.

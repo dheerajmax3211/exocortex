@@ -18,20 +18,52 @@ async function extractJsonFromUploadedFile(file: File): Promise<unknown> {
   if (lower.endsWith('.zip')) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const zip = await JSZip.loadAsync(buffer);
-    const convEntry = Object.values(zip.files).find(
-      (entry) => !entry.dir && /(^|\/)conversations\.json$/i.test(entry.name)
+    const jsonFiles = Object.values(zip.files).filter(
+      (entry) => !entry.dir && entry.name.toLowerCase().endsWith('.json')
     );
-    if (!convEntry) {
-      throw new Error(
-        'Could not find conversations.json inside the .zip archive. Export from ChatGPT → Settings → Data Controls → Export Data.'
-      );
+
+    // 1. Prefer conversations.json (ChatGPT or Claude conversations-000.zip)
+    const convEntry = jsonFiles.find((entry) => /(^|\/)conversations\.json$/i.test(entry.name));
+    if (convEntry) {
+      return JSON.parse(await convEntry.async('string'));
     }
-    const text = await convEntry.async('string');
-    return JSON.parse(text);
+
+    // 2. Support Anthropic Claude memories-000.zip (memories/<uuid>.json)
+    const memEntry = jsonFiles.find((entry) => /(^|\/)memories\/[^/]+\.json$/i.test(entry.name));
+    if (memEntry) {
+      return JSON.parse(await memEntry.async('string'));
+    }
+
+    // 3. Fallback: inspect first JSON file inside zip if it contains recognizable keys
+    for (const candidate of jsonFiles) {
+      try {
+        const parsed = JSON.parse(await candidate.async('string'));
+        if (
+          Array.isArray(parsed) ||
+          parsed?.conversations_memory ||
+          parsed?.memory_files ||
+          parsed?.conversations
+        ) {
+          return parsed;
+        }
+      } catch {
+        // continue scanning
+      }
+    }
+
+    throw new Error(
+      'Could not find conversations.json or Claude memories JSON inside the .zip archive. Upload conversations-000.zip, memories-000.zip, or a ChatGPT export .zip.'
+    );
   }
 
   const text = await file.text();
-  return JSON.parse(text);
+  const parsed = JSON.parse(text);
+  if (parsed && typeof parsed === 'object' && Array.isArray(parsed.data_files) && parsed.data_files[0]?.export_url) {
+    throw new Error(
+      'That file is a Claude export manifest index (not the chats yet). Open the export_url links inside it for conversations-000.zip and memories-000.zip, then drop those .zip files here!'
+    );
+  }
+  return parsed;
 }
 
 async function loadExistingImportedExternalIds(
