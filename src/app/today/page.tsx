@@ -22,6 +22,17 @@ interface ActivatedMemory {
   hop: number;
 }
 
+interface PredictiveAbsence {
+  id: string;
+  entityId: string;
+  entityName: string;
+  entityType: string;
+  baselineDays: number;
+  silentDays: number;
+  lastSeenIso: string;
+  prompt: string;
+}
+
 interface TodayPayload {
   userName: string;
   greeting: string;
@@ -41,6 +52,7 @@ interface TodayPayload {
     detail?: string;
     severity?: string;
   } | null;
+  predictiveAbsences?: PredictiveAbsence[];
   lifeVectors: Array<{
     domain?: string;
     name?: string;
@@ -83,6 +95,7 @@ export default function TodayPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [dismissingAbsenceId, setDismissingAbsenceId] = useState<string | null>(null);
   const [consolidating, setConsolidating] = useState(false);
 
   const loadToday = useCallback(async () => {
@@ -127,6 +140,31 @@ export default function TodayPage() {
       }
     } finally {
       setResolvingId(null);
+    }
+  };
+
+  const handleDismissAbsence = async (absenceId: string) => {
+    setDismissingAbsenceId(absenceId);
+    try {
+      const res = await fetch('/api/today', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dismiss_absence', absenceId }),
+      });
+      if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                predictiveAbsences: (prev.predictiveAbsences || []).filter(
+                  (a) => a.id !== absenceId
+                ),
+              }
+            : prev
+        );
+      }
+    } finally {
+      setDismissingAbsenceId(null);
     }
   };
 
@@ -372,6 +410,43 @@ export default function TodayPage() {
                     <p className="text-xs text-white/60 leading-relaxed">
                       No unresolved cognitive tensions flagged right now. As you log more thoughts, recurring contradictions and growth edges surface here.
                     </p>
+                  </div>
+                )}
+
+                {data.predictiveAbsences && data.predictiveAbsences.length > 0 && (
+                  <div className="space-y-2 pt-3 mb-3 border-t border-white/8">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-amber-300/80">
+                      Predictive Coding · Quiet Shifts
+                    </p>
+                    {data.predictiveAbsences.map((abs) => (
+                      <div
+                        key={abs.id}
+                        className="rounded-xl bg-amber-500/[0.06] border border-amber-400/20 p-3 flex items-start justify-between gap-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <Link
+                              href={`/?focus=${encodeURIComponent(abs.entityName)}`}
+                              className="text-xs font-medium text-amber-200 hover:text-white underline-offset-2 hover:underline"
+                            >
+                              {abs.entityName}
+                            </Link>
+                            <span className="text-[10px] font-mono text-amber-300/70">
+                              quiet {abs.silentDays}d
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-white/65 leading-snug">{abs.prompt}</p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={dismissingAbsenceId === abs.id}
+                          onClick={() => handleDismissAbsence(abs.id)}
+                          className="shrink-0 px-2 py-1 rounded-full text-[10px] font-mono bg-white/5 hover:bg-white/10 border border-white/10 text-white/60 hover:text-white transition-colors disabled:opacity-40"
+                        >
+                          {dismissingAbsenceId === abs.id ? '…' : 'Got it'}
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 

@@ -4,7 +4,15 @@ import React from 'react';
 import { playNodeTone } from '@/lib/audio/soundscapes';
 import { type BrainLobeId, BRAIN_LOBE_LIST } from '@/lib/graph/neural-atlas';
 
-export type NeuralLens = 'all' | 'tensions' | 'social' | 'culinary' | 'hubs' | 'media';
+export type NeuralLens =
+  | 'all'
+  | 'tensions'
+  | 'energizing'
+  | 'flashbulb'
+  | 'social'
+  | 'culinary'
+  | 'hubs'
+  | 'media';
 
 interface NeuralLensBarProps {
   activeLens: NeuralLens;
@@ -16,6 +24,8 @@ interface NeuralLensBarProps {
 
 const LENSES: { id: NeuralLens; label: string; icon: string; countBadge?: boolean }[] = [
   { id: 'all', label: 'Cosmos', icon: '🌐' },
+  { id: 'energizing', label: 'Joy & Flow', icon: '✨' },
+  { id: 'flashbulb', label: 'Flashbulb', icon: '🔥' },
   { id: 'tensions', label: 'Tensions', icon: '⚡', countBadge: true },
   { id: 'social', label: 'Social', icon: '👥' },
   { id: 'culinary', label: 'Culinary', icon: '🍽️' },
@@ -54,7 +64,11 @@ export default function NeuralLensBar({
                 isActive
                   ? lens.id === 'tensions'
                     ? 'bg-rose-500/25 text-rose-300 border border-rose-500/40 shadow-[0_0_12px_rgba(244,63,94,0.3)]'
-                    : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
+                    : lens.id === 'flashbulb'
+                      ? 'bg-amber-500/25 text-amber-200 border border-amber-400/45 shadow-[0_0_12px_rgba(251,191,36,0.3)]'
+                      : lens.id === 'energizing'
+                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 shadow-[0_0_12px_rgba(52,211,153,0.28)]'
+                        : 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
                   : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
               }`}
             >

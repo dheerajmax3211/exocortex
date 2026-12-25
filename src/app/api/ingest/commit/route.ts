@@ -5,6 +5,7 @@ import * as db from '@/lib/db';
 import { placeNewEntity } from '@/lib/graph/layout';
 import { isDomainHubName } from '@/lib/graph-hierarchy';
 import { resolveEntitiesBatch, generateClarificationQuestions } from '@/lib/entity-resolution';
+import { analyzeEmotionalAffect } from '@/lib/cognitive-memory';
 
 export async function POST(req: Request) {
   const timing = new ServerTiming();
@@ -40,12 +41,23 @@ export async function POST(req: Request) {
 
     const createdEntities: string[] = [];
 
-    // Fetch existing entities in graph for resolution
-    const { data: dbEntities } = await supabase
-      .from('entities')
-      .select('id, name, type, aliases, summary, props, start_date, end_date')
-      .eq('user_id', user.id)
-      .is('deleted_at', null);
+    // Fetch existing entities in graph + raw entry text for Amygdala affect tagging
+    const [{ data: dbEntities }, { data: sourceEntry }] = await Promise.all([
+      supabase
+        .from('entities')
+        .select('id, name, type, aliases, summary, props, start_date, end_date')
+        .eq('user_id', user.id)
+        .is('deleted_at', null),
+      supabase
+        .from('entries')
+        .select('raw_text')
+        .eq('id', entry_id)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ]);
+
+    const entryAffect = analyzeEmotionalAffect(sourceEntry?.raw_text || '');
+    const hasEmotionalSignal = entryAffect.emotion !== 'neutral' || entryAffect.arousal >= 0.4;
 
     const activeEntities: any[] = [...(dbEntities || [])];
 
@@ -131,8 +143,15 @@ export async function POST(req: Request) {
       if (matchedExistingId) {
         entityIdMap[ent.temp_id] = matchedExistingId;
         const updates: any = {};
-        if (ent.props && Object.keys(ent.props).length > 0) {
-          updates.props = { ...(matchedExistingEntity?.props || {}), ...ent.props };
+        const mergedProps = { ...(matchedExistingEntity?.props || {}), ...(ent.props || {}) };
+        if (hasEmotionalSignal && (!mergedProps.affect || entryAffect.isFlashbulb)) {
+          mergedProps.affect = {
+            ...entryAffect,
+            isFlashbulb: Boolean(mergedProps.affect?.isFlashbulb || entryAffect.isFlashbulb),
+          };
+        }
+        if ((ent.props && Object.keys(ent.props).length > 0) || hasEmotionalSignal) {
+          updates.props = mergedProps;
         }
         if (ent.summary && (!matchedExistingEntity?.summary || ent.summary.length > matchedExistingEntity.summary.length)) {
           updates.summary = ent.summary;
@@ -154,6 +173,12 @@ export async function POST(req: Request) {
         entityIdMap[ent.temp_id] = newId;
         createdEntities.push(newId);
 
+        const isHubOrCat = Boolean(ent.props?.is_domain_hub || ent.props?.is_category || isDomainHubName(ent.name));
+        const newProps = {
+          ...(ent.props || {}),
+          ...(!isHubOrCat && hasEmotionalSignal ? { affect: entryAffect } : {}),
+        };
+
         const newRecord = {
           id: newId,
           user_id: user.id,
@@ -161,7 +186,7 @@ export async function POST(req: Request) {
           name: ent.name,
           aliases: ent.aliases || [],
           summary: ent.summary || null,
-          props: ent.props || {},
+          props: newProps,
           created_from_entry: entry_id
         };
         newEntitiesToInsert.push(newRecord);

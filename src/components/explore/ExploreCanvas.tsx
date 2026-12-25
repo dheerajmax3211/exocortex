@@ -5,6 +5,7 @@ import ForceGraph3D from './ForceGraph3DWrapper';
 import NodeCard from './NodeCard';
 import { playNodeTone, isAudioEnabled, toggleAudio } from '@/lib/audio/soundscapes';
 import type { NeuralLens } from './NeuralLensBar';
+import { runSpreadingActivation, type AffectiveProfile } from '@/lib/cognitive-memory';
 
 import {
   type BrainLobeId,
@@ -64,6 +65,9 @@ export interface Graph3DNode {
   recency?: number;
   strength?: number;
   mentionCount?: number;
+  recallCount?: number;
+  perspectiveCount?: number;
+  affect?: AffectiveProfile;
   isEpisodicDetail?: boolean;
 }
 
@@ -188,6 +192,21 @@ function matchesLens(node: Graph3DNode, lens?: NeuralLens): boolean {
   if (!lens || lens === 'all') return true;
   if (node.isUser) return true;
   if (lens === 'tensions') return Boolean(node.isTension);
+  if (lens === 'energizing') {
+    const a = node.affect;
+    return Boolean(
+      a &&
+        (a.valence >= 0.18 ||
+          a.emotion === 'joy' ||
+          a.emotion === 'pride' ||
+          a.emotion === 'awe' ||
+          a.emotion === 'calm')
+    );
+  }
+  if (lens === 'flashbulb') {
+    const a = node.affect;
+    return Boolean(a && (a.isFlashbulb || a.arousal >= 0.55));
+  }
   if (lens === 'social') return node.type === 'person' || node.type === 'org' || node.type === 'school';
   if (lens === 'culinary') return node.type === 'restaurant' || node.type === 'dish';
   if (lens === 'hubs') return Boolean(node.isDomainHub || node.isCategory);
@@ -534,25 +553,56 @@ export default function ExploreCanvas({
   // Active focus target for neural spotlight highlighting
   const activeFocusNode = hoveredNode || selectedNode;
 
-  // Track connected neighbors and links for active focus spotlight
+  // Live 2-hop Spreading Activation cascade around active focus node (Collins & Loftus)
   const connectedState = useMemo(() => {
-    if (!activeFocusNode) return { nodeIds: new Set<string>(), linkIds: new Set<any>() };
+    const empty = {
+      nodeIds: new Set<string>(),
+      hop1NodeIds: new Set<string>(),
+      hop2NodeIds: new Set<string>(),
+      linkIds: new Set<any>(),
+      hop2LinkIds: new Set<any>(),
+    };
+    if (!activeFocusNode) return empty;
+
+    const weightedEdges = graphData.links.map((l: any) => ({
+      src: typeof l.source === 'object' ? l.source.id : String(l.source),
+      dst: typeof l.target === 'object' ? l.target.id : String(l.target),
+      weight: typeof l.synapticWeight === 'number' ? l.synapticWeight : 0.75,
+    }));
+
+    const spread = runSpreadingActivation([activeFocusNode.id], weightedEdges, 2, 0.58);
     const nodeIds = new Set<string>([activeFocusNode.id]);
+    const hop1NodeIds = new Set<string>();
+    const hop2NodeIds = new Set<string>();
     const linkIds = new Set<any>();
+    const hop2LinkIds = new Set<any>();
+
+    let hop2Added = 0;
+    for (const item of spread.activated) {
+      if (item.hop === 1) {
+        hop1NodeIds.add(item.id);
+        nodeIds.add(item.id);
+      } else if (item.hop === 2 && item.score >= 0.12 && hop2Added < 14) {
+        hop2NodeIds.add(item.id);
+        nodeIds.add(item.id);
+        hop2Added++;
+      }
+    }
 
     graphData.links.forEach((l: any) => {
-      const srcId = typeof l.source === 'object' ? l.source.id : l.source;
-      const tgtId = typeof l.target === 'object' ? l.target.id : l.target;
-      if (srcId === activeFocusNode.id) {
-        nodeIds.add(tgtId);
+      const srcId = typeof l.source === 'object' ? l.source.id : String(l.source);
+      const tgtId = typeof l.target === 'object' ? l.target.id : String(l.target);
+      if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
         linkIds.add(l);
-      } else if (tgtId === activeFocusNode.id) {
-        nodeIds.add(srcId);
-        linkIds.add(l);
+      } else if (
+        (hop1NodeIds.has(srcId) && hop2NodeIds.has(tgtId)) ||
+        (hop1NodeIds.has(tgtId) && hop2NodeIds.has(srcId))
+      ) {
+        hop2LinkIds.add(l);
       }
     });
 
-    return { nodeIds, linkIds };
+    return { nodeIds, hop1NodeIds, hop2NodeIds, linkIds, hop2LinkIds };
   }, [activeFocusNode, graphData.links]);
 
   // Dynamically load Three.js and SpriteText (avoid SSR issues) + check WebGL support
@@ -1793,7 +1843,9 @@ export default function ExploreCanvas({
 
       const isFocusActive = Boolean(activeFocusNode);
       const isThisActiveNode = activeFocusNode?.id === node.id;
-      const isConnectedNeighbor = connectedState.nodeIds.has(node.id);
+      const isHop1Neighbor = connectedState.hop1NodeIds.has(node.id);
+      const isHop2Neighbor = connectedState.hop2NodeIds.has(node.id);
+      const isConnectedNeighbor = isHop1Neighbor || isHop2Neighbor;
       const isLensMatch = matchesLens(node, activeLens);
       const isLobeMatch = !focusedLobe || isUser || lobeId === focusedLobe;
 
@@ -1916,23 +1968,31 @@ export default function ExploreCanvas({
           ? 2.6
           : isThisActiveNode
             ? 2.0
-            : isUser
-              ? 1.5
-              : isDomainHub
-                ? 1.15
-                : isCategory
-                  ? 0.85
-                  : leafGlow;
+            : isHop2Neighbor && isFocusActive
+              ? 0.95
+              : isUser
+                ? 1.5
+                : isDomainHub
+                  ? 1.15
+                  : isCategory
+                    ? 0.85
+                    : leafGlow;
 
       const coreMat = new THREE.MeshStandardMaterial({
-        color: isUser ? '#ffffff' : colorHex,
-        emissive: isUser ? '#38bdf8' : isHighlighted ? '#00f0ff' : colorHex,
+        color: isUser ? '#ffffff' : isHop2Neighbor && isFocusActive ? '#e9d5ff' : colorHex,
+        emissive: isUser
+          ? '#38bdf8'
+          : isHighlighted
+            ? '#00f0ff'
+            : isHop2Neighbor && isFocusActive
+              ? '#c084fc'
+              : colorHex,
         emissiveIntensity: baseIntensity,
         roughness: 0.14,
         metalness: 0.9,
         flatShading: shapeKind !== 'person-soma' && shapeKind !== 'culinary-torus',
-        transparent: isDimmed,
-        opacity: isDimmed ? 0.14 : 1.0,
+        transparent: isDimmed || (isHop2Neighbor && isFocusActive),
+        opacity: isDimmed ? 0.14 : isHop2Neighbor && isFocusActive ? 0.78 : 1.0,
       });
 
       const coreMesh = new THREE.Mesh(geoCache.get(geoKey)!, coreMat);
@@ -2146,13 +2206,40 @@ export default function ExploreCanvas({
         group.add(tensionMesh);
       }
 
-      // 5. Floating Typography Labels (decluttered: only show leaf labels on hover/focus, lobe-focus, or high centrality)
+      // 4b. Amygdala Flashbulb Corona (emotionally unforgettable memory anchor)
+      if (!isUser && !isDomainHub && !isCategory && node.affect?.isFlashbulb && !node.isTension) {
+        const fbRadius = baseRadius * 1.68;
+        const fbKey = `flashbulb-${fbRadius.toFixed(2)}`;
+        if (!geoCache.has(fbKey)) {
+          geoCache.set(fbKey, new THREE.SphereGeometry(fbRadius, 14, 14));
+        }
+        const fbMat = new THREE.MeshBasicMaterial({
+          color: '#fbbf24',
+          transparent: true,
+          opacity: isDimmed ? 0.06 : 0.34,
+          blending: THREE.AdditiveBlending,
+          side: THREE.BackSide,
+        });
+        const fbMesh = new THREE.Mesh(geoCache.get(fbKey)!, fbMat);
+        if (!isDimmed) {
+          fbMesh.userData.pulseTarget = {
+            kind: 'halo',
+            baseOpacity: 0.34,
+            phase,
+            speed: 1.6,
+          };
+        }
+        group.add(fbMesh);
+      }
+
+      // 5. Floating Typography Labels (decluttered: show leaf labels on hover/focus, 1-hop, top 2-hop, lobe-focus, or high centrality)
       const shouldShowLabel =
         isUser ||
         isDomainHub ||
         isThisActiveNode ||
         isHighlighted ||
-        isConnectedNeighbor ||
+        isHop1Neighbor ||
+        (isHop2Neighbor && isFocusActive) ||
         (isCategory && (!isFocusActive || isLobeMatch)) ||
         (!isFocusActive &&
           isLensMatch &&
@@ -2300,6 +2387,9 @@ export default function ExploreCanvas({
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
           return 'rgba(0, 240, 255, 0.85)';
         }
+        if (connectedState.hop2LinkIds.has(link)) {
+          return 'rgba(192, 132, 252, 0.56)';
+        }
         return 'rgba(255, 255, 255, 0.02)';
       }
 
@@ -2325,7 +2415,7 @@ export default function ExploreCanvas({
       }
       return 'rgba(148, 163, 184, 0.12)';
     },
-    [activeFocusNode, isLinkFuture, isLinkLensActive, isLinkLobeActive]
+    [activeFocusNode, connectedState, isLinkFuture, isLinkLensActive, isLinkLobeActive]
   );
 
   const linkWidth = useCallback(
@@ -2337,12 +2427,15 @@ export default function ExploreCanvas({
       if (activeFocusNode && (srcId === activeFocusNode.id || tgtId === activeFocusNode.id)) {
         return 0.45;
       }
+      if (activeFocusNode && connectedState.hop2LinkIds.has(link)) {
+        return 0.26;
+      }
       if (link.__isTensionLink) return 0.32;
       if (link.__isCrossLobe) return 0.24;
       const weight = typeof link.synapticWeight === 'number' ? link.synapticWeight : 0.45;
       return Math.min(0.36, Math.max(0.12, 0.11 + weight * 0.14));
     },
-    [activeFocusNode, isLinkFuture]
+    [activeFocusNode, connectedState, isLinkFuture]
   );
 
   const linkParticles = useCallback(
@@ -2355,12 +2448,15 @@ export default function ExploreCanvas({
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
           return 1;
         }
+        if (connectedState.hop2LinkIds.has(link)) {
+          return 1;
+        }
         return 0;
       }
 
       return link.__hasParticle ? 1 : 0;
     },
-    [activeFocusNode, isLinkFuture, isLinkLensActive, isLinkLobeActive]
+    [activeFocusNode, connectedState, isLinkFuture, isLinkLensActive, isLinkLobeActive]
   );
 
   const linkParticleOffset = useCallback((link: any) => {
@@ -2375,10 +2471,13 @@ export default function ExploreCanvas({
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
           return 0.005;
         }
+        if (connectedState.hop2LinkIds.has(link)) {
+          return 0.0034;
+        }
       }
       return link.__particleSpeed ?? 0.002;
     },
-    [activeFocusNode]
+    [activeFocusNode, connectedState]
   );
 
   const linkParticleWidth = useCallback(
@@ -2389,10 +2488,13 @@ export default function ExploreCanvas({
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
           return 0.75;
         }
+        if (connectedState.hop2LinkIds.has(link)) {
+          return 0.55;
+        }
       }
       return link.__particleWidth ?? 1.1;
     },
-    [activeFocusNode]
+    [activeFocusNode, connectedState]
   );
 
   const linkParticleColor = useCallback(
@@ -2403,10 +2505,13 @@ export default function ExploreCanvas({
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
           return '#00f0ff';
         }
+        if (connectedState.hop2LinkIds.has(link)) {
+          return '#c084fc';
+        }
       }
       return link.__synapseColor || '#00f0ff';
     },
-    [activeFocusNode]
+    [activeFocusNode, connectedState]
   );
 
   const activeNodeForCard = useMemo(() => {

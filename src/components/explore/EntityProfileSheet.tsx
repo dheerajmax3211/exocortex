@@ -15,6 +15,8 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
   const [data, setData] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
+  const [reflectionInput, setReflectionInput] = useState('')
+  const [savingReflection, setSavingReflection] = useState(false)
 
   const fetchEntity = () => {
     if (entityId) {
@@ -29,6 +31,25 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
           console.error(err)
           setIsLoading(false)
         })
+    }
+  }
+
+  const handleReconsolidate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!entityId || reflectionInput.trim().length < 3 || savingReflection) return
+    setSavingReflection(true)
+    try {
+      const res = await fetch(`/api/graph/node/${entityId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reconsolidate', text: reflectionInput.trim() }),
+      })
+      if (res.ok) {
+        setReflectionInput('')
+        fetchEntity()
+      }
+    } finally {
+      setSavingReflection(false)
     }
   }
 
@@ -61,9 +82,26 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             <>
               <header className="flex flex-wrap justify-between items-start gap-4">
                 <div>
-                  <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
-                    {entity.type}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                      {entity.type}
+                    </span>
+                    {Number(entity.props?.recall_count || 0) > 0 && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                        ⚡ {entity.props.recall_count}× recalled (LTP)
+                      </span>
+                    )}
+                    {entity.props?.affect?.isFlashbulb && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35">
+                        🔥 Flashbulb Memory
+                      </span>
+                    )}
+                    {entity.props?.affect?.emotion && entity.props.affect.emotion !== 'neutral' && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-400/30">
+                        {entity.props.affect.emotion}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="text-3xl font-serif font-bold text-white mt-2">
                     {entity.name}
                   </h2>
@@ -97,6 +135,56 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
                 <p className="text-sm text-white/80 leading-relaxed">{entity.summary}</p>
               </section>
             )}
+
+            {/* Memory Reconsolidation ("Looking Back") */}
+            <section className="space-y-3 bg-violet-500/[0.06] border border-violet-400/20 rounded-xl p-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-violet-300">
+                  Memory Reconsolidation · Looking Back
+                </h3>
+                <span className="text-[10px] font-mono text-white/40">
+                  Original memory stays untouched
+                </span>
+              </div>
+
+              {Array.isArray(entity.props?.perspectives) && entity.props.perspectives.length > 0 ? (
+                <div className="space-y-2">
+                  {entity.props.perspectives.map((p: any) => (
+                    <div
+                      key={p.id || p.createdAt}
+                      className="bg-black/30 border border-violet-400/20 rounded-lg p-3 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-[10px] font-mono text-violet-300/75">
+                        <span>{new Date(p.createdAt).toLocaleDateString()}</span>
+                        {p.mood && p.mood !== 'neutral' && <span>{p.mood}</span>}
+                      </div>
+                      <p className="text-white/85 leading-relaxed italic">&ldquo;{p.text}&rdquo;</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-white/50">
+                  No updated perspectives yet. Add how this memory looks through who you are today.
+                </p>
+              )}
+
+              <form onSubmit={handleReconsolidate} className="flex gap-2">
+                <input
+                  type="text"
+                  value={reflectionInput}
+                  onChange={(e) => setReflectionInput(e.target.value)}
+                  placeholder="Looking back today, what does this mean to you now?"
+                  className="flex-1 rounded-lg bg-black/40 border border-white/15 px-3 py-2 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-violet-400"
+                />
+                <button
+                  type="submit"
+                  disabled={savingReflection || reflectionInput.trim().length < 3}
+                  className="px-3.5 py-2 rounded-lg text-xs font-mono bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 disabled:opacity-40 transition-colors shrink-0"
+                >
+                  {savingReflection ? 'Saving…' : 'Save Layer'}
+                </button>
+              </form>
+            </section>
 
             {/* Facts */}
             {facts.length > 0 && (

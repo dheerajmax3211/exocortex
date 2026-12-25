@@ -7,6 +7,7 @@ import { isDomainHubName, isCategoryName } from '@/lib/graph-hierarchy';
 import { BRAIN_LOBES, mapEntityToBrainLobe, type BrainLobeId } from '@/lib/graph/neural-atlas';
 import {
   computeNodeCognitiveMetrics,
+  detectPredictiveAbsences,
   extractOpenLoopsFromEntries,
   runSpreadingActivation,
 } from '@/lib/cognitive-memory';
@@ -73,32 +74,40 @@ export async function GET() {
     const props = (me.props || {}) as Record<string, any>;
     const resolvedLoops: string[] = Array.isArray(props.resolved_loops) ? props.resolved_loops : [];
     const resolvedSet = new Set<string>(resolvedLoops);
+    const dismissedAbsences: string[] = Array.isArray(props.dismissed_absences)
+      ? props.dismissed_absences
+      : [];
+    const dismissedAbsenceSet = new Set<string>(dismissedAbsences);
 
-    const [{ data: entries }, { data: entities }, { data: edges }, mindState] = await Promise.all([
-      supabase
-        .from('entries')
-        .select('id, raw_text, event_date, entered_at, source')
-        .eq('user_id', user.id)
-        .order('entered_at', { ascending: false })
-        .limit(60),
-      supabase
-        .from('entities')
-        .select('id, name, type, summary, props, created_at, start_date')
-        .eq('user_id', user.id)
-        .is('deleted_at', null)
-        .limit(300),
-      supabase
-        .from('edges')
-        .select('src, dst, relation')
-        .eq('user_id', user.id)
-        .is('deleted_at', null)
-        .limit(500),
-      getOrRefreshMindState(supabase, user.id).catch(() => null),
-    ]);
+    const [{ data: entries }, { data: entities }, { data: edges }, { data: entryLinks }, mindState] =
+      await Promise.all([
+        supabase
+          .from('entries')
+          .select('id, raw_text, event_date, entered_at, source')
+          .eq('user_id', user.id)
+          .order('entered_at', { ascending: false })
+          .limit(120),
+        supabase
+          .from('entities')
+          .select('id, name, type, summary, props, created_at, start_date')
+          .eq('user_id', user.id)
+          .is('deleted_at', null)
+          .limit(300),
+        supabase
+          .from('edges')
+          .select('src, dst, relation')
+          .eq('user_id', user.id)
+          .is('deleted_at', null)
+          .limit(500),
+        supabase.from('entry_entities').select('entity_id, entry_id').limit(2500),
+        getOrRefreshMindState(supabase, user.id).catch(() => null),
+      ]);
 
     const safeEntries = entries || [];
     const safeEntities = entities || [];
     const safeEdges = edges || [];
+    const validEntryIds = new Set(safeEntries.map((e) => e.id));
+    const safeEntryLinks = (entryLinks || []).filter((l) => validEntryIds.has(l.entry_id));
 
     // Degree map for salience & episodic trivia estimation
     const degreeMap = new Map<string, number>();
@@ -203,12 +212,26 @@ export async function GET() {
       };
     }
 
-    // 3. Subconscious Signal — Top 1 Active Tension + Life Vectors
+    // 3. Subconscious Signal — Top 1 Active Tension + Predictive Absence Detection + Life Vectors
     const tensions = (mindState as any)?.active_tensions || (mindState as any)?.tensions || [];
     const topTension = tensions[0] || null;
     const lifeVectors = Array.isArray((mindState as any)?.life_vectors)
       ? (mindState as any).life_vectors.slice(0, 3)
       : [];
+
+    const predictiveAbsences = detectPredictiveAbsences({
+      entities: safeEntities.map((e) => ({
+        ...e,
+        isDomainHub: Boolean(e.props?.is_domain_hub || isDomainHubName(e.name)),
+        isCategory: Boolean(e.props?.is_category || isCategoryName(e.name)),
+      })),
+      entryLinks: safeEntryLinks,
+      entries: safeEntries,
+      degreeMap,
+      meId: me.id,
+      dismissedIds: dismissedAbsenceSet,
+      limit: 2,
+    });
 
     // 4. Sleep Consolidation — Brain Hygiene & Last Digest
     let episodicDetailCount = 0;
@@ -239,6 +262,7 @@ export async function GET() {
       resolvedLoopsCount: resolvedLoops.length,
       memoryEcho,
       topTension,
+      predictiveAbsences,
       lifeVectors,
       consolidation: {
         totalNodes: safeEntities.length,
@@ -290,6 +314,28 @@ export async function POST(req: Request) {
       if (error) throw error;
 
       return NextResponse.json({ ok: true, resolvedLoopsCount: nextResolved.length });
+    }
+
+    if (action === 'dismiss_absence') {
+      const absenceId = String(body?.absenceId || '').trim();
+      if (!absenceId) {
+        return NextResponse.json({ error: 'absenceId is required' }, { status: 400 });
+      }
+      const existing: string[] = Array.isArray(props.dismissed_absences)
+        ? props.dismissed_absences
+        : [];
+      const nextDismissed = Array.from(new Set([absenceId, ...existing])).slice(0, 150);
+      props.dismissed_absences = nextDismissed;
+
+      const { error } = await supabase
+        .from('entities')
+        .update({ props })
+        .eq('id', me.id)
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+
+      return NextResponse.json({ ok: true });
     }
 
     if (action === 'consolidate') {

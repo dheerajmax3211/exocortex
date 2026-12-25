@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getOrCreateMeEntity } from '@/lib/db';
 import { analyzeKnowledgeGraphHybrid } from '@/lib/graph-analytics';
 import { isDomainHubName, isCategoryName } from '@/lib/graph-hierarchy';
-import { computeNodeCognitiveMetrics } from '@/lib/cognitive-memory';
+import { analyzeEmotionalAffect, computeNodeCognitiveMetrics } from '@/lib/cognitive-memory';
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -88,10 +88,11 @@ export async function GET(req: Request) {
 
     if (edgesError) throw edgesError;
 
-    // Fetch entry mentions for biological Ebbinghaus recency & Hebbian synaptic weighting
+    // Fetch entry mentions for biological Ebbinghaus recency, Amygdala affect & Hebbian weighting
     const mentionCountMap = new Map<string, number>();
     const lastMentionMap = new Map<string, string>();
     const coOccurrenceMap = new Map<string, number>();
+    const entityTextSamples = new Map<string, string[]>();
 
     try {
       const [{ data: entryLinks }, { data: userEntries }] = await Promise.all([
@@ -101,18 +102,20 @@ export async function GET(req: Request) {
           .limit(3000),
         supabase
           .from('entries')
-          .select('id, entered_at, event_date')
+          .select('id, raw_text, entered_at, event_date')
           .eq('user_id', user.id)
           .order('entered_at', { ascending: false })
           .limit(500),
       ]);
 
       const entryTimeById = new Map<string, string>();
+      const entryTextById = new Map<string, string>();
       const validEntryIds = new Set<string>();
       for (const entry of userEntries || []) {
         validEntryIds.add(entry.id);
         const ts = entry.event_date || entry.entered_at;
         if (ts) entryTimeById.set(entry.id, ts);
+        if (entry.raw_text) entryTextById.set(entry.id, entry.raw_text.slice(0, 280));
       }
 
       const entitiesByEntry = new Map<string, string[]>();
@@ -120,11 +123,22 @@ export async function GET(req: Request) {
         if (!validEntryIds.has(link.entry_id)) continue;
         mentionCountMap.set(link.entity_id, (mentionCountMap.get(link.entity_id) || 0) + 1);
 
-        const ts = entryTimeById.get(link.entry_id);
-        if (ts) {
+        const ts = entryTimeById.get(link.entity_id);
+        const entryTs = entryTimeById.get(link.entry_id);
+        const activeTs = entryTs || ts;
+        if (activeTs) {
           const prev = lastMentionMap.get(link.entity_id);
-          if (!prev || new Date(ts).getTime() > new Date(prev).getTime()) {
-            lastMentionMap.set(link.entity_id, ts);
+          if (!prev || new Date(activeTs).getTime() > new Date(prev).getTime()) {
+            lastMentionMap.set(link.entity_id, activeTs);
+          }
+        }
+
+        const snippet = entryTextById.get(link.entry_id);
+        if (snippet) {
+          const arr = entityTextSamples.get(link.entity_id) || [];
+          if (arr.length < 3) {
+            arr.push(snippet);
+            entityTextSamples.set(link.entity_id, arr);
           }
         }
 
@@ -203,6 +217,19 @@ export async function GET(req: Request) {
 
       const mentionCount = mentionCountMap.get(e.id) || 1;
       const lastMentionAt = lastMentionMap.get(e.id) || e.start_date || e.created_at;
+      const recallCount = Math.max(0, Number(e.props?.recall_count || 0) || 0);
+      const lastRecalledAt =
+        typeof e.props?.last_recalled_at === 'string' ? e.props.last_recalled_at : null;
+      const perspectiveCount = Array.isArray(e.props?.perspectives)
+        ? e.props.perspectives.length
+        : 0;
+
+      const sampleSnippets = entityTextSamples.get(e.id) || [];
+      const derivedAffect =
+        e.props?.affect && typeof e.props.affect.arousal === 'number'
+          ? e.props.affect
+          : analyzeEmotionalAffect(`${e.name || ''} ${e.summary || ''} ${sampleSnippets.join(' ')}`);
+
       const cognitive = computeNodeCognitiveMetrics({
         id: e.id,
         name: e.name,
@@ -214,9 +241,12 @@ export async function GET(req: Request) {
         isTension,
         connectionCount: deg,
         mentionCount,
+        recallCount,
         createdAt: e.created_at,
         startDate: e.start_date,
         lastMentionAt,
+        lastRecalledAt,
+        affect: derivedAffect,
         props: e.props || {},
       });
 
@@ -228,7 +258,11 @@ export async function GET(req: Request) {
         val: isUser ? 10 : (isDomainHub ? 7.0 : (isCategory ? 5.0 : normalizedScore)), // Hierarchical visual scale
         connectionCount: deg,
         mentionCount,
+        recallCount: cognitive.recallCount,
         lastMentionAt,
+        lastRecalledAt: cognitive.lastRecalledAt,
+        perspectiveCount,
+        affect: cognitive.affect,
         salience: cognitive.salience,
         recency: cognitive.recency,
         strength: cognitive.strength,

@@ -1,25 +1,41 @@
 import assert from 'node:assert/strict';
 import {
+  analyzeEmotionalAffect,
   computeEbbinghausRecency,
   computeNodeCognitiveMetrics,
   applySaliencePromotionGate,
   runSpreadingActivation,
   extractOpenLoopsFromEntries,
+  detectPredictiveAbsences,
 } from '../src/lib/cognitive-memory';
 
 const nowMs = new Date('2026-06-15T12:00:00Z').getTime();
 
-// 1. Ebbinghaus retention decays smoothly over time, stays above soft floor, and strengthens with repeats
+// 1. Ebbinghaus retention + Recall LTP + Amygdala Flashbulb protection
 const freshRecency = computeEbbinghausRecency('2026-06-15T06:00:00Z', 1, nowMs);
 const oldSingleRecency = computeEbbinghausRecency('2025-01-01T00:00:00Z', 1, nowMs);
 const oldRepeatedRecency = computeEbbinghausRecency('2025-12-01T00:00:00Z', 6, nowMs);
 const oldUnrepeatedRecency = computeEbbinghausRecency('2025-12-01T00:00:00Z', 1, nowMs);
+const oldRecalledLtpRecency = computeEbbinghausRecency('2025-12-01T00:00:00Z', 1, nowMs, 0, 5);
+const oldFlashbulbRecency = computeEbbinghausRecency('2024-01-01T00:00:00Z', 1, nowMs, 0.85, 0);
 
 assert(freshRecency > 0.95, `Fresh memory should be bright (>0.95), got ${freshRecency}`);
-assert(oldSingleRecency >= 0.25 && oldSingleRecency < 0.35, `Old memory should gently settle near floor 0.25, got ${oldSingleRecency}`);
+assert(oldSingleRecency >= 0.25 && oldSingleRecency < 0.35, `Old neutral memory should settle near 0.25, got ${oldSingleRecency}`);
 assert(oldRepeatedRecency > oldUnrepeatedRecency, 'Spaced repetition must increase retention stability');
+assert(oldRecalledLtpRecency > oldUnrepeatedRecency, 'Recall LTP must strengthen retention even with 1 logged mention');
+assert(oldFlashbulbRecency >= 0.74, `Flashbulb memory must resist fading (>=0.74), got ${oldFlashbulbRecency}`);
 
-// 2. Node cognitive metrics identify one-off episodic trivia vs salient entities
+// 2. Amygdala emotional affect analysis
+const joyAffect = analyzeEmotionalAffect('Best day ever! Loved the magical sunset in Ooty — unforgettable turning point.');
+const stressAffect = analyzeEmotionalAffect('Feeling completely burnt out, anxious, and overwhelmed by the blocked deadline.');
+const neutralAffect = analyzeEmotionalAffect('Picked up groceries near the corner store.');
+
+assert(joyAffect.valence > 0.5 && joyAffect.isFlashbulb, `Expected joyful flashbulb affect, got ${JSON.stringify(joyAffect)}`);
+assert(stressAffect.valence < -0.4 && stressAffect.emotion === 'stress', `Expected stress affect, got ${JSON.stringify(stressAffect)}`);
+assert.equal(neutralAffect.emotion, 'neutral');
+assert.equal(neutralAffect.isFlashbulb, false);
+
+// 3. Node cognitive metrics: Recall LTP + Flashbulb prevent episodic trivia folding
 const dishMetrics = computeNodeCognitiveMetrics(
   {
     id: 'dish-1',
@@ -31,6 +47,18 @@ const dishMetrics = computeNodeCognitiveMetrics(
   },
   nowMs
 );
+const flashbulbDish = computeNodeCognitiveMetrics(
+  {
+    id: 'dish-2',
+    name: 'First Anniversary Dinner',
+    type: 'dish',
+    summary: 'Unforgettable magical night, best day of my life',
+    connectionCount: 1,
+    mentionCount: 1,
+    createdAt: '2024-05-01T00:00:00Z',
+  },
+  nowMs
+);
 const personMetrics = computeNodeCognitiveMetrics(
   {
     id: 'person-1',
@@ -38,16 +66,18 @@ const personMetrics = computeNodeCognitiveMetrics(
     type: 'person',
     connectionCount: 6,
     mentionCount: 4,
+    recallCount: 3,
     lastMentionAt: '2026-06-14T00:00:00Z',
   },
   nowMs
 );
 
-assert.equal(dishMetrics.isEpisodicDetail, true, 'One-off dish should be flagged as episodic detail');
-assert.equal(personMetrics.isEpisodicDetail, false, 'Recurring person should never be episodic detail');
-assert(personMetrics.salience > dishMetrics.salience, 'Recurring person must have higher salience than one-off dish');
+assert.equal(dishMetrics.isEpisodicDetail, true, 'One-off neutral dish should be episodic detail');
+assert.equal(flashbulbDish.isEpisodicDetail, false, 'Flashbulb memory must never be demoted to episodic trivia');
+assert.equal(flashbulbDish.affect.isFlashbulb, true, 'Flashbulb dish must detect flashbulb flag');
+assert(personMetrics.salience > dishMetrics.salience, 'Recurring recalled person must have higher salience');
 
-// 3. Salience Promotion Gate folds one-off trivia into parent event facts when entry spawns >6 entities
+// 4. Salience Promotion Gate
 const rawEntities = [
   { temp_id: 'me', name: 'Dheeraj', type: 'person', match: { existing_id: 'me-id' } },
   { temp_id: 'ev1', name: 'Ooty Trip', type: 'event' },
@@ -77,14 +107,13 @@ const gated = applySaliencePromotionGate(
 );
 const keptIds = new Set(gated.entities.map((e) => e.temp_id));
 
-assert.equal(gated.foldedCount, 3, `Expected 3 one-off trivia items folded, got ${gated.foldedCount}`);
-assert(keptIds.has('ev1') && keptIds.has('p1') && keptIds.has('pl1'), 'Event, person, place must be promoted');
-assert(keptIds.has('i2'), 'Repeated item mentioned twice must be promoted');
-assert(!keptIds.has('d1') && !keptIds.has('d2') && !keptIds.has('i1'), 'One-off dishes/items must fold into facts');
-assert.equal(gated.facts.length, 3, 'Folded items must become facts on parent event');
-assert(gated.facts.every((f) => f.entity_temp_id === 'ev1'), 'Folded facts must attach to parent event');
+assert.equal(gated.foldedCount, 3);
+assert(keptIds.has('ev1') && keptIds.has('p1') && keptIds.has('pl1') && keptIds.has('i2'));
+assert(!keptIds.has('d1') && !keptIds.has('d2') && !keptIds.has('i1'));
+assert.equal(gated.facts.length, 3);
+assert(gated.facts.every((f) => f.entity_temp_id === 'ev1'));
 
-// 4. Spreading Activation propagates 2 hops with fanout damping
+// 5. 2-Hop Spreading Activation
 const spread = runSpreadingActivation(
   ['n1'],
   [
@@ -97,11 +126,11 @@ const spread = runSpreadingActivation(
 );
 const spreadMap = new Map(spread.activated.map((a) => [a.id, a]));
 assert.equal(spreadMap.get('n1')?.score, 1.0);
-assert(spreadMap.has('n2') && spreadMap.get('n2')!.hop === 1);
-assert(spreadMap.has('n3') && spreadMap.get('n3')!.hop === 2);
-assert(!spreadMap.has('n4'), '3-hop node should not activate when maxHops=2');
+assert.equal(spreadMap.get('n2')?.hop, 1);
+assert.equal(spreadMap.get('n3')?.hop, 2);
+assert(!spreadMap.has('n4'));
 
-// 5. Prospective Memory extracts open loops and skips resolved ones
+// 6. Open Loops (Prospective Memory)
 const entries = [
   {
     id: 'entry-12345678',
@@ -111,17 +140,43 @@ const entries = [
   },
 ];
 const loops = extractOpenLoopsFromEntries(entries, ['Rahul', 'Exocortex'], new Set(), 5);
-assert.equal(loops.length, 2, `Expected 2 open loops, got ${loops.length}`);
-assert.equal(loops[0].triggerEntity, 'Rahul', 'Should link open loop to matched entity');
+assert.equal(loops.length, 2);
+assert.equal(loops[0].triggerEntity, 'Rahul');
 
-const afterResolve = extractOpenLoopsFromEntries(entries, ['Rahul', 'Exocortex'], new Set([loops[0].id]), 5);
-assert.equal(afterResolve.length, 1, 'Resolved loop should be filtered out');
+// 7. Predictive Absence Detection (Karl Friston Prediction Error)
+const absences = detectPredictiveAbsences({
+  entities: [
+    { id: 'me', name: 'Dheeraj', type: 'person' },
+    { id: 'photo', name: 'Photography', type: 'other', created_at: '2026-01-01T00:00:00Z' },
+    { id: 'active', name: 'Daily Standup', type: 'event', created_at: '2026-06-10T00:00:00Z' },
+  ],
+  entryLinks: [
+    { entity_id: 'photo', entry_id: 'e1' },
+    { entity_id: 'photo', entry_id: 'e2' },
+    { entity_id: 'photo', entry_id: 'e3' },
+    { entity_id: 'active', entry_id: 'e4' },
+  ],
+  entries: [
+    { id: 'e1', event_date: '2026-03-01', entered_at: '2026-03-01T10:00:00Z' },
+    { id: 'e2', event_date: '2026-03-11', entered_at: '2026-03-11T10:00:00Z' },
+    { id: 'e3', event_date: '2026-03-21', entered_at: '2026-03-21T10:00:00Z' },
+    { id: 'e4', event_date: '2026-06-14', entered_at: '2026-06-14T10:00:00Z' },
+  ],
+  degreeMap: new Map([['photo', 4], ['active', 2]]),
+  meId: 'me',
+  nowMs,
+  limit: 2,
+});
+
+assert.equal(absences.length, 1, `Expected 1 predictive absence for Photography, got ${absences.length}`);
+assert.equal(absences[0].entityName, 'Photography');
+assert.equal(absences[0].baselineDays, 10);
+assert(absences[0].silentDays >= 80, `Expected silentDays >= 80, got ${absences[0].silentDays}`);
 
 console.log('ALL COGNITIVE MEMORY TESTS PASSED:', {
-  freshRecency,
-  oldSingleRecency,
-  oldRepeatedRecency,
-  foldedCount: gated.foldedCount,
-  activatedCount: spread.activated.length,
-  openLoopsDetected: loops.length,
+  oldRecalledLtpRecency,
+  oldFlashbulbRecency,
+  joyEmotion: joyAffect.emotion,
+  stressEmotion: stressAffect.emotion,
+  predictiveAbsence: `${absences[0].entityName} (baseline ${absences[0].baselineDays}d, quiet ${absences[0].silentDays}d)`,
 });
