@@ -1,2 +1,9 @@
-I built Exocortex so that even as I grow older and forget, my memories won't — an open-source 3D Digital Hippocampus with Ebbinghaus retention, Sleep Consolidation, and a native Claude MCP server.
-Everything you've lived, been, and are becoming: https://github.com/dheerajmax3211/exocortex
+I built Exocortex — an open-source Dual-Brain personal mind:
+
+🧠 37,700-pt 6-lobe 3D Digital Hippocampus
+🔥 60-second ChatGPT/Claude Life Bootstrap with a Biological Salience Firewall (blocks code/trivia & redacts secrets)
+⚡ Local Apple Silicon MLX Self-LoRA Studio — trains your own private .safetensors weights right on your Mac & powers /ask offline
+🔌 Native MCP server for Claude & Cursor
+
+So even when we grow old and forget, everything we lived stays alive.
+github.com/dheerajmax3211/exocortex
