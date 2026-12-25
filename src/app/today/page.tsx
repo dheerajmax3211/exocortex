@@ -33,6 +33,15 @@ interface PredictiveAbsence {
   prompt: string;
 }
 
+interface SleepProposalItem {
+  id: string;
+  kind: 'heuristic' | 'bridge' | 'merge';
+  title: string;
+  description: string;
+  confidence: number;
+  payload: Record<string, any>;
+}
+
 interface TodayPayload {
   userName: string;
   greeting: string;
@@ -73,6 +82,8 @@ interface TodayPayload {
       type: string;
       similarity: number;
     }>;
+    proposals?: SleepProposalItem[];
+    savedHeuristicsCount?: number;
     lastRun: {
       ranAt: string;
       dominantLobe: string;
@@ -96,6 +107,8 @@ export default function TodayPage() {
   const [error, setError] = useState<string | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [dismissingAbsenceId, setDismissingAbsenceId] = useState<string | null>(null);
+  const [handlingProposalId, setHandlingProposalId] = useState<string | null>(null);
+  const [proposalToast, setProposalToast] = useState<string | null>(null);
   const [consolidating, setConsolidating] = useState(false);
 
   const loadToday = useCallback(async () => {
@@ -165,6 +178,73 @@ export default function TodayPage() {
       }
     } finally {
       setDismissingAbsenceId(null);
+    }
+  };
+
+  const handleAcceptProposal = async (proposal: SleepProposalItem) => {
+    setHandlingProposalId(proposal.id);
+    setProposalToast(null);
+    try {
+      const res = await fetch('/api/today', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'accept_proposal', proposal }),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        setProposalToast(body.message || 'Consolidated into your brain.');
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                consolidation: {
+                  ...prev.consolidation,
+                  proposals: (prev.consolidation.proposals || []).filter((p) => p.id !== proposal.id),
+                  savedHeuristicsCount:
+                    typeof body.savedHeuristicsCount === 'number'
+                      ? body.savedHeuristicsCount
+                      : prev.consolidation.savedHeuristicsCount,
+                  totalSynapses:
+                    proposal.kind === 'bridge'
+                      ? prev.consolidation.totalSynapses + 1
+                      : prev.consolidation.totalSynapses,
+                  totalNodes:
+                    proposal.kind === 'merge'
+                      ? Math.max(0, prev.consolidation.totalNodes - 1)
+                      : prev.consolidation.totalNodes,
+                },
+              }
+            : prev
+        );
+      }
+    } finally {
+      setHandlingProposalId(null);
+    }
+  };
+
+  const handleDismissProposal = async (proposalId: string) => {
+    setHandlingProposalId(proposalId);
+    try {
+      const res = await fetch('/api/today', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dismiss_proposal', proposalId }),
+      });
+      if (res.ok) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                consolidation: {
+                  ...prev.consolidation,
+                  proposals: (prev.consolidation.proposals || []).filter((p) => p.id !== proposalId),
+                },
+              }
+            : prev
+        );
+      }
+    } finally {
+      setHandlingProposalId(null);
     }
   };
 
@@ -520,25 +600,99 @@ export default function TodayPage() {
                   </p>
                 )}
 
-                {data.consolidation.duplicateCandidates.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-[10px] font-mono uppercase tracking-wider text-white/40">
-                      Possible Duplicates Spotted
-                    </p>
-                    {data.consolidation.duplicateCandidates.slice(0, 2).map((dup) => (
-                      <div
-                        key={`${dup.aId}-${dup.bId}`}
-                        className="text-xs text-white/70 flex items-center justify-between"
-                      >
-                        <span className="truncate">
-                          {dup.aName} ↔ {dup.bName}
-                        </span>
-                        <span className="text-[10px] font-mono text-cyan-300/80 ml-2">
-                          {Math.round(dup.similarity * 100)}%
-                        </span>
-                      </div>
-                    ))}
+                {proposalToast && (
+                  <div className="mb-3 rounded-xl bg-cyan-500/12 border border-cyan-400/30 px-3 py-2 text-[11px] font-mono text-cyan-200">
+                    ✓ {proposalToast}
                   </div>
+                )}
+
+                {data.consolidation.proposals && data.consolidation.proposals.length > 0 ? (
+                  <div className="space-y-2.5 pt-2 border-t border-white/8">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-emerald-300/80">
+                        Morning Proposals (1-Tap)
+                      </p>
+                      {(data.consolidation.savedHeuristicsCount || 0) > 0 && (
+                        <span className="text-[10px] font-mono text-white/45">
+                          {data.consolidation.savedHeuristicsCount} principles saved
+                        </span>
+                      )}
+                    </div>
+                    {data.consolidation.proposals.map((prop) => {
+                      const badgeCls =
+                        prop.kind === 'heuristic'
+                          ? 'bg-violet-500/15 text-violet-300 border-violet-400/30'
+                          : prop.kind === 'bridge'
+                            ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-400/30';
+                      const badgeLabel =
+                        prop.kind === 'heuristic'
+                          ? 'Principle'
+                          : prop.kind === 'bridge'
+                            ? 'Cross-Lobe Bridge'
+                            : 'Merge';
+                      const busy = handlingProposalId === prop.id;
+                      return (
+                        <div
+                          key={prop.id}
+                          className="rounded-xl bg-white/[0.03] border border-white/10 p-3 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[9px] font-mono uppercase px-2 py-0.5 rounded-full border ${badgeCls}`}
+                            >
+                              {badgeLabel}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleDismissProposal(prop.id)}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-mono text-white/50 hover:text-white bg-white/5 hover:bg-white/10 disabled:opacity-40"
+                              >
+                                Skip
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleAcceptProposal(prop)}
+                                className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 disabled:opacity-40"
+                              >
+                                {busy ? '…' : 'Accept'}
+                              </button>
+                            </div>
+                          </div>
+                          <div>
+                            <div className="text-xs font-medium text-white/90">{prop.title}</div>
+                            <p className="text-[11px] text-white/60 leading-snug mt-0.5">
+                              {prop.description}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  data.consolidation.duplicateCandidates.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-white/40">
+                        Possible Duplicates Spotted
+                      </p>
+                      {data.consolidation.duplicateCandidates.slice(0, 2).map((dup) => (
+                        <div
+                          key={`${dup.aId}-${dup.bId}`}
+                          className="text-xs text-white/70 flex items-center justify-between"
+                        >
+                          <span className="truncate">
+                            {dup.aName} ↔ {dup.bName}
+                          </span>
+                          <span className="text-[10px] font-mono text-cyan-300/80 ml-2">
+                            {Math.round(dup.similarity * 100)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )
                 )}
               </div>
             </section>

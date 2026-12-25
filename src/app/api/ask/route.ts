@@ -205,7 +205,8 @@ async function buildDeterministicGraphRAGFallback(
   userName: string,
   speakAsMe: boolean,
   ragResult: any,
-  mindState: any
+  mindState: any,
+  fingerprint?: any
 ): Promise<string> {
   const [{ data: meFacts }, { data: topEntities }, { data: recentEntries }] = await Promise.all([
     supabase.from('facts').select('key, value').eq('entity_id', me.id).is('invalidated_at', null).limit(12),
@@ -256,6 +257,23 @@ async function buildDeterministicGraphRAGFallback(
     parts.push(
       `Latest memory${dateTag ? ` [${dateTag}]` : ''}: "${latest.raw_text.slice(0, 160)}${latest.raw_text.length > 160 ? '...' : ''}"`
     );
+  }
+
+  if (fingerprint) {
+    const fpHighlights: string[] = [];
+    if (Array.isArray(fingerprint.energyGivers) && fingerprint.energyGivers.length > 0) {
+      fpHighlights.push(`Energy givers: ${fingerprint.energyGivers.slice(0, 3).join(', ')}`);
+    }
+    if (Array.isArray(fingerprint.personalPrinciples) && fingerprint.personalPrinciples.length > 0) {
+      fpHighlights.push(`Distilled principle: "${fingerprint.personalPrinciples[0]}"`);
+    }
+    if (Array.isArray(fingerprint.evolvedPerspectives) && fingerprint.evolvedPerspectives.length > 0) {
+      const p = fingerprint.evolvedPerspectives[0];
+      fpHighlights.push(`Looking back on ${p.entityName}: "${p.text}"`);
+    }
+    if (fpHighlights.length > 0) {
+      parts.push(`Cognitive Fingerprint — ${fpHighlights.join(' · ')}.`);
+    }
   }
 
   if (parts.length === 0) {
@@ -420,11 +438,13 @@ export async function POST(req: Request) {
     const { executeHybridGraphRAG, formatGraphRAGContext } = await import('@/lib/graphrag');
     const { getOrRefreshMindState } = await import('@/lib/subconscious-engine');
     const { getOrCreateMeEntity } = await import('@/lib/db');
+    const { computeAndCacheFingerprint } = await import('@/lib/server/fingerprint');
 
-    const [ragResult, mindState, me] = await Promise.all([
+    const [ragResult, mindState, me, fingerprint] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
       getOrRefreshMindState(supabase, user.id).catch(() => null),
-      getOrCreateMeEntity(supabase, user.id)
+      getOrCreateMeEntity(supabase, user.id),
+      computeAndCacheFingerprint(supabase, user.id).catch(() => null),
     ]);
 
     const ragContext = formatGraphRAGContext(ragResult);
@@ -456,6 +476,7 @@ OPERATIONAL IDENTITY & TONE:
      * Offer a quick follow-up: "If you'd like, let me know the reason and I'll save it to your memory graph."
 4. If asked explicitly for strategic advice, a gut check, or a decision review, give a sharp, grounded perspective based on their stated priorities and active vectors.
 
+${fingerprint?.promptBlock ? `\n${fingerprint.promptBlock}\n` : ''}
 ${vectorsSummary ? `\n${vectorsSummary}\n` : ''}
 ${activeTensionsSummary ? `\n${activeTensionsSummary}\n` : ''}
 ${ragContext ? `\nHYBRID GRAPHRAG RETRIEVED MEMORY SUBGRAPH (<${ragResult.latencyMs}ms):\n${ragContext}\n` : ''}
@@ -498,7 +519,8 @@ RULES OF ENGAGEMENT:
               userName,
               speak_as_me,
               ragResult,
-              mindState
+              mindState,
+              fingerprint
             );
             finalContent = fallbackText;
             streamTextInChunks(fallbackText, emit);
@@ -513,7 +535,8 @@ RULES OF ENGAGEMENT:
             userName,
             speak_as_me,
             ragResult,
-            mindState
+            mindState,
+            fingerprint
           );
           finalContent = fallbackText;
           streamTextInChunks(fallbackText, emit);
@@ -567,7 +590,8 @@ RULES OF ENGAGEMENT:
         userName,
         speak_as_me,
         ragResult,
-        mindState
+        mindState,
+        fingerprint
       );
     }
 

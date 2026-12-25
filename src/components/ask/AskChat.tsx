@@ -9,6 +9,7 @@ import {
   subscribeMicVerified,
   subscribeTtsVerified,
 } from '@/lib/voice-support';
+import type { CognitiveFingerprint } from '@/lib/cognitive-memory';
 
 interface Message {
   id: string;
@@ -30,6 +31,9 @@ export default function AskChat() {
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
   const [ttsVerified, setTtsVerified] = useState(false);
   const [micVerified, setMicVerified] = useState(false);
+  const [showFingerprint, setShowFingerprint] = useState(false);
+  const [fingerprint, setFingerprint] = useState<CognitiveFingerprint | null>(null);
+  const [loadingFingerprint, setLoadingFingerprint] = useState(false);
 
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +91,29 @@ export default function AskChat() {
     const next = !speakAsMe;
     setSpeakAsMe(next);
     localStorage.setItem('speakAsMe', String(next));
+  };
+
+  const loadFingerprint = async (forceRefresh = false) => {
+    setLoadingFingerprint(true);
+    try {
+      const res = await fetch('/api/fingerprint', {
+        method: forceRefresh ? 'POST' : 'GET',
+      });
+      if (res.ok) {
+        const body = await res.json();
+        if (body.fingerprint) setFingerprint(body.fingerprint);
+      }
+    } finally {
+      setLoadingFingerprint(false);
+    }
+  };
+
+  const toggleFingerprintDrawer = () => {
+    const next = !showFingerprint;
+    setShowFingerprint(next);
+    if (next && !fingerprint) {
+      loadFingerprint(false);
+    }
   };
 
   useEffect(() => {
@@ -388,6 +415,19 @@ export default function AskChat() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleFingerprintDrawer}
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1 ${
+              showFingerprint
+                ? 'bg-violet-500/20 border-violet-400/45 text-violet-200'
+                : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/75 hover:text-white'
+            }`}
+            title="Inspect the Cognitive Fingerprint your Virtual Twin thinks with"
+          >
+            <span>🧬</span>
+            <span className="hidden sm:inline">Mind Fingerprint</span>
+          </button>
           {messages.length > 0 && (
             <button
               onClick={handleClearChat}
@@ -406,6 +446,66 @@ export default function AskChat() {
           </button>
         </div>
       </div>
+
+      {/* Collapsible Living Self-Model / Cognitive Fingerprint Panel */}
+      {showFingerprint && (
+        <div className="mb-3 rounded-2xl bg-[#0b0d18]/92 backdrop-blur-2xl border border-violet-400/25 p-4 text-xs shadow-[0_12px_40px_rgba(0,0,0,0.6)] shrink-0 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300">
+              Living Self-Model · Cognitive Fingerprint
+            </span>
+            <button
+              type="button"
+              disabled={loadingFingerprint}
+              onClick={() => loadFingerprint(true)}
+              className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-violet-200 disabled:opacity-40"
+            >
+              {loadingFingerprint ? 'Refreshing…' : 'Refresh'}
+            </button>
+          </div>
+
+          {!fingerprint ? (
+            <p className="text-white/50 font-mono text-[11px]">Synthesizing your self-model…</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                <div className="text-[10px] font-mono uppercase text-cyan-300/80 mb-1">Core Anchors</div>
+                <div className="text-white/85 leading-snug">
+                  {fingerprint.coreValues.length > 0 ? fingerprint.coreValues.join(' · ') : 'Learning…'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                <div className="text-[10px] font-mono uppercase text-emerald-300/80 mb-1">Energy Givers</div>
+                <div className="text-white/85 leading-snug">
+                  {fingerprint.energyGivers.length > 0 ? fingerprint.energyGivers.join(' · ') : 'Log more memories'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                <div className="text-[10px] font-mono uppercase text-amber-300/80 mb-1">Blind Spots &amp; Tensions</div>
+                <div className="text-white/80 leading-snug">
+                  {fingerprint.blindSpots.length > 0 ? fingerprint.blindSpots[0] : 'No active blind spots flagged'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                <div className="text-[10px] font-mono uppercase text-violet-300/80 mb-1">Voice Cadence</div>
+                <div className="text-white/80 leading-snug">
+                  {fingerprint.voiceCadence.style} (~{fingerprint.voiceCadence.avgWordsPerSentence} words/sentence)
+                </div>
+              </div>
+              {fingerprint.personalPrinciples.length > 0 && (
+                <div className="sm:col-span-2 rounded-xl bg-emerald-500/8 border border-emerald-400/20 p-2.5">
+                  <div className="text-[10px] font-mono uppercase text-emerald-300/80 mb-1">
+                    Saved Personal Principles ({fingerprint.personalPrinciples.length})
+                  </div>
+                  <div className="text-emerald-100/90 leading-snug italic">
+                    &ldquo;{fingerprint.personalPrinciples[0]}&rdquo;
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Messages Stream */}
       <div className="flex-1 overflow-y-auto space-y-5 py-2 hide-scrollbar">

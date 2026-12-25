@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {
   analyzeEmotionalAffect,
+  buildCognitiveFingerprint,
   computeEbbinghausRecency,
   computeNodeCognitiveMetrics,
   applySaliencePromotionGate,
   runSpreadingActivation,
   extractOpenLoopsFromEntries,
   detectPredictiveAbsences,
+  generateSleepProposals,
 } from '../src/lib/cognitive-memory';
 
 const nowMs = new Date('2026-06-15T12:00:00Z').getTime();
@@ -173,10 +175,90 @@ assert.equal(absences[0].entityName, 'Photography');
 assert.equal(absences[0].baselineDays, 10);
 assert(absences[0].silentDays >= 80, `Expected silentDays >= 80, got ${absences[0].silentDays}`);
 
+// 8. Real Sleep Consolidation 1-Tap Proposals (Merge + Cross-Lobe Bridge + Distilled Heuristic)
+const sleepProposals = generateSleepProposals({
+  entities: [
+    { id: 'me', name: 'Dheeraj', type: 'person', lobeId: 'limbic', lobeName: 'Limbic Core' },
+    { id: 'e-ooty', name: 'Ooty Trip', type: 'event', summary: 'Peaceful mountain travel with parents, wonderful clarity', lobeId: 'parietal', lobeName: 'Parietal Lobe' },
+    { id: 'e-reset', name: 'Personal Reset', type: 'other', summary: 'Seeking clarity and discipline in travel and career habits', lobeId: 'frontal', lobeName: 'Frontal Lobe' },
+    { id: 'e-rahul', name: 'Rahul', type: 'person', summary: 'Close friend', lobeId: 'limbic', lobeName: 'Limbic Core' },
+    { id: 'e-rahul-dup', name: 'Rahull', type: 'person', summary: '', lobeId: 'limbic', lobeName: 'Limbic Core' },
+  ],
+  edges: [
+    { src: 'me', dst: 'e-ooty', relation: 'experienced' },
+    { src: 'me', dst: 'e-reset', relation: 'reflected_on' },
+    { src: 'me', dst: 'e-rahul', relation: 'knows' },
+  ],
+  entries: [
+    { id: 'ent1', raw_text: 'Ooty Trip gave me wonderful clarity and I felt so grateful. Also reflected on Personal Reset for habits.' },
+    { id: 'ent2', raw_text: 'Frustrated by 3 hours of wait time and blocked database dependency today.' },
+  ],
+  duplicateCandidates: [
+    { aId: 'e-rahul', aName: 'Rahul', bId: 'e-rahul-dup', bName: 'Rahull', type: 'person', similarity: 0.91 },
+  ],
+  degreeMap: new Map([
+    ['e-ooty', 3],
+    ['e-reset', 3],
+    ['e-rahul', 4],
+    ['e-rahul-dup', 1],
+  ]),
+  meId: 'me',
+  limit: 3,
+});
+
+assert.equal(sleepProposals.length, 3, `Expected 3 sleep proposals (merge+bridge+heuristic), got ${sleepProposals.length}`);
+assert(sleepProposals.some((p) => p.kind === 'merge'), 'Expected a 1-click duplicate merge proposal');
+assert(sleepProposals.some((p) => p.kind === 'bridge'), 'Expected a cross-lobe bridge proposal');
+assert(sleepProposals.some((p) => p.kind === 'heuristic'), 'Expected a distilled personal principle proposal');
+
+// 9. Living Self-Model / Cognitive Fingerprint
+const fp = buildCognitiveFingerprint({
+  userName: 'Dheeraj',
+  meId: 'me',
+  entities: [
+    { id: 'me', name: 'Dheeraj', type: 'person' },
+    {
+      id: 'e-ooty',
+      name: 'Ooty',
+      type: 'place',
+      summary: 'Loved the magical mountain trip with parents',
+      props: {
+        recall_count: 3,
+        perspectives: [{ id: 'p1', text: 'Looking back, slowing down with family mattered more than rushing.', mood: 'calm', createdAt: '2026-06-10T00:00:00Z' }],
+      },
+    },
+    { id: 'e-reset', name: 'Desire for a Reset', type: 'other', summary: 'Broad reset across habits and career' },
+  ],
+  edges: [
+    { src: 'me', dst: 'e-ooty', relation: 'visited' },
+    { src: 'me', dst: 'e-reset', relation: 'reflected_on' },
+  ],
+  entries: [
+    { id: 'ent1', raw_text: 'I really enjoyed Ooty with parents. Feeling grateful and clear.' },
+    { id: 'ent2', raw_text: 'Blocked for 3 hours waiting on an infra fix today, totally drained.' },
+  ],
+  facts: [
+    { entity_id: 'me', key: 'personal_principle', value: 'Focus on one lever at a time.' },
+  ],
+  savedHeuristics: [
+    { id: 'h1', text: 'Protect deep work from unplanned delays.', domain: 'Execution', createdAt: '2026-06-12T00:00:00Z' },
+  ],
+  tensions: [{ headline: 'The man who plans the trip is not the man who lives the trip' }],
+});
+
+assert(fp.coreValues.includes('Ooty'), 'Fingerprint coreValues should include recalled anchor Ooty');
+assert(fp.energyGivers.some((g) => g.includes('Ooty')), 'Fingerprint should capture Ooty as energy giver');
+assert(fp.energyDrainers.length > 0, 'Fingerprint should capture wait-time stress as energy drainer');
+assert.equal(fp.personalPrinciples.length, 2, 'Fingerprint should merge saved heuristics and Me principle facts');
+assert.equal(fp.evolvedPerspectives.length, 1, 'Fingerprint should include Looking Back perspectives');
+assert(fp.promptBlock.includes('COGNITIVE FINGERPRINT'), 'Prompt block must be formatted for Virtual Twin & MCP');
+
 console.log('ALL COGNITIVE MEMORY TESTS PASSED:', {
   oldRecalledLtpRecency,
   oldFlashbulbRecency,
   joyEmotion: joyAffect.emotion,
   stressEmotion: stressAffect.emotion,
   predictiveAbsence: `${absences[0].entityName} (baseline ${absences[0].baselineDays}d, quiet ${absences[0].silentDays}d)`,
+  sleepProposalKinds: sleepProposals.map((p) => p.kind),
+  fingerprintStyle: fp.voiceCadence.style,
 });

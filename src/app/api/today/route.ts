@@ -9,8 +9,12 @@ import {
   computeNodeCognitiveMetrics,
   detectPredictiveAbsences,
   extractOpenLoopsFromEntries,
+  generateSleepProposals,
   runSpreadingActivation,
+  type SavedHeuristic,
+  type SleepProposal,
 } from '@/lib/cognitive-memory';
+import { computeAndCacheFingerprint } from '@/lib/server/fingerprint';
 
 interface DuplicateCandidate {
   aId: string;
@@ -252,6 +256,40 @@ export async function GET() {
     }
 
     const duplicateCandidates = findDuplicateCandidates(safeEntities, me.id);
+    const handledProposals: string[] = Array.isArray(props.handled_proposals)
+      ? props.handled_proposals
+      : [];
+    const savedHeuristics: SavedHeuristic[] = Array.isArray(props.heuristics)
+      ? props.heuristics
+      : [];
+
+    const entitiesWithLobes = safeEntities.map((e) => {
+      const lobeId = mapEntityToBrainLobe({
+        name: e.name,
+        type: e.type,
+        isDomainHub: Boolean(e.props?.is_domain_hub || isDomainHubName(e.name)),
+        domainName: e.props?.domain,
+      });
+      return {
+        ...e,
+        lobeId,
+        lobeName: BRAIN_LOBES[lobeId]?.name || lobeId,
+        isDomainHub: Boolean(e.props?.is_domain_hub || isDomainHubName(e.name)),
+        isCategory: Boolean(e.props?.is_category || isCategoryName(e.name)),
+      };
+    });
+
+    const proposals = generateSleepProposals({
+      entities: entitiesWithLobes,
+      edges: safeEdges,
+      entries: safeEntries,
+      duplicateCandidates,
+      degreeMap,
+      meId: me.id,
+      handledProposalIds: new Set(handledProposals),
+      existingHeuristics: savedHeuristics,
+      limit: 3,
+    });
 
     return NextResponse.json({
       userName: me.name || 'You',
@@ -270,6 +308,8 @@ export async function GET() {
         totalEntries: safeEntries.length,
         episodicDetailCount,
         duplicateCandidates,
+        proposals,
+        savedHeuristicsCount: savedHeuristics.length,
         lastRun: props.last_consolidation || null,
       },
     });
@@ -336,6 +376,141 @@ export async function POST(req: Request) {
       if (error) throw error;
 
       return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'dismiss_proposal') {
+      const proposalId = String(body?.proposalId || '').trim();
+      if (!proposalId) {
+        return NextResponse.json({ error: 'proposalId is required' }, { status: 400 });
+      }
+      const existing: string[] = Array.isArray(props.handled_proposals)
+        ? props.handled_proposals
+        : [];
+      props.handled_proposals = Array.from(new Set([proposalId, ...existing])).slice(0, 200);
+
+      const { error } = await supabase
+        .from('entities')
+        .update({ props })
+        .eq('id', me.id)
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+      return NextResponse.json({ ok: true });
+    }
+
+    if (action === 'accept_proposal') {
+      const proposal = body?.proposal as SleepProposal | undefined;
+      if (!proposal || !proposal.id || !proposal.payload) {
+        return NextResponse.json({ error: 'Valid proposal is required' }, { status: 400 });
+      }
+
+      const existingHandled: string[] = Array.isArray(props.handled_proposals)
+        ? props.handled_proposals
+        : [];
+      props.handled_proposals = Array.from(new Set([proposal.id, ...existingHandled])).slice(0, 200);
+
+      let resultMessage = 'Proposal applied';
+
+      if (proposal.payload.kind === 'heuristic') {
+        const { principle, domain } = proposal.payload;
+        const existingHeuristics: SavedHeuristic[] = Array.isArray(props.heuristics)
+          ? props.heuristics
+          : [];
+        const newHeuristic: SavedHeuristic = {
+          id: crypto.randomUUID(),
+          text: principle,
+          domain,
+          createdAt: new Date().toISOString(),
+        };
+        props.heuristics = [newHeuristic, ...existingHeuristics].slice(0, 40);
+
+        // Also store as a grounded fact on Me (using verified live columns only)
+        await supabase.from('facts').insert({
+          user_id: user.id,
+          entity_id: me.id,
+          key: 'personal_principle',
+          value: principle,
+          valid_from: new Date().toISOString().slice(0, 10),
+        });
+
+        resultMessage = `Saved personal principle under ${domain}.`;
+      } else if (proposal.payload.kind === 'bridge') {
+        const { srcId, dstId, srcName, dstName, relation, reason } = proposal.payload;
+        const { error: edgeErr } = await supabase.from('edges').insert({
+          user_id: user.id,
+          src: srcId,
+          dst: dstId,
+          relation: relation || 'echoes',
+          props: { source: 'sleep_consolidation', reason },
+          valid_from: new Date().toISOString().slice(0, 10),
+        });
+        if (edgeErr) throw edgeErr;
+        resultMessage = `Wired cross-lobe synapse between ${srcName} and ${dstName}.`;
+      } else if (proposal.payload.kind === 'merge') {
+        const { keepId, keepName, dropId, dropName } = proposal.payload;
+        if (keepId !== dropId) {
+          const { data: keepEnt } = await supabase
+            .from('entities')
+            .select('id, aliases')
+            .eq('id', keepId)
+            .eq('user_id', user.id)
+            .maybeSingle();
+
+          const mergedAliases = Array.from(
+            new Set([...(keepEnt?.aliases || []), dropName].filter(Boolean))
+          );
+
+          await Promise.all([
+            supabase
+              .from('entities')
+              .update({ aliases: mergedAliases })
+              .eq('id', keepId)
+              .eq('user_id', user.id),
+            supabase
+              .from('edges')
+              .update({ src: keepId })
+              .eq('src', dropId)
+              .eq('user_id', user.id),
+            supabase
+              .from('edges')
+              .update({ dst: keepId })
+              .eq('dst', dropId)
+              .eq('user_id', user.id),
+            supabase
+              .from('facts')
+              .update({ entity_id: keepId })
+              .eq('entity_id', dropId)
+              .eq('user_id', user.id),
+            supabase
+              .from('entry_entities')
+              .update({ entity_id: keepId })
+              .eq('entity_id', dropId),
+            supabase
+              .from('entities')
+              .update({ deleted_at: new Date().toISOString() })
+              .eq('id', dropId)
+              .eq('user_id', user.id),
+          ]);
+        }
+        resultMessage = `Merged "${dropName}" cleanly into "${keepName}".`;
+      }
+
+      const { error: propErr } = await supabase
+        .from('entities')
+        .update({ props })
+        .eq('id', me.id)
+        .eq('user_id', user.id);
+
+      if (propErr) throw propErr;
+
+      // Refresh living Cognitive Fingerprint in the background after accepting wisdom/merges
+      await computeAndCacheFingerprint(supabase, user.id, true).catch(() => null);
+
+      return NextResponse.json({
+        ok: true,
+        message: resultMessage,
+        savedHeuristicsCount: Array.isArray(props.heuristics) ? props.heuristics.length : 0,
+      });
     }
 
     if (action === 'consolidate') {
@@ -408,6 +583,9 @@ export async function POST(req: Request) {
         .eq('user_id', user.id);
 
       if (error) throw error;
+
+      // Also refresh Cognitive Fingerprint during Sleep Consolidation
+      await computeAndCacheFingerprint(supabase, user.id, true).catch(() => null);
 
       return NextResponse.json({ ok: true, digest });
     }

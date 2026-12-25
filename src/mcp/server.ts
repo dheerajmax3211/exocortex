@@ -8,6 +8,8 @@
  */
 import * as readline from 'node:readline';
 import { createClient } from '@supabase/supabase-js';
+import { buildCognitiveFingerprint } from '../lib/cognitive-memory';
+import { isDomainHubName, isCategoryName } from '../lib/graph-hierarchy';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -60,6 +62,14 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_cognitive_fingerprint',
+    description: 'Get the user living Cognitive Fingerprint: core values, energy givers vs. drainers, saved personal principles, blind spots, evolved perspectives, and natural voice cadence.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
     name: 'list_recent_memories',
     description: 'List the most recent raw journal/memory entries logged by the user.',
     inputSchema: {
@@ -106,10 +116,10 @@ async function handleToolCall(name: string, args: Record<string, any>) {
         .limit(limit),
       supabase
         .from('entries')
-        .select('id, raw_text, event_date, created_at')
+        .select('id, raw_text, event_date, entered_at')
         .eq('user_id', userId)
         .ilike('raw_text', `%${query}%`)
-        .order('created_at', { ascending: false })
+        .order('entered_at', { ascending: false })
         .limit(5),
     ]);
 
@@ -179,13 +189,71 @@ async function handleToolCall(name: string, args: Record<string, any>) {
     };
   }
 
+  if (name === 'get_cognitive_fingerprint') {
+    const { data: me } = await supabase
+      .from('entities')
+      .select('id, name, props')
+      .eq('user_id', userId)
+      .eq('props->>is_user', 'true')
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (!me) return { error: 'User root entity not initialized yet.' };
+
+    const [{ data: entities }, { data: edges }, { data: entries }, { data: facts }] =
+      await Promise.all([
+        supabase
+          .from('entities')
+          .select('id, name, type, summary, props')
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .limit(300),
+        supabase
+          .from('edges')
+          .select('src, dst, relation')
+          .eq('user_id', userId)
+          .is('deleted_at', null)
+          .limit(600),
+        supabase
+          .from('entries')
+          .select('id, raw_text, event_date, entered_at')
+          .eq('user_id', userId)
+          .order('entered_at', { ascending: false })
+          .limit(80),
+        supabase
+          .from('facts')
+          .select('entity_id, key, value')
+          .eq('user_id', userId)
+          .is('invalidated_at', null)
+          .limit(150),
+      ]);
+
+    const props = (me.props || {}) as Record<string, any>;
+    const mindState = props.mind_state || {};
+
+    return buildCognitiveFingerprint({
+      userName: me.name || 'User',
+      meId: me.id,
+      entities: (entities || []).map((e) => ({
+        ...e,
+        isDomainHub: Boolean(e.props?.is_domain_hub || isDomainHubName(e.name)),
+        isCategory: Boolean(e.props?.is_category || isCategoryName(e.name)),
+      })),
+      edges: edges || [],
+      entries: entries || [],
+      facts: facts || [],
+      savedHeuristics: Array.isArray(props.heuristics) ? props.heuristics : [],
+      tensions: mindState.active_tensions || mindState.tensions || [],
+    });
+  }
+
   if (name === 'list_recent_memories') {
     const limit = Math.min(Number(args.limit || 10), 30);
     const { data: entries } = await supabase
       .from('entries')
-      .select('id, raw_text, event_date, source, created_at')
+      .select('id, raw_text, event_date, source, entered_at')
       .eq('user_id', userId)
-      .order('created_at', { ascending: false })
+      .order('entered_at', { ascending: false })
       .limit(limit);
 
     return { entries: entries || [] };
@@ -202,10 +270,10 @@ async function handleToolCall(name: string, args: Record<string, any>) {
         source: 'mcp',
         status: 'committed',
       })
-      .select('id, created_at')
+      .select('id, entered_at')
       .single();
     if (error) throw error;
-    return { saved: true, entry_id: entry.id, created_at: entry.created_at };
+    return { saved: true, entry_id: entry.id, entered_at: entry.entered_at };
   }
 
   throw new Error(`Unknown tool: ${name}`);
