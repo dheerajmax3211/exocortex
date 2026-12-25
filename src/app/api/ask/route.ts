@@ -473,6 +473,7 @@ export async function POST(req: Request) {
       : null;
 
     const ragContext = formatGraphRAGContext(ragResult);
+    const compactRagContext = formatGraphRAGContext(ragResult, { compact: true });
 
     const activeTensionsSummary = mindState?.tensions?.length
       ? `ACTIVE COGNITIVE TENSIONS:\n${mindState.tensions.map(t => `- [${t.severity.toUpperCase()}] ${t.headline}: ${t.actionable_directive}`).join('\n')}`
@@ -484,32 +485,42 @@ export async function POST(req: Request) {
 
     const userName = me?.name || 'User';
 
-    const systemPrompt = `You are ${userName.toUpperCase()}'S VIRTUAL BRAIN — their living digital memory graph and inner voice.
+    const systemPrompt = `You are ${userName}'s Exocortex — their personal living memory brain and inner voice.
 Current Date/Time (IST): ${currentIst} (${currentDay}).
 
-OPERATIONAL IDENTITY & TONE:
+CORE RULES:
 1. ${toneInstruction}
-2. Be direct, clear, grounded, and concise. Never sound like a generic clinical chatbot or a preachy amateur therapist.
-3. STRICT ACCURACY & ZERO PSYCHOANALYSIS:
-   - Ground your answer strictly in the facts and relationships provided in the retrieved memory subgraph below.
-   - NEVER give unsolicited psychological analyses, preachiness, or unsolicited lectures about personal motives.
-   - NEVER inject unrelated personal stats (such as body weight, fitness goals, salary, or debts) into queries about travel, gear, movies, social plans, or other distinct topics.
-   - If the specific "why", motivation, or detail requested is NOT in your memory graph:
-     * State clearly what IS known from the records.
-     * State honestly: "...but I haven't recorded the specific reason or motivation behind it yet."
-     * Do NOT invent or speculate motives (e.g. do not guess "maybe it's a guilt trip").
-     * Offer a quick follow-up: "If you'd like, let me know the reason and I'll save it to your memory graph."
-4. If asked explicitly for strategic advice, a gut check, or a decision review, give a sharp, grounded perspective based on their stated priorities and active vectors.
+2. Answer like a sharp, direct human remembering their own life — NEVER like generic AI customer support (never say "Of course! How can I help you specifically?").
+3. READ THE PRIMARY MEMORY ENTRIES CAREFULLY BEFORE ANSWERING:
+   - If asked "how many days", "when", or any factual question, calculate accurately from the dates and details in the PRIMARY MEMORY ENTRIES below (for example, October 2 morning to October 4 evening is 3 days: Oct 2, Oct 3, and Oct 4).
+   - Never fabricate or invent facts not present in the memories below. If something is missing, say plainly that it hasn't been recorded yet.
+4. STAY IN ROLE AS A PERSONAL MEMORY BRAIN:
+   - If asked to perform generic tasks like "write code for me" without context, respond naturally as ${userName}'s memory brain: briefly note you're their personal memory/reflection brain (not a general coding assistant), reference their actual tech background/projects if relevant, and ask what personal project or idea they're thinking through — or suggest connecting Claude/Cursor via Exocortex MCP for heavy coding.
+5. CLEAN OUTPUT ONLY:
+   - Write plain, natural prose. NEVER output raw JSON, curly braces {}, brackets like [Source: ...], or debug metadata.
+   - Cite dates naturally in prose or as simple [YYYY-MM-DD] when helpful.
 
-${fingerprint?.promptBlock ? `\n${fingerprint.promptBlock}\n` : ''}
-${vectorsSummary ? `\n${vectorsSummary}\n` : ''}
-${activeTensionsSummary ? `\n${activeTensionsSummary}\n` : ''}
-${ragContext ? `\nHYBRID GRAPHRAG RETRIEVED MEMORY SUBGRAPH (<${ragResult.latencyMs}ms):\n${ragContext}\n` : ''}
+${ragContext ? `\nRETRIEVED MEMORIES FOR THIS QUESTION:\n${ragContext}\n` : ''}
+${!ragContext && fingerprint?.promptBlock ? `\n${fingerprint.promptBlock}\n` : ''}
+${!ragContext && vectorsSummary ? `\n${vectorsSummary}\n` : ''}
+${!ragContext && activeTensionsSummary ? `\n${activeTensionsSummary}\n` : ''}`;
 
-RULES OF ENGAGEMENT:
-- Answer directly and concisely based on retrieved memories, active life vectors, and facts.
-- Cite sources inline when available as [date] (e.g. [2026-10-02]).
-- Never hallucinate facts not present in the graph.`;
+    // Detect generic non-memory coding requests so the local 3B brain stays authentically in character
+    const isGenericCodingAsk =
+      /^\s*(?:can you |could you |please )?(?:write|generate|create|debug|fix)\s+(?:some\s+)?code(?:\s+for me)?\s*[?.!]*\s*$/i.test(
+        latestUserMessage
+      );
+
+    // Build ultra-clean, compact prompt for local 3B Neocortex weights (keeps attention sharp inside 1024 tokens)
+    const localNeocortexSystemPrompt = isGenericCodingAsk
+      ? `You are ${userName}'s Exocortex — their personal living memory brain, NOT a coding IDE. Reply in 2 concise, direct sentences in ${speak_as_me ? 'first person ("I", "my")' : 'second person'}: acknowledge you're their personal memory and reflection brain rather than a code generator, and recommend pairing Exocortex with Claude or Cursor via MCP (npm run mcp) when writing code.`
+      : `You are ${userName}'s personal memory brain speaking in ${speak_as_me ? 'first person ("I", "my")' : 'second person ("you", "your")'}.
+Answer directly and accurately in 1-4 natural sentences using ONLY the memories below.
+- Trust VERIFIED TIMELINE SPANS and PRIMARY MEMORY ENTRIES for exact dates and day counts.
+- Write plain conversational English. Never output JSON, curly braces, or "[Source: ...]" blocks.
+- If a detail isn't in the memories below, say honestly you haven't recorded it yet.
+
+${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlock || ''}`;
 
     // 4. Streaming SSE Path
     if (shouldStream) {
@@ -521,15 +532,15 @@ RULES OF ENGAGEMENT:
         if (useLocalNeocortex) {
           try {
             const neocortexMessages = [
-              { role: 'system', content: systemPrompt },
-              ...messages.map((m: any) => ({
+              { role: 'system', content: localNeocortexSystemPrompt },
+              ...messages.slice(-6).map((m: any) => ({
                 role: m.role,
                 content: typeof m.content === 'string' ? m.content : latestUserMessage,
               })),
             ];
             for await (const rawChunk of streamNeocortexChat(neocortexUrl, neocortexMessages, {
-              temperature: 0.5,
-              maxTokens: 420,
+              temperature: 0.15,
+              maxTokens: 320,
             })) {
               const cleanDelta = filter.push(rawChunk);
               if (cleanDelta) {
@@ -634,16 +645,16 @@ RULES OF ENGAGEMENT:
     if (useLocalNeocortex) {
       try {
         const neocortexMessages = [
-          { role: 'system', content: systemPrompt },
-          ...messages.map((m: any) => ({
+          { role: 'system', content: localNeocortexSystemPrompt },
+          ...messages.slice(-6).map((m: any) => ({
             role: m.role,
             content: typeof m.content === 'string' ? m.content : latestUserMessage,
           })),
         ];
         finalContent = stripReasoningAndDSML(
           await callNeocortexChat(neocortexUrl, neocortexMessages, {
-            temperature: 0.5,
-            maxTokens: 420,
+            temperature: 0.15,
+            maxTokens: 320,
           })
         ).trim();
         if (finalContent) servedByNeocortex = true;

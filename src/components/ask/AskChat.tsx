@@ -439,15 +439,19 @@ export default function AskChat() {
         <div className="flex items-center gap-2">
           <Link
             href="/neocortex"
-            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
               neocortexLive?.running && neocortexLive?.enabled
                 ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
                 : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/60 hover:text-white'
             }`}
-            title="Manage local MLX Self-LoRA neural weights"
+            title={
+              neocortexLive?.snapshotId
+                ? `Active local MLX weights: ${neocortexLive.snapshotId}`
+                : 'Manage local MLX Self-LoRA neural weights'
+            }
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                 neocortexLive?.running && neocortexLive?.enabled
                   ? 'bg-emerald-400 animate-pulse'
                   : 'bg-white/30'
@@ -455,7 +459,7 @@ export default function AskChat() {
             />
             <span className="hidden md:inline">
               {neocortexLive?.running && neocortexLive?.enabled
-                ? `Neocortex · ${neocortexLive.snapshotId || 'Local'}`
+                ? `Local ${neocortexLive.snapshotId?.match(/v\d+/i)?.[0] || 'MLX'}`
                 : 'Neocortex'}
             </span>
           </Link>
