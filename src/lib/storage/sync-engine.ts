@@ -13,6 +13,26 @@ export interface SyncRunResult {
 }
 
 /**
+ * Conflict-safe deterministic Last-Write-Wins resolver for multi-device sync
+ * (iPhone <-> iPad <-> Mac <-> Cloud). Prefers newer timestamp, and on ties keeps
+ * the richer (longer) record so offline edits are never silently truncated.
+ */
+export function resolveEntryConflictLWW<
+  T extends { raw_text?: string; entered_at?: string | null; event_date?: string | null }
+>(localRecord: T | null, remoteRecord: T): { winner: 'local' | 'remote'; record: T } {
+  if (!localRecord) return { winner: 'remote', record: remoteRecord };
+  const localTs = Date.parse(localRecord.entered_at || localRecord.event_date || '') || 0;
+  const remoteTs = Date.parse(remoteRecord.entered_at || remoteRecord.event_date || '') || 0;
+  if (localTs > remoteTs) return { winner: 'local', record: localRecord };
+  if (remoteTs > localTs) return { winner: 'remote', record: remoteRecord };
+  const localLen = (localRecord.raw_text || '').length;
+  const remoteLen = (remoteRecord.raw_text || '').length;
+  return localLen > remoteLen
+    ? { winner: 'local', record: localRecord }
+    : { winner: 'remote', record: remoteRecord };
+}
+
+/**
  * Optional Cloud Sync Engine (Local MemoryStore <-> Supabase).
  * Keeps on-device SQLite/IndexedDB as the fast offline source of truth while
  * replaying queued deltas cleanly when cloud sync is enabled and online.
@@ -106,9 +126,15 @@ export async function pullSupabaseSnapshotToLocal(
   const edges = edgesRes.data || [];
   const facts = factsRes.data || [];
 
+  const existingEntries = await store.listEntries({ limit: 50000 });
+  const localById = new Map(existingEntries.map((e) => [e.id, e]));
+
   for (const e of entries) {
-    await store.upsertEntry(e);
-    await store.saveEmbedding(e.id, computeCompactLocalEmbedding(e.raw_text || ''));
+    const { winner, record } = resolveEntryConflictLWW(localById.get(e.id) || null, e);
+    if (winner === 'remote') {
+      await store.upsertEntry(record);
+      await store.saveEmbedding(record.id, computeCompactLocalEmbedding(record.raw_text || ''));
+    }
   }
   for (const ent of entities) await store.upsertEntity(ent);
   for (const ed of edges) await store.upsertEdge(ed);

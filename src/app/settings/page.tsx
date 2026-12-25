@@ -6,15 +6,24 @@ import Link from 'next/link'
 import { detectNativeCapabilities, type NativeCapabilityReport } from '@/lib/native/os-ai-bridge'
 import {
   checkAndDispatchOfflineNotifications,
+  exportEncryptedExocortexArchive,
   getLocalBrowserStats,
   getLocalConsolidationAudit,
   getStorageMode,
   hydrateBrowserFromCloudVault,
+  importEncryptedExocortexArchive,
+  ingestPassiveMemoriesLocally,
   isLocalFirstMode,
   setStorageMode,
   syncBrowserDeltasToCloud,
   type StorageMode,
 } from '@/lib/local-runtime/local-brain-client'
+import { generateRecoveryKey, type EncryptedExocortexArchive } from '@/lib/crypto/vault-crypto'
+import {
+  extractPhotoMemoryDraft,
+  parseAppleHealthExport,
+  parseIcsCalendarEvents,
+} from '@/lib/importers/passive-importers'
 import type { LocalStoreStats } from '@/lib/storage/memory-store'
 import type { OfflineNotificationPlan } from '@/lib/native/local-notifications'
 
@@ -27,6 +36,11 @@ export default function SettingsPage() {
   const [isHydratingBrowser, setIsHydratingBrowser] = useState(false)
   const [isPushingDeltas, setIsPushingDeltas] = useState(false)
   const [notificationPlan, setNotificationPlan] = useState<OfflineNotificationPlan | null>(null)
+  const [vaultPassphrase, setVaultPassphrase] = useState('')
+  const [generatedKey, setGeneratedKey] = useState<string | null>(null)
+  const [cryptoBusy, setCryptoBusy] = useState(false)
+  const [cryptoStatus, setCryptoStatus] = useState<string | null>(null)
+  const [appleAiStatus, setAppleAiStatus] = useState<{ available: boolean; detail: string; osVersion: string } | null>(null)
   const [info, setInfo] = useState<any>(null)
   const [vaultStatus, setVaultStatus] = useState<any>(null)
   const [isSyncingVault, setIsSyncingVault] = useState(false)
@@ -75,7 +89,99 @@ export default function SettingsPage() {
     detectNativeCapabilities()
       .then(caps => setNativeCaps(caps))
       .catch(() => {})
+
+    if (mode !== 'local') {
+      fetch('/api/native/apple-ai')
+        .then(r => (r.ok ? r.json() : null))
+        .then(d => { if (d) setAppleAiStatus(d) })
+        .catch(() => {})
+    }
   }, [])
+
+  const handleEncryptedExport = async () => {
+    if (vaultPassphrase.trim().length < 6) {
+      setCryptoStatus('Enter a passphrase of at least 6 characters (or click Generate Recovery Key).')
+      return
+    }
+    setCryptoBusy(true)
+    setCryptoStatus(null)
+    try {
+      const archive = await exportEncryptedExocortexArchive(vaultPassphrase.trim())
+      const blob = new Blob([JSON.stringify(archive, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `exocortex-soul-archive-${new Date().toISOString().slice(0, 10)}.exocortex`
+      a.click()
+      URL.revokeObjectURL(url)
+      setCryptoStatus(
+        `Encrypted .exocortex downloaded (AES-256-GCM · ${archive.unencryptedStats.entries} entries, ${archive.unencryptedStats.entities} entities).`
+      )
+    } catch (err: any) {
+      setCryptoStatus('Encryption failed: ' + (err?.message || 'Unknown error'))
+    } finally {
+      setCryptoBusy(false)
+    }
+  }
+
+  const handleEncryptedRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (vaultPassphrase.trim().length < 6) {
+      setCryptoStatus('Enter your vault passphrase first before selecting a .exocortex archive.')
+      e.target.value = ''
+      return
+    }
+    setCryptoBusy(true)
+    setCryptoStatus(null)
+    try {
+      const parsed = JSON.parse(await file.text()) as EncryptedExocortexArchive
+      const counts = await importEncryptedExocortexArchive(parsed, vaultPassphrase.trim())
+      const st = await getLocalBrowserStats()
+      setBrowserStats(st)
+      setCryptoStatus(
+        `Decrypted & restored ${counts.entries} entries, ${counts.entities} entities & ${counts.facts} facts into on-device vault.`
+      )
+    } catch (err: any) {
+      setCryptoStatus(err?.message || 'Decryption failed — check passphrase.')
+    } finally {
+      setCryptoBusy(false)
+      e.target.value = ''
+    }
+  }
+
+  const handlePassiveDropUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || [])
+    if (files.length === 0) return
+    setCryptoBusy(true)
+    setCryptoStatus(null)
+    try {
+      const items = []
+      for (const f of files) {
+        const lower = f.name.toLowerCase()
+        if (lower.endsWith('.xml')) {
+          const parsed = parseAppleHealthExport(await f.text())
+          items.push(...parsed.memories)
+        } else if (lower.endsWith('.ics')) {
+          const parsed = parseIcsCalendarEvents(await f.text())
+          items.push(...parsed.memories)
+        } else if (f.type.startsWith('image/')) {
+          items.push(await extractPhotoMemoryDraft(f))
+        }
+      }
+      const res = await ingestPassiveMemoriesLocally(items)
+      const st = await getLocalBrowserStats()
+      setBrowserStats(st)
+      setCryptoStatus(
+        `Passive import wired ${res.imported} memories (${res.totalClaims} atomic claims, ${res.skippedDuplicates} duplicates skipped) directly into on-device brain.`
+      )
+    } catch (err: any) {
+      setCryptoStatus('Passive import failed: ' + (err?.message || 'Unsupported file'))
+    } finally {
+      setCryptoBusy(false)
+      e.target.value = ''
+    }
+  }
 
   const handleToggleStorageMode = async (next: StorageMode) => {
     setStorageMode(next)
@@ -825,7 +931,9 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <span className="block text-white/35 uppercase">OS-AI Bridge</span>
-                  <span className="text-emerald-300">{nativeCaps.osAiBackend}</span>
+                  <span className="text-emerald-300">
+                    {appleAiStatus?.available ? 'apple_foundation_models' : nativeCaps.osAiBackend}
+                  </span>
                 </div>
                 <div>
                   <span className="block text-white/35 uppercase">Local Engine</span>
@@ -837,6 +945,86 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
+          </section>
+
+          {/* Zero-Knowledge .exocortex Vault & Passive Life Importers */}
+          <section className="bg-[#12121c] border border-violet-500/25 rounded-2xl p-6 shadow-lg space-y-4">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-violet-300 font-semibold">
+                Zero-Knowledge Vault (.exocortex) &amp; Passive Life Importers
+              </h2>
+              <Link
+                href="/?onboarding=1"
+                className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-400/35 transition-colors"
+              >
+                ✦ 60-Second Guided Setup
+              </Link>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  value={vaultPassphrase}
+                  onChange={e => setVaultPassphrase(e.target.value)}
+                  placeholder="AES-256-GCM passphrase (never leaves device)"
+                  className="flex-1 rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs font-mono text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const k = generateRecoveryKey()
+                    setGeneratedKey(k)
+                    setVaultPassphrase(k)
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-mono text-cyan-200 shrink-0"
+                >
+                  Generate Key
+                </button>
+              </div>
+
+              {generatedKey && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] font-mono text-amber-200 break-all">
+                  Recovery Key: <strong>{generatedKey}</strong>
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleEncryptedExport}
+                  disabled={cryptoBusy}
+                  className="px-3.5 py-2 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/35 text-violet-200 font-mono text-xs disabled:opacity-50"
+                >
+                  Export Encrypted .exocortex
+                </button>
+                <label className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/85 font-mono text-xs cursor-pointer">
+                  Restore .exocortex
+                  <input
+                    type="file"
+                    accept=".exocortex,.json"
+                    onChange={handleEncryptedRestore}
+                    className="hidden"
+                  />
+                </label>
+                <label className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-200 font-mono text-xs cursor-pointer">
+                  Import Apple Health / .ics / Photos
+                  <input
+                    type="file"
+                    accept=".xml,.ics,image/*"
+                    multiple
+                    onChange={handlePassiveDropUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {cryptoStatus && (
+                <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-400/25 text-xs font-mono text-violet-200">
+                  ✓ {cryptoStatus}
+                </div>
+              )}
+            </div>
           </section>
 
           {/* Preferences */}

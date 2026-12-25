@@ -121,6 +121,14 @@ export default function OnboardingBanner({
           </button>
 
           <Link
+            href="/?onboarding=1"
+            className="px-3.5 py-2.5 rounded-2xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 hover:text-white font-mono text-[11px] tracking-wider transition-all flex items-center justify-center gap-1.5"
+          >
+            <span>✦</span>
+            <span>60s Setup</span>
+          </Link>
+
+          <Link
             href="/import"
             className="px-3.5 py-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/80 hover:text-white font-mono text-[11px] tracking-wider transition-all flex items-center justify-center gap-1.5"
           >

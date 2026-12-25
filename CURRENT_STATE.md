@@ -106,9 +106,17 @@ Validated via [`scripts/test-4month-life-simulation.ts`](scripts/test-4month-lif
 
 ---
 
-## 5. Remaining Scope (Intentionally Deferred to Phase 4 — Launch Readiness)
+## 5. Shipped Launch-Readiness Pillars (Zero-Friction Capture · Zero-Knowledge Crypto · 60s Onboarding)
 
-Per explicit product decision, **Phase 4** waits until personal testing and dogfooding validate daily UX:
-1. **Zero-Knowledge Client-Side E2E Encryption**: AES-256-GCM envelope encryption with Argon2id passphrase / Apple Keychain / Android Keystore key wrapping before syncing `sync_outbox` deltas to cloud storage.
-2. **Encrypted Single-File `.exocortex` Soul Archive**: Signed, encrypted, self-contained SQLite + metadata bundle for multi-decade portability.
-3. **App Store & Play Store Distribution**: Xcode signing, Apple Foundation Models entitlement review, TestFlight / Play Internal Track betas, privacy nutrition labels, and macOS notarized `.dmg`.
+- **Zero-Friction Daily Capture (`src/components/add/InstantVoiceMic.tsx`, `src/lib/importers/passive-importers.ts`):**
+  - 1-tap zero-API-key Web Speech dictation right inside Quick-Add and 60s Onboarding.
+  - Pure on-device passive life importers: **Apple Health `export.xml`** (body mass checkpoints, workouts, notable sleep), **Calendar `.ics`** (multi-day trips & milestones with standup noise filtering), and **Photo EXIF** (zero-dependency JPEG byte header capture-date reader).
+  - Share Sheet & macOS `⌥Space` quick-capture deep-link handler (`/?capture=...` + Tauri `exocortex://quick-capture`).
+- **Zero-Knowledge Client-Side Vault Encryption & Live Apple AI (`src/lib/crypto/vault-crypto.ts`, `src/app/api/native/apple-ai/route.ts`):**
+  - WebCrypto **PBKDF2-SHA256 (310,000 rounds) + AES-256-GCM** single-file portable `.exocortex` Soul Archive export/restore + sync envelope encryption + 256-bit recovery key generator (`10/10` crypto, tamper-rejection, importer & LWW conflict-resolution tests passing via `scripts/test-launch-readiness.ts`).
+  - Live macOS Apple FoundationModels endpoint (`GET/POST /api/native/apple-ai`) automatically wired into `/api/ask` fallback (guarded by Stage 4 Fact-Verification Shield).
+- **First-60-Seconds Magic Onboarding (`src/components/onboarding/MagicOnboardingModal.tsx`):**
+  - 3-step guided setup (`/?onboarding=1` & `/settings`): Privacy Mode → 30s Spoken/Passive/ChatGPT Seed with live zero-hallucination claim preview → Optional AES-256-GCM Recovery Key & `.exocortex` Soul Archive.
+
+### Remaining Scope (App Store Submission — Post-Dogfooding)
+- Xcode & Google Play Store release signing, TestFlight / Play Internal Track beta packaging, privacy nutrition labels, and public marketing/distribution.

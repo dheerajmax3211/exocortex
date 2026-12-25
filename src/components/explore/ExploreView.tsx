@@ -16,6 +16,7 @@ import TemporalScrubber from './TemporalScrubber'
 import QuickSparDrawer from './QuickSparDrawer'
 import OnboardingBanner from './OnboardingBanner'
 import AddMemorySheet from '@/components/add/AddMemorySheet'
+import MagicOnboardingModal from '@/components/onboarding/MagicOnboardingModal'
 import LobeTelemetryCard, { LobeNodeItem } from './LobeTelemetryCard'
 import ReliveStoryBar from './ReliveStoryBar'
 import BrainDropzone from './BrainDropzone'
@@ -42,6 +43,8 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   const [isBriefingOpen, setIsBriefingOpen] = useState(false)
   const [isQuickSparOpen, setIsQuickSparOpen] = useState(false)
   const [isAddMemoryOpen, setIsAddMemoryOpen] = useState(false)
+  const [captureInitialText, setCaptureInitialText] = useState('')
+  const [isMagicOnboardingOpen, setIsMagicOnboardingOpen] = useState(false)
   const [isWebClipperOpen, setIsWebClipperOpen] = useState(false)
   const [showLenses, setShowLenses] = useState(false)
   const [showTimeline, setShowTimeline] = useState(false)
@@ -74,6 +77,40 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
   const [cameraAngles, setCameraAngles] = useState<CameraAngles>({ yawDeg: 0, pitchDeg: 0 })
 
+  // Deep-link capture (/?capture=...), onboarding (/?onboarding=1), and macOS Tauri Option+Space quick-capture
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const cap = params.get('capture')
+    if (cap) {
+      setCaptureInitialText(cap)
+      setIsAddMemoryOpen(true)
+    }
+    if (params.get('onboarding') === '1') {
+      setIsMagicOnboardingOpen(true)
+    }
+    const onQuickCapture = () => {
+      setIsAddMemoryOpen(true)
+    }
+    window.addEventListener('exocortex://quick-capture', onQuickCapture)
+
+    // Wire native Tauri event listener if running inside compiled macOS desktop shell
+    const tauriListen = (window as any)?.__TAURI__?.event?.listen
+    let unlistenPromise: Promise<() => void> | null = null
+    if (typeof tauriListen === 'function') {
+      unlistenPromise = tauriListen('exocortex://quick-capture', () => {
+        setIsAddMemoryOpen(true)
+      })
+    }
+
+    return () => {
+      window.removeEventListener('exocortex://quick-capture', onQuickCapture)
+      if (unlistenPromise) {
+        unlistenPromise.then((fn) => fn?.()).catch(() => {})
+      }
+    }
+  }, [])
+
   // Live Synaptic Refresh when a memory is saved via FloatingAddButton without full page reload
   useEffect(() => {
     const onGraphUpdated = (e: Event) => {
@@ -98,6 +135,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     isBriefingOpen ||
     isQuickSparOpen ||
     isAddMemoryOpen ||
+    isMagicOnboardingOpen ||
     isWebClipperOpen ||
     Boolean(profileEntityId)
 
@@ -534,9 +572,19 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       {isAddMemoryOpen && (
         <AddMemorySheet
           isOpen={isAddMemoryOpen}
-          onClose={() => setIsAddMemoryOpen(false)}
+          initialText={captureInitialText}
+          onClose={() => {
+            setIsAddMemoryOpen(false)
+            setCaptureInitialText('')
+          }}
         />
       )}
+
+      <MagicOnboardingModal
+        isOpen={isMagicOnboardingOpen}
+        onClose={() => setIsMagicOnboardingOpen(false)}
+        onComplete={() => setGraphRefreshToken(prev => prev + 1)}
+      />
 
       {isWebClipperOpen && (
         <div

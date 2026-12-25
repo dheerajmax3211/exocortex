@@ -76,10 +76,16 @@
 
 ---
 
-## Phase 4 — Zero-Knowledge Encrypted Sync & App Store Launch *(Deferred)*
-- [ ] Client-side AES-256-GCM Vault Encryption (Apple Keychain / Android Keystore / Argon2id recovery phrase).
-- [ ] Portable single-file encrypted `.exocortex` soul archive export/import.
-- [ ] App Store Connect (iOS/iPadOS), Google Play Console (Android), and notarized macOS `.dmg` release.
+## Launch-Readiness Polish (Zero-Friction Capture · Zero-Knowledge Crypto · 60s Onboarding — DONE)
+- [x] Built **1-Tap Zero-Key Voice Dictation** ([`src/components/add/InstantVoiceMic.tsx`](src/components/add/InstantVoiceMic.tsx)) + `/?capture=...` & macOS Tauri `⌥Space` (`exocortex://quick-capture`) deep-link quick capture.
+- [x] Built **100% On-Device Passive Life Importers** ([`src/lib/importers/passive-importers.ts`](src/lib/importers/passive-importers.ts)): Apple Health `export.xml` (weight/workouts/sleep), Calendar `.ics` (multi-day trips + standup filter), and zero-dependency Photo EXIF capture-date reader.
+- [x] Built **Zero-Knowledge Client-Side Vault Crypto** ([`src/lib/crypto/vault-crypto.ts`](src/lib/crypto/vault-crypto.ts)): WebCrypto PBKDF2-SHA256 (310k rounds) + AES-256-GCM `.exocortex` Soul Archive export/restore + sync payload envelopes + 256-bit recovery key generator + conflict-safe Last-Write-Wins multi-device sync (`resolveEntryConflictLWW`).
+- [x] Wired live **Apple FoundationModels** server/desktop bridge ([`src/app/api/native/apple-ai/route.ts`](src/app/api/native/apple-ai/route.ts)) into `/api/ask` fallback (guarded by Stage 4 Fact-Verification Shield).
+- [x] Built **60-Second Magic Onboarding** ([`src/components/onboarding/MagicOnboardingModal.tsx`](src/components/onboarding/MagicOnboardingModal.tsx)) and wired `.exocortex` Vault + Passive Importers into `/settings` and `/?onboarding=1`.
+- [x] Verified **`10/10`** assertions in [`scripts/test-launch-readiness.ts`](scripts/test-launch-readiness.ts) (crypto, tamper detection, Apple Health → Symbolic Solver math, `.ics`, Photo EXIF, LWW sync).
+
+## Phase 4 — App Store & Play Store Submission *(Post-1-Month Dogfooding)*
+- [ ] App Store Connect (iOS/iPadOS), Google Play Console (Android), TestFlight beta, and notarized macOS `.dmg` public release.
 
 ---
 

@@ -665,7 +665,23 @@ ${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlo
               emit({ type: 'delta', text: trailing });
             }
           } catch (llmError: any) {
-            console.warn('[ask] Streaming LLM unavailable, streaming GraphRAG fallback:', llmError?.message || llmError);
+            console.warn('[ask] Streaming LLM unavailable, trying Apple FoundationModels / GraphRAG fallback:', llmError?.message || llmError);
+            if (!finalContent.trim() && !imageUrl) {
+              try {
+                const { callAppleFoundationModels } = await import('@/lib/server/apple-intelligence');
+                const appleRes = await callAppleFoundationModels({
+                  systemPrompt: localNeocortexSystemPrompt,
+                  userPrompt: latestUserMessage,
+                  timeoutMs: 8000,
+                });
+                if (appleRes.ok && appleRes.text) {
+                  finalContent = appleRes.text;
+                  streamTextInChunks(appleRes.text, emit);
+                }
+              } catch {
+                // Fall through cleanly to deterministic GraphRAG composer
+              }
+            }
             if (!finalContent.trim()) {
               const fallbackText = await buildDeterministicGraphRAGFallback(
                 supabase,

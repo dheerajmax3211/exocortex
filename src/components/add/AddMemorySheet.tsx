@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import ReviewSheet from './ReviewSheet'
 import { AudioRecorder } from './AudioRecorder'
+import InstantVoiceMic from './InstantVoiceMic'
 import { subscribeMicVerified } from '@/lib/voice-support'
 import {
   ingestMemoryLocally,
@@ -14,10 +15,12 @@ import {
 interface AddMemorySheetProps {
   isOpen: boolean
   onClose: () => void
+  initialText?: string
 }
 
-export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps) {
-  const [text, setText] = useState('')
+export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: AddMemorySheetProps) {
+  const [text, setText] = useState(initialText)
+  const [interimVoice, setInterimVoice] = useState('')
   const [micVerified, setMicVerified] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [showReview, setShowReview] = useState(false)
@@ -64,6 +67,12 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
     }, 320)
     return () => clearTimeout(timer)
   }, [text, isOpen])
+
+  useEffect(() => {
+    if (isOpen && initialText) {
+      setText(initialText)
+    }
+  }, [isOpen, initialText])
 
   useEffect(() => {
     if (isOpen && textareaRef.current && !showReview) {
@@ -270,14 +279,27 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
           </div>
         )}
 
-        <div className={`flex items-center ${micVerified ? 'justify-between' : 'justify-end'} mt-auto pt-4 border-t border-[var(--border)]`}>
-          {micVerified && (
-            <AudioRecorder
-              onTranscription={(transcript) => setText(prev => prev ? `${prev} ${transcript}` : transcript)}
-              isProcessing={isProcessing}
-              onUnavailable={() => setMicVerified(false)}
+        {interimVoice && (
+          <div className="px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-xs font-mono text-cyan-200/80 italic">
+            🎙 {interimVoice}…
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 flex-wrap mt-auto pt-4 border-t border-[var(--border)]">
+          <div className="flex items-center gap-2">
+            <InstantVoiceMic
+              onTranscript={(chunk) => setText(prev => prev ? `${prev.trim()} ${chunk}` : chunk)}
+              onInterim={setInterimVoice}
+              disabled={isProcessing}
             />
-          )}
+            {micVerified && !isLocalFirstMode() && (
+              <AudioRecorder
+                onTranscription={(transcript) => setText(prev => prev ? `${prev} ${transcript}` : transcript)}
+                isProcessing={isProcessing}
+                onUnavailable={() => setMicVerified(false)}
+              />
+            )}
+          </div>
 
           <button
             onClick={handleSubmit}

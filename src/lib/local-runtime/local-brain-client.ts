@@ -30,6 +30,12 @@ import {
   phraseEvidenceWithBestLocalRuntime,
   type OfflineNotificationPlan,
 } from '@/lib/native';
+import {
+  decryptVaultSnapshot,
+  encryptVaultSnapshot,
+  type EncryptedExocortexArchive,
+} from '@/lib/crypto/vault-crypto';
+import type { PassiveImportMemory } from '@/lib/importers/passive-importers';
 
 export type StorageMode = 'local' | 'cloud';
 
@@ -911,3 +917,72 @@ export async function checkAndDispatchOfflineNotifications(opts?: {
 
   return { plan, dispatchedCount };
 }
+
+/**
+ * Bulk-imports passive life memories (Apple Health, Calendar .ics, Photo EXIF, or ChatGPT/Claude
+ * distilled memories) directly into on-device IndexedDB with zero server/API-key requirement.
+ */
+export async function ingestPassiveMemoriesLocally(
+  items: Array<Pick<PassiveImportMemory, 'eventDate' | 'text' | 'source'> | { eventDate: string; text: string; source?: string }>
+): Promise<{ imported: number; skippedDuplicates: number; totalClaims: number }> {
+  const store = await getBrowserBrainStore();
+  const existing = await store.listEntries({ limit: 50000 });
+  const existingHashes = new Set(
+    existing.map((e) => `${(e.event_date || '').slice(0, 10)}|${e.raw_text.trim().slice(0, 80).toLowerCase()}`)
+  );
+
+  let imported = 0;
+  let skippedDuplicates = 0;
+  let totalClaims = 0;
+
+  for (const item of items) {
+    const cleanText = (item.text || '').trim();
+    if (cleanText.length < 10) continue;
+    const key = `${(item.eventDate || '').slice(0, 10)}|${cleanText.slice(0, 80).toLowerCase()}`;
+    if (existingHashes.has(key)) {
+      skippedDuplicates++;
+      continue;
+    }
+    existingHashes.add(key);
+    const res = await ingestMemoryLocally(cleanText, {
+      eventDate: item.eventDate,
+      source: item.source || 'passive_import',
+    });
+    imported++;
+    totalClaims += res.claimsCount;
+  }
+
+  return { imported, skippedDuplicates, totalClaims };
+}
+
+/**
+ * Exports the user's complete local brain as a Zero-Knowledge AES-256-GCM `.exocortex` archive.
+ */
+export async function exportEncryptedExocortexArchive(
+  passphrase: string
+): Promise<EncryptedExocortexArchive> {
+  const store = await getBrowserBrainStore();
+  const snapshot = await store.exportPortableSnapshot(getLocalUserName());
+  return encryptVaultSnapshot(snapshot, passphrase);
+}
+
+/**
+ * Decrypts and restores a Zero-Knowledge `.exocortex` archive directly into local IndexedDB.
+ */
+export async function importEncryptedExocortexArchive(
+  archive: EncryptedExocortexArchive,
+  passphrase: string
+): Promise<{ entries: number; entities: number; edges: number; facts: number }> {
+  const snapshot = await decryptVaultSnapshot(archive, passphrase);
+  const store = await getBrowserBrainStore();
+  if (snapshot.userName) setLocalUserName(snapshot.userName);
+  const counts = await store.importPortableSnapshot(snapshot);
+  for (const e of snapshot.entries || []) {
+    await store.saveEmbedding(e.id, computeCompactLocalEmbedding(e.raw_text || ''));
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('vb:graph-updated', { detail: { source: 'encrypted_restore' } }));
+  }
+  return counts;
+}
+
