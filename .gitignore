@@ -55,3 +55,9 @@ brag-output/composition/assets/clips/
 # Local Neocortex private MLX runtime, training corpora & personal LoRA weight snapshots
 /.neocortex/
 *.safetensors
+
+# Local-first SQLite exocortex vaults & temporary simulation stores
+/.exocortex/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

@@ -434,11 +434,15 @@ export async function POST(req: Request) {
       ? `Tone/Perspective: Speak strictly in first-person ("I", "my") as if you are the user directly recalling your own memories (e.g. "I had pizza at...", "I visited...", "I watched...").`
       : `Tone/Perspective: Speak in second-person ("You", "your") describing the user's recorded memories (e.g. "You went to...", "You watched...").`;
 
-    // 3. Ultra-fast Single-Shot Hybrid GraphRAG pre-fetch (<50ms)
+    // 3. Ultra-fast Single-Shot Hybrid GraphRAG + Neuro-Symbolic Core pre-fetch (<50ms)
     const { executeHybridGraphRAG, formatGraphRAGContext } = await import('@/lib/graphrag');
     const { getOrRefreshMindState } = await import('@/lib/subconscious-engine');
     const { getOrCreateMeEntity } = await import('@/lib/db');
     const { computeAndCacheFingerprint } = await import('@/lib/server/fingerprint');
+    const {
+      solveQuerySymbolically,
+      verifyResponseAgainstEvidence,
+    } = await import('@/lib/neuro-symbolic');
     const {
       getServerStatus,
       NEOCORTEX_DEFAULT_URL,
@@ -446,12 +450,95 @@ export async function POST(req: Request) {
       callNeocortexChat,
     } = await import('@/lib/server/neocortex-manager');
 
-    const [ragResult, mindState, me, fingerprint] = await Promise.all([
+    const [ragResult, mindState, me, fingerprint, allEntriesRes, allEntitiesRes, allFactsRes] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
       getOrRefreshMindState(supabase, user.id).catch(() => null),
       getOrCreateMeEntity(supabase, user.id),
       computeAndCacheFingerprint(supabase, user.id).catch(() => null),
+      supabase
+        .from('entries')
+        .select('id, raw_text, event_date, entered_at')
+        .eq('user_id', user.id)
+        .order('entered_at', { ascending: true })
+        .limit(500),
+      supabase
+        .from('entities')
+        .select('id, name, type, summary, props')
+        .eq('user_id', user.id)
+        .is('deleted_at', null)
+        .limit(500),
+      supabase
+        .from('facts')
+        .select('id, entity_id, key, value, valid_from, entry_id')
+        .eq('user_id', user.id)
+        .is('invalidated_at', null)
+        .limit(800),
     ]);
+
+    const userName = me?.name || 'User';
+
+    // Stage 1 & 2: Deterministic Neuro-Symbolic Solver + Hard Abstention Gate (0% Hallucination, 0 API Keys!)
+    const symbolicResult = !imageUrl
+      ? solveQuerySymbolically({
+          query: latestUserMessage,
+          entries: allEntriesRes.data || [],
+          entities: allEntitiesRes.data || [],
+          facts: allFactsRes.data || [],
+          userName,
+          speakAsMe: speak_as_me,
+        })
+      : null;
+
+    if (symbolicResult && (symbolicResult.solved || symbolicResult.abstained)) {
+      const verifiedContent = symbolicResult.answer.trim();
+      const citations = extractDateCitations(verifiedContent);
+      const entityCitations = await resolveEntityCitations(
+        verifiedContent,
+        supabase,
+        user.id,
+        ragResult.seeds,
+        ragResult.neighbors,
+        ragResult.edges
+      );
+      const isNotRecorded = symbolicResult.abstained || computeIsNotRecorded(verifiedContent);
+      const verificationPayload = {
+        verified: true,
+        source: symbolicResult.abstained ? 'abstained' : 'symbolic',
+        receiptCount: symbolicResult.evidence.receipts.length,
+        violationsCount: 0,
+        receipts: symbolicResult.evidence.receipts.slice(0, 5),
+      };
+
+      if (shouldStream) {
+        return createSSEResponse(async emit => {
+          streamTextInChunks(verifiedContent, emit);
+          emit({
+            type: 'done',
+            content: verifiedContent,
+            answer: verifiedContent,
+            citations,
+            entityCitations,
+            isNotRecorded,
+            neocortex: null,
+            verification: verificationPayload,
+          });
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          content: verifiedContent,
+          answer: verifiedContent,
+          toolCalls: [],
+          citations,
+          entityCitations,
+          isNotRecorded,
+          neocortex: null,
+          verification: verificationPayload,
+        }),
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     const neocortexPref = (me?.props as any)?.neocortex;
     const neocortexUrl =
@@ -482,8 +569,6 @@ export async function POST(req: Request) {
     const vectorsSummary = mindState?.vectors
       ? `CURRENT LIFE VECTORS (0-100): Career=${mindState.vectors.career_score}%, Finance=${mindState.vectors.finance_score}%, Fitness=${mindState.vectors.fitness_score}%, Execution=${mindState.vectors.execution_score}%, Mindset=${mindState.vectors.mindset_score}%`
       : '';
-
-    const userName = me?.name || 'User';
 
     const systemPrompt = `You are ${userName}'s Exocortex — their personal living memory brain and inner voice.
 Current Date/Time (IST): ${currentIst} (${currentDay}).
@@ -614,6 +699,25 @@ ${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlo
         }
 
         finalContent = stripReasoningAndDSML(finalContent).trim();
+
+        // Stage 4: Post-Generation Fact-Verification Shield (catches invented dates/numbers/JSON leaks!)
+        let verificationPayload: any = null;
+        if (symbolicResult) {
+          const vReport = verifyResponseAgainstEvidence({
+            draftText: finalContent,
+            evidence: symbolicResult.evidence,
+            symbolicFallback: symbolicResult,
+          });
+          finalContent = vReport.finalAnswer;
+          verificationPayload = {
+            verified: vReport.verified,
+            source: vReport.source,
+            receiptCount: vReport.receiptCount,
+            violationsCount: vReport.violations.length,
+            receipts: vReport.receipts.slice(0, 5),
+          };
+        }
+
         const citations = extractDateCitations(finalContent);
         const entityCitations = await resolveEntityCitations(
           finalContent,
@@ -633,6 +737,7 @@ ${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlo
           entityCitations,
           isNotRecorded,
           neocortex: servedByNeocortex ? activeNeocortexMeta : null,
+          verification: verificationPayload,
         });
       });
     }
@@ -691,6 +796,24 @@ ${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlo
       }
     }
 
+    // Stage 4: Post-Generation Fact-Verification Shield (Non-Streaming)
+    let verificationPayload: any = null;
+    if (symbolicResult) {
+      const vReport = verifyResponseAgainstEvidence({
+        draftText: finalContent,
+        evidence: symbolicResult.evidence,
+        symbolicFallback: symbolicResult,
+      });
+      finalContent = vReport.finalAnswer;
+      verificationPayload = {
+        verified: vReport.verified,
+        source: vReport.source,
+        receiptCount: vReport.receiptCount,
+        violationsCount: vReport.violations.length,
+        receipts: vReport.receipts.slice(0, 5),
+      };
+    }
+
     const citations = extractDateCitations(finalContent);
     const entityCitations = await resolveEntityCitations(
       finalContent,
@@ -711,6 +834,7 @@ ${compactRagContext ? `MEMORIES:\n${compactRagContext}` : fingerprint?.promptBlo
         entityCitations,
         isNotRecorded,
         neocortex: servedByNeocortex ? activeNeocortexMeta : null,
+        verification: verificationPayload,
       }),
       {
         headers: { 'Content-Type': 'application/json' }

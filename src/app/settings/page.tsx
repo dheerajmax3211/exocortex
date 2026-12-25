@@ -3,12 +3,20 @@
 import React, { useState, useEffect } from 'react'
 import Navigation from '@/components/ui/Navigation'
 import Link from 'next/link'
+import { detectNativeCapabilities, type NativeCapabilityReport } from '@/lib/native/os-ai-bridge'
 
 export default function SettingsPage() {
   const [speakAsMe, setSpeakAsMe] = useState(false)
   const [autoSave, setAutoSave] = useState(true)
   const [theme, setTheme] = useState('dark')
   const [info, setInfo] = useState<any>(null)
+  const [vaultStatus, setVaultStatus] = useState<any>(null)
+  const [isSyncingVault, setIsSyncingVault] = useState(false)
+  const [vaultMessage, setVaultMessage] = useState<string | null>(null)
+  const [consolidationReport, setConsolidationReport] = useState<any>(null)
+  const [isAuditingConsolidation, setIsAuditingConsolidation] = useState(false)
+  const [isDeduplicating, setIsDeduplicating] = useState(false)
+  const [nativeCaps, setNativeCaps] = useState<NativeCapabilityReport | null>(null)
   const [isReprocessing, setIsReprocessing] = useState(false)
   const [reprocessStatus, setReprocessStatus] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState(false)
@@ -32,7 +40,98 @@ export default function SettingsPage() {
       .then(res => res.json())
       .then(data => setInfo(data))
       .catch(() => {})
+
+    fetch('/api/local-vault')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (data) setVaultStatus(data) })
+      .catch(() => {})
+
+    detectNativeCapabilities()
+      .then(caps => setNativeCaps(caps))
+      .catch(() => {})
   }, [])
+
+  const handleSyncVaultPull = async () => {
+    setIsSyncingVault(true)
+    setVaultMessage(null)
+    try {
+      const res = await fetch('/api/local-vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pull' }),
+      })
+      const data = await res.json()
+      if (res.ok && data.ok) {
+        setVaultStatus({
+          vaultPath: data.vaultPath,
+          stats: data.stats,
+          lastPullAt: data.lastPullAt,
+        })
+        setVaultMessage(
+          `Synced ${data.pulled.entries} entries, ${data.pulled.entities} entities & ${data.pulled.facts} facts into on-device SQLite (${(data.stats.bytesOnDisk / 1024).toFixed(1)} KB).`
+        )
+      } else {
+        setVaultMessage('Sync error: ' + (data.error || 'Unknown error'))
+      }
+    } catch (err: any) {
+      setVaultMessage('Sync failed: ' + (err?.message || 'Network error'))
+    } finally {
+      setIsSyncingVault(false)
+    }
+  }
+
+  const handlePortableVaultExport = async () => {
+    setIsExporting(true)
+    try {
+      const res = await fetch('/api/local-vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'export' }),
+      })
+      if (res.ok) {
+        const blob = await res.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `exocortex-portable-vault-${new Date().toISOString().slice(0, 10)}.json`
+        a.click()
+        window.URL.revokeObjectURL(url)
+      }
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  const handleConsolidationDryRun = async () => {
+    setIsAuditingConsolidation(true)
+    try {
+      const res = await fetch('/api/consolidate')
+      const data = await res.json()
+      if (res.ok && data.report) {
+        setConsolidationReport(data)
+      }
+    } finally {
+      setIsAuditingConsolidation(false)
+    }
+  }
+
+  const handleConsolidationDedupe = async () => {
+    setIsDeduplicating(true)
+    try {
+      const res = await fetch('/api/consolidate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dedupe', confirm: true }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setVaultMessage(`Merged ${data.duplicateGroupsMerged} duplicate group(s) (${data.removedEntries} redundant entries removed cleanly).`)
+        await handleConsolidationDryRun()
+      }
+    } finally {
+      setIsDeduplicating(false)
+    }
+  }
 
   const handleTestLlm = async () => {
     setIsTestingLlm(true)
@@ -408,6 +507,146 @@ export default function SettingsPage() {
               </div>
             ) : (
               <div className="h-20 animate-pulse bg-white/5 rounded-lg" />
+            )}
+          </section>
+
+          {/* Local-First SQLite Vault & Neuro-Symbolic Hygiene */}
+          <section className="bg-[#12121c] border border-cyan-500/20 rounded-2xl p-6 shadow-lg space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold">
+                Local-First SQLite Vault &amp; Episode Hygiene
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                ZERO-API-KEY READY
+              </span>
+            </div>
+
+            {vaultStatus?.stats ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center font-mono">
+                <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                  <div className="text-base text-white">{vaultStatus.stats.entries}</div>
+                  <div className="text-[10px] text-white/45">SQLite Entries</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                  <div className="text-base text-white">{vaultStatus.stats.entities}</div>
+                  <div className="text-[10px] text-white/45">Entities</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                  <div className="text-base text-white">{vaultStatus.stats.embeddings}</div>
+                  <div className="text-[10px] text-white/45">Local Vectors</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+                  <div className="text-base text-cyan-300">
+                    {vaultStatus.stats.bytesOnDisk > 0
+                      ? `${(vaultStatus.stats.bytesOnDisk / 1024).toFixed(0)} KB`
+                      : '0 KB'}
+                  </div>
+                  <div className="text-[10px] text-white/45">On-Disk Size</div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-white/55">
+                Sync your memories into a local SQLite + FTS5 + float32 vault for sub-25ms offline recall and portable backups.
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleSyncVaultPull}
+                disabled={isSyncingVault}
+                className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-cyan-200 font-mono text-xs transition-colors disabled:opacity-50"
+              >
+                {isSyncingVault ? 'Syncing SQLite…' : 'Sync to Local SQLite'}
+              </button>
+              <button
+                type="button"
+                onClick={handlePortableVaultExport}
+                disabled={isExporting}
+                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-white/85 font-mono text-xs transition-colors disabled:opacity-50"
+              >
+                Export Portable Snapshot
+              </button>
+              <button
+                type="button"
+                onClick={handleConsolidationDryRun}
+                disabled={isAuditingConsolidation}
+                className="px-3.5 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-violet-200 font-mono text-xs transition-colors disabled:opacity-50"
+              >
+                {isAuditingConsolidation ? 'Auditing…' : 'Audit Duplicates & Episodes'}
+              </button>
+            </div>
+
+            {vaultMessage && (
+              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/25 text-xs font-mono text-cyan-200">
+                ✓ {vaultMessage}
+              </div>
+            )}
+
+            {consolidationReport?.report && (
+              <div className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                  <span className="text-white/80">
+                    {consolidationReport.report.totalRawEntries} entries →{' '}
+                    <strong className="text-cyan-300">
+                      {consolidationReport.report.uniqueCanonicalEntries}
+                    </strong>{' '}
+                    canonical ·{' '}
+                    <strong className="text-violet-300">
+                      {(consolidationReport.report.episodes || []).length}
+                    </strong>{' '}
+                    multi-day episodes ·{' '}
+                    <strong className="text-emerald-300">
+                      {consolidationReport.report.claimsCount}
+                    </strong>{' '}
+                    atomic claims
+                  </span>
+                  {consolidationReport.report.duplicateCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleConsolidationDedupe}
+                      disabled={isDeduplicating}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 text-[10px] font-mono disabled:opacity-50"
+                    >
+                      {isDeduplicating
+                        ? 'Merging…'
+                        : `Merge ${consolidationReport.report.duplicateCount} Duplicate(s)`}
+                    </button>
+                  )}
+                </div>
+                {(consolidationReport.report.episodes || []).slice(0, 3).map((ep: any) => (
+                  <div
+                    key={ep.id}
+                    className="flex items-center justify-between text-[11px] text-white/65 border-t border-white/5 pt-1.5"
+                  >
+                    <span className="truncate font-medium text-white/85">{ep.title}</span>
+                    <span className="font-mono text-cyan-300/80 shrink-0 ml-2">
+                      {ep.startDate} → {ep.endDate} ({ep.dayCount}d)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {nativeCaps && (
+              <div className="pt-2 border-t border-white/8 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] font-mono text-white/55">
+                <div>
+                  <span className="block text-white/35 uppercase">Platform</span>
+                  <span className="text-white/85">{nativeCaps.platform}</span>
+                </div>
+                <div>
+                  <span className="block text-white/35 uppercase">OS-AI Bridge</span>
+                  <span className="text-emerald-300">{nativeCaps.osAiBackend}</span>
+                </div>
+                <div>
+                  <span className="block text-white/35 uppercase">Local Engine</span>
+                  <span className="text-white/85">{nativeCaps.sqliteBackend}</span>
+                </div>
+                <div>
+                  <span className="block text-white/35 uppercase">App Footprint</span>
+                  <span className="text-cyan-300">~{nativeCaps.estimatedAppSizeMb} MB (&lt;45 MB)</span>
+                </div>
+              </div>
             )}
           </section>
 

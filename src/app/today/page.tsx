@@ -110,6 +110,12 @@ export default function TodayPage() {
   const [handlingProposalId, setHandlingProposalId] = useState<string | null>(null);
   const [proposalToast, setProposalToast] = useState<string | null>(null);
   const [consolidating, setConsolidating] = useState(false);
+  const [neuroAudit, setNeuroAudit] = useState<{
+    canonicalEpisodes: number;
+    duplicateEntries: number;
+    claimsExtracted: number;
+    arcsCount: number;
+  } | null>(null);
 
   const loadToday = useCallback(async () => {
     try {
@@ -121,6 +127,19 @@ export default function TodayPage() {
       }
       const json = (await res.json()) as TodayPayload;
       setData(json);
+      fetch('/api/consolidate')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((c) => {
+          if (c?.report) {
+            setNeuroAudit({
+              canonicalEpisodes: c.report.episodes?.length || 0,
+              duplicateEntries: c.report.duplicateCount || 0,
+              claimsExtracted: c.report.claimsCount || 0,
+              arcsCount: c.report.arcsCount || 0,
+            });
+          }
+        })
+        .catch(() => {});
     } catch (err: any) {
       setError(err?.message || 'Unable to load Today cognitive briefing');
     } finally {
@@ -614,6 +633,25 @@ export default function TodayPage() {
                     Open Studio &rarr;
                   </Link>
                 </div>
+
+                {neuroAudit && (
+                  <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-cyan-500/8 border border-cyan-400/20 px-3 py-2 text-[11px]">
+                    <div className="text-white/75 font-mono text-[10px]">
+                      <span className="text-cyan-300">{neuroAudit.claimsExtracted}</span> claims ·{' '}
+                      <span className="text-violet-300">{neuroAudit.canonicalEpisodes}</span> episodes ·{' '}
+                      <span className="text-emerald-300">{neuroAudit.arcsCount}</span> life arcs
+                      {neuroAudit.duplicateEntries > 0 && (
+                        <span className="text-amber-300"> · {neuroAudit.duplicateEntries} exact dupes</span>
+                      )}
+                    </div>
+                    <Link
+                      href="/settings"
+                      className="shrink-0 text-[10px] font-mono text-cyan-300 hover:text-cyan-200"
+                    >
+                      Vault &rarr;
+                    </Link>
+                  </div>
+                )}
 
                 {proposalToast && (
                   <div className="mb-3 rounded-xl bg-cyan-500/12 border border-cyan-400/30 px-3 py-2 text-[11px] font-mono text-cyan-200">

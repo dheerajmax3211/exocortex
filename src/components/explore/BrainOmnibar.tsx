@@ -36,6 +36,9 @@ export default function BrainOmnibar({
 }: BrainOmnibarProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<any[]>([]);
+  const [resonance, setResonance] = useState<
+    Array<{ id: string; date: string; excerpt: string; reason: string; kind: string }>
+  >([]);
   const [loadingSearch, setLoadingSearch] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionResult, setActionResult] = useState<{
@@ -52,31 +55,50 @@ export default function BrainOmnibar({
     } else {
       setQuery('');
       setResults([]);
+      setResonance([]);
       setActionResult(null);
       setActionBusy(false);
     }
   }, [isOpen]);
 
   useEffect(() => {
-    if (!query.trim() || detectIntent(query) === 'url') {
+    const trimmedQ = query.trim();
+    const detected = trimmedQ ? detectIntent(trimmedQ) : null;
+    if (!trimmedQ || detected === 'url') {
       setResults([]);
+      setResonance([]);
       return;
     }
 
     const timer = setTimeout(async () => {
       setLoadingSearch(true);
       try {
-        const res = await fetch(`/api/entities?search=${encodeURIComponent(query.trim())}`);
-        if (res.ok) {
-          const data = await res.json();
+        const [entRes, resRes] = await Promise.all([
+          fetch(`/api/entities?search=${encodeURIComponent(trimmedQ)}`),
+          detected === 'memory' && trimmedQ.length >= 16
+            ? fetch('/api/resonate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: trimmedQ, limit: 2 }),
+              })
+            : Promise.resolve(null),
+        ]);
+        if (entRes.ok) {
+          const data = await entRes.json();
           setResults(data.entities || []);
+        }
+        if (resRes && resRes.ok) {
+          const rData = await resRes.json();
+          setResonance(Array.isArray(rData.matches) ? rData.matches : []);
+        } else {
+          setResonance([]);
         }
       } catch (err) {
         console.error('Omnibar search failed:', err);
       } finally {
         setLoadingSearch(false);
       }
-    }, 180);
+    }, 220);
 
     return () => clearTimeout(timer);
   }, [query]);
@@ -270,6 +292,22 @@ export default function BrainOmnibar({
 
         {/* Matching Brain Lobes & Entities */}
         <div className="max-h-72 overflow-y-auto">
+          {resonance.length > 0 && (
+            <div className="p-2.5 border-b border-white/10 bg-cyan-500/[0.05] space-y-1.5">
+              <div className="px-1.5 text-[10px] font-mono uppercase tracking-wider text-cyan-300">
+                ⚡ Resonant Past Memories
+              </div>
+              {resonance.map((r) => (
+                <div key={r.id} className="px-2 py-1.5 rounded-lg bg-black/30 border border-cyan-500/15 text-xs">
+                  <div className="font-mono text-[10px] text-white/45">
+                    [{r.date}] {r.reason}
+                  </div>
+                  <div className="text-white/80 line-clamp-2 mt-0.5">{r.excerpt}</div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {matchingLobes.length > 0 && onSelectLobe && (
             <div className="p-2 border-b border-white/10">
               <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-white/40">

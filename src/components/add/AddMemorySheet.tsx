@@ -20,12 +20,40 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
   const [isPolling, setIsPolling] = useState(false)
   const [pollStep, setPollStep] = useState(0)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [resonanceMatches, setResonanceMatches] = useState<
+    Array<{ id: string; date: string; title: string; excerpt: string; reason: string; kind: string }>
+  >([])
   
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     return subscribeMicVerified(setMicVerified)
   }, [])
+
+  // Live Associative Resonance as the user types a new memory
+  useEffect(() => {
+    const trimmed = text.trim()
+    if (!isOpen || trimmed.length < 16) {
+      setResonanceMatches([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/resonate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: trimmed, limit: 3 }),
+        })
+        if (res.ok) {
+          const data = await res.json()
+          setResonanceMatches(Array.isArray(data.matches) ? data.matches : [])
+        }
+      } catch {
+        // non-blocking associative whisper
+      }
+    }, 320)
+    return () => clearTimeout(timer)
+  }, [text, isOpen])
 
   useEffect(() => {
     if (isOpen && textareaRef.current && !showReview) {
@@ -198,6 +226,25 @@ export default function AddMemorySheet({ isOpen, onClose }: AddMemorySheetProps)
           className="w-full h-40 resize-none bg-transparent border-none outline-none text-xl md:text-2xl font-inter leading-relaxed placeholder-[var(--muted)] text-[var(--foreground)]"
           disabled={isProcessing}
         />
+
+        {resonanceMatches.length > 0 && (
+          <div className="rounded-xl bg-cyan-500/[0.06] border border-cyan-500/20 p-3 space-y-2">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+              <span>⚡</span>
+              <span>Resonant Past Memories</span>
+            </div>
+            <div className="space-y-1.5">
+              {resonanceMatches.map((m) => (
+                <div key={m.id} className="text-xs border-l-2 border-cyan-400/40 pl-2.5">
+                  <div className="font-mono text-[10px] text-white/50">
+                    [{m.date}] {m.reason}
+                  </div>
+                  <div className="text-white/80 line-clamp-2">{m.excerpt}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {errorMessage && (
           <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">

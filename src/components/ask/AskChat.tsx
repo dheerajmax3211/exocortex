@@ -11,6 +11,22 @@ import {
 } from '@/lib/voice-support';
 import type { CognitiveFingerprint } from '@/lib/cognitive-memory';
 
+interface VerificationReceipt {
+  id: string;
+  date: string;
+  title: string;
+  quote: string;
+  kind: string;
+}
+
+interface MessageVerification {
+  verified: boolean;
+  source: 'symbolic' | 'verified_neural' | 'repaired_by_shield' | 'abstained' | 'deterministic_composer';
+  receiptCount: number;
+  violationsCount: number;
+  receipts?: VerificationReceipt[];
+}
+
 interface Message {
   id: string;
   role: 'user' | 'assistant';
@@ -20,6 +36,7 @@ interface Message {
   entityCitations?: EntityCitation[];
   isNotRecorded?: boolean;
   neocortex?: { active: boolean; snapshotId: string; baseModel: string } | null;
+  verification?: MessageVerification | null;
 }
 
 export default function AskChat() {
@@ -35,6 +52,7 @@ export default function AskChat() {
   const [showFingerprint, setShowFingerprint] = useState(false);
   const [fingerprint, setFingerprint] = useState<CognitiveFingerprint | null>(null);
   const [loadingFingerprint, setLoadingFingerprint] = useState(false);
+  const [expandedReceiptsId, setExpandedReceiptsId] = useState<string | null>(null);
   const [neocortexLive, setNeocortexLive] = useState<{
     running: boolean;
     enabled: boolean;
@@ -324,6 +342,7 @@ export default function AskChat() {
                 : [];
               const isNotRecorded = Boolean(payload.isNotRecorded);
               const neocortexMeta = payload.neocortex || null;
+              const verificationMeta = payload.verification || null;
 
               streamedContent = finalContent;
               setMessages((prev) =>
@@ -336,6 +355,7 @@ export default function AskChat() {
                         entityCitations,
                         isNotRecorded,
                         neocortex: neocortexMeta,
+                        verification: verificationMeta,
                       }
                     : m
                 )
@@ -378,6 +398,7 @@ export default function AskChat() {
           entityCitations: Array.isArray(data.entityCitations) ? data.entityCitations : [],
           isNotRecorded: Boolean(data.isNotRecorded),
           neocortex: data.neocortex || null,
+          verification: data.verification || null,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       }
@@ -630,13 +651,68 @@ export default function AskChat() {
                   )}
                 </div>
 
-                {/* Local Neocortex Weight Badge */}
-                {msg.role === 'assistant' && msg.neocortex?.active && (
-                  <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    <span>Local Neocortex Weights · {msg.neocortex.snapshotId}</span>
+                {/* Verification Shield & Local Neocortex Badges */}
+                {msg.role === 'assistant' && (msg.neocortex?.active || msg.verification) && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {msg.verification && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedReceiptsId((cur) => (cur === msg.id ? null : msg.id))
+                        }
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono border transition-colors ${
+                          msg.verification.source === 'abstained'
+                            ? 'bg-slate-500/15 border-slate-400/30 text-slate-300'
+                            : msg.verification.source === 'repaired_by_shield'
+                              ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
+                              : 'bg-cyan-500/12 border-cyan-400/35 text-cyan-200 hover:bg-cyan-500/20'
+                        }`}
+                        title="Click to inspect exact verbatim memory receipts"
+                      >
+                        <span>
+                          {msg.verification.source === 'abstained'
+                            ? '○ Honest Abstention'
+                            : msg.verification.source === 'repaired_by_shield'
+                              ? '🛡 Shield Repaired'
+                              : msg.verification.source === 'symbolic'
+                                ? '✓ Exact Symbolic Recall'
+                                : '✓ Fact-Verified'}
+                        </span>
+                        {msg.verification.receiptCount > 0 && (
+                          <span className="text-white/60">
+                            · {msg.verification.receiptCount} {msg.verification.receiptCount === 1 ? 'receipt' : 'receipts'}
+                          </span>
+                        )}
+                      </button>
+                    )}
+
+                    {msg.neocortex?.active && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                        <span>Local Neocortex Weights · {msg.neocortex.snapshotId}</span>
+                      </div>
+                    )}
                   </div>
                 )}
+
+                {msg.role === 'assistant' &&
+                  expandedReceiptsId === msg.id &&
+                  msg.verification?.receipts &&
+                  msg.verification.receipts.length > 0 && (
+                    <div className="mt-2 p-3 rounded-xl bg-black/45 border border-cyan-500/20 space-y-2 text-[11px]">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+                        Verified Source Receipts
+                      </div>
+                      {msg.verification.receipts.map((rc) => (
+                        <div key={rc.id} className="border-l-2 border-cyan-500/40 pl-2.5 space-y-0.5">
+                          <div className="font-mono text-[10px] text-white/50">
+                            [{rc.date}] {rc.title}
+                          </div>
+                          <div className="text-white/80 leading-snug">&ldquo;{rc.quote}&rdquo;</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                 {/* Clickable 3D Entity Citations */}
                 {msg.role === 'assistant' && msg.entityCitations && msg.entityCitations.length > 0 && (

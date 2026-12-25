@@ -1176,9 +1176,17 @@ export function buildCognitiveFingerprint(params: {
       !e.props?.is_category
   );
 
+  const GENERIC_CORE_NOISE = new Set([
+    'database', 'others', 'other', 'karnataka', 'india', 'general', 'misc', 'notes', 'note',
+    'platform', 'platforms', 'software', 'system', 'app', 'apps', 'data', 'items', 'food',
+    'restaurants', 'restaurant', 'hotels', 'hotel', 'places', 'place', 'people', 'events',
+  ]);
+
   const isMeaningfulLeaf = (e: (typeof leafEntities)[number]) =>
     e.type !== 'dish' &&
     e.type !== 'item' &&
+    e.name.trim().length >= 3 &&
+    !GENERIC_CORE_NOISE.has(e.name.trim().toLowerCase()) &&
     !(e.type === 'other' && (degreeMap.get(e.id) || 0) <= 1);
 
   // 1. Core Values & Enduring Pillars (highest degree + recall LTP)
