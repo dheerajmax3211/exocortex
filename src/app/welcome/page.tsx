@@ -4,23 +4,22 @@ import React, { useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
-  AnimatePresence,
   motion,
   useMotionValueEvent,
   useScroll,
+  useSpring,
   useTransform,
 } from 'framer-motion';
 import {
+  ArrowDown,
   ArrowRight,
   ArrowUpRight,
   Check,
-  ChevronDown,
   FileText,
   Lock,
   Mic,
-  ShieldCheck,
+  Search,
   Sparkles,
-  Split,
   Trash2,
   WifiOff,
 } from 'lucide-react';
@@ -32,20 +31,29 @@ const MemoryConstellation3D = dynamic(
   { ssr: false }
 );
 
+const CAPTURE_SENTENCE =
+  'Coffee with Sarah Chen. Revenue hit $62k. Next call Thursday — I promised to send the hiring plan.';
+const ASK_QUESTION = 'What did I promise Sarah before Thursday?';
+
+const WALKTHROUGH_BEATS = [
+  { id: 'start', label: 'Start', stop: 0.0 },
+  { id: 'note', label: 'Note', stop: 0.295 },
+  { id: 'separate', label: 'Separate', stop: 0.48 },
+  { id: 'brief', label: 'Brief', stop: 0.68 },
+  { id: 'ask', label: 'Ask', stop: 0.85 },
+  { id: 'ready', label: 'Go', stop: 0.96 },
+] as const;
+
 type DemoScenarioId = 'client' | 'founder' | 'team' | 'personal';
 
-interface DemoScenario {
+const DEMO_SCENARIOS: Array<{
   id: DemoScenarioId;
   tabLabel: string;
-  badge: string;
   notes: Array<{ id: string; date: string; text: string }>;
-}
-
-const DEMO_SCENARIOS: DemoScenario[] = [
+}> = [
   {
     id: 'client',
     tabLabel: 'Client Call',
-    badge: 'Consulting',
     notes: [
       {
         id: 'd-c1',
@@ -62,7 +70,6 @@ const DEMO_SCENARIOS: DemoScenario[] = [
   {
     id: 'founder',
     tabLabel: 'Investor / Board',
-    badge: 'Founders',
     notes: [
       {
         id: 'd-f1',
@@ -79,7 +86,6 @@ const DEMO_SCENARIOS: DemoScenario[] = [
   {
     id: 'team',
     tabLabel: '1:1 & Hiring',
-    badge: 'Teams',
     notes: [
       {
         id: 'd-t1',
@@ -96,7 +102,6 @@ const DEMO_SCENARIOS: DemoScenario[] = [
   {
     id: 'personal',
     tabLabel: 'Personal & Health',
-    badge: 'Life',
     notes: [
       {
         id: 'd-p1',
@@ -112,97 +117,143 @@ const DEMO_SCENARIOS: DemoScenario[] = [
   },
 ];
 
-const CHAPTERS = [
-  {
-    index: '01',
-    label: 'Capture',
-    title: 'Drop a 30-second thought.',
-    subtitle: 'Speak or type after any conversation. Zero awkward bots joining your room.',
-  },
-  {
-    index: '02',
-    label: 'Isolate',
-    title: 'Two Sarahs never mix.',
-    subtitle: 'Same-first-name contacts stay sealed in separate vaults. Unclear notes wait for your click.',
-  },
-  {
-    index: '03',
-    label: 'Recall',
-    title: 'Every line carries a receipt.',
-    subtitle: 'What you last discussed, every open promise, and exact numeric shifts — linked to your words.',
-  },
-  {
-    index: '04',
-    label: 'Own',
-    title: 'Offline-first. Zero lock-in.',
-    subtitle: 'Runs on your device with no API key. AES-256 backups and 1-click full deletion anytime.',
-  },
-] as const;
-
-const MICRO_FAQS = [
-  {
-    q: 'Does a bot join my Zoom or Google Meet calls?',
-    a: 'Never. You capture a 30-second voice or text note after any call, hallway chat, doctor visit, or dinner.',
-  },
-  {
-    q: 'Do I need an OpenAI or Claude API key?',
-    a: 'No. Brief extraction, promise tracking, numeric deltas, and receipt-backed recall run deterministically offline with zero API keys.',
-  },
-  {
-    q: 'Can I export everything or delete my account anytime?',
-    a: 'Yes — JSON, Obsidian Markdown (.zip), or AES-256-GCM .exocortex vaults anytime, plus 1-click account wipe that cancels Stripe automatically.',
-  },
-];
-
-const SPRING = { type: 'spring' as const, stiffness: 260, damping: 28 };
-
 export default function WelcomeLandingPage() {
-  const [walkthroughStep, setWalkthroughStep] = useState(0);
-  const [inSandbox, setInSandbox] = useState(false);
-  const [inHero, setInHero] = useState(true);
+  const stageTrackRef = useRef<HTMLDivElement>(null);
+
+  // Continuous 0 → 1 progress across the 560vh pinned walkthrough stage
+  const { scrollYProgress } = useScroll({
+    target: stageTrackRef,
+    offset: ['start start', 'end end'],
+  });
+
+  // Silky spring-damped scroll progress so even mouse-wheel ticks scrub like butter!
+  const smooth = useSpring(scrollYProgress, {
+    stiffness: 95,
+    damping: 24,
+    mass: 0.22,
+  });
+
+  // Live reactive text/counter states derived smoothly from scroll progress
+  const [typedCaptureCount, setTypedCaptureCount] = useState(0);
+  const [liveRevenueK, setLiveRevenueK] = useState(45);
+  const [typedAskCount, setTypedAskCount] = useState(0);
+  const [activeBeatIdx, setActiveBeatIdx] = useState(0);
+  const [inWalkthrough, setInWalkthrough] = useState(true);
+
+  // Compact Try-Live Sandbox state (below walkthrough)
   const [activeScenarioId, setActiveScenarioId] = useState<DemoScenarioId>('client');
   const [customNote, setCustomNote] = useState('');
   const [pulseSignal, setPulseSignal] = useState(0);
   const [savingCustom, setSavingCustom] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
-  const [demoPromiseChecked, setDemoPromiseChecked] = useState(false);
 
-  const walkthroughRef = useRef<HTMLDivElement>(null);
-  const sandboxRef = useRef<HTMLDivElement>(null);
+  useMotionValueEvent(smooth, 'change', (p) => {
+    // 1. Scrubbed character typewriter for Scene 2 Capture (0.16 → 0.255)
+    const capT = Math.max(0, Math.min(1, (p - 0.16) / 0.095));
+    const nextCapCount = Math.round(capT * CAPTURE_SENTENCE.length);
+    setTypedCaptureCount((prev) => (prev === nextCapCount ? prev : nextCapCount));
 
-  // Scroll-linked choreography for the sticky 4-chapter walkthrough
-  const { scrollYProgress: walkthroughProgress } = useScroll({
-    target: walkthroughRef,
-    offset: ['start start', 'end end'],
+    // 2. Scrubbed revenue counter for Scene 4 Brief (0.55 → 0.635): $45k → $62k
+    const revT = Math.max(0, Math.min(1, (p - 0.55) / 0.085));
+    const nextRev = Math.round(45 + revT * 17);
+    setLiveRevenueK((prev) => (prev === nextRev ? prev : nextRev));
+
+    // 3. Scrubbed Ask typewriter for Scene 5 (0.735 → 0.79)
+    const askT = Math.max(0, Math.min(1, (p - 0.735) / 0.055));
+    const nextAskCount = Math.round(askT * ASK_QUESTION.length);
+    setTypedAskCount((prev) => (prev === nextAskCount ? prev : nextAskCount));
+
+    // 4. Active HUD indicator
+    let beat = 0;
+    if (p >= 0.89) beat = 5;
+    else if (p >= 0.72) beat = 4;
+    else if (p >= 0.53) beat = 3;
+    else if (p >= 0.34) beat = 2;
+    else if (p >= 0.15) beat = 1;
+    setActiveBeatIdx((prev) => (prev === beat ? prev : beat));
+    setInWalkthrough(p < 0.995);
   });
 
-  const { scrollY } = useScroll();
-  const heroOpacity = useTransform(scrollY, [0, 420], [1, 0.15]);
-  const heroY = useTransform(scrollY, [0, 420], [0, -48]);
+  // =========================================================================
+  // CONTINUOUS SCROLL-SCRUBBED TRANSFORMS (Every pixel animates live!)
+  // =========================================================================
 
-  useMotionValueEvent(scrollY, 'change', (y) => {
-    setInHero(y < 320);
-    const sb = sandboxRef.current;
-    if (sb) {
-      const rect = sb.getBoundingClientRect();
-      setInSandbox(rect.top < window.innerHeight * 0.65);
-    }
-  });
+  // Progress bar fill (0% → 100%)
+  const progressScaleX = useTransform(smooth, [0, 1], [0, 1]);
 
-  useMotionValueEvent(walkthroughProgress, 'change', (p) => {
-    const idx = Math.min(3, Math.max(0, Math.floor(p * 4)));
-    setWalkthroughStep(idx);
-  });
+  // SCENE 1 — Hero + Scattered Everyday Thoughts Pulled Into Memory (0.00 → 0.16)
+  const heroOpacity = useTransform(smooth, [0, 0.085, 0.145], [1, 0.95, 0]);
+  const heroScale = useTransform(smooth, [0, 0.145], [1, 0.88]);
+  const heroY = useTransform(smooth, [0, 0.145], [0, -70]);
+  const scrollHintOpacity = useTransform(smooth, [0, 0.04], [1, 0]);
 
-  // Compute active 3D WebGL constellation morph formation (0..4)
-  const constellationStage = inSandbox ? 4 : inHero ? 0 : walkthroughStep + 1;
+  // 4 floating everyday chaos thoughts converging inward as you start scrolling!
+  const chaosOpacity = useTransform(smooth, [0.025, 0.075, 0.135, 0.175], [0, 1, 0.9, 0]);
+  const chaosTopLeftX = useTransform(smooth, [0.03, 0.17], [-140, 0]);
+  const chaosTopLeftY = useTransform(smooth, [0.03, 0.17], [-95, 0]);
+  const chaosTopRightX = useTransform(smooth, [0.03, 0.17], [140, 0]);
+  const chaosTopRightY = useTransform(smooth, [0.03, 0.17], [-85, 0]);
+  const chaosBotLeftX = useTransform(smooth, [0.03, 0.17], [-130, 0]);
+  const chaosBotLeftY = useTransform(smooth, [0.03, 0.17], [95, 0]);
+  const chaosBotRightX = useTransform(smooth, [0.03, 0.17], [130, 0]);
+  const chaosBotRightY = useTransform(smooth, [0.03, 0.17], [85, 0]);
+  const chaosScale = useTransform(smooth, [0.03, 0.11, 0.175], [0.85, 1, 0.35]);
 
+  // SCENE 2 — Step 1: Drop a 30-Second Note (0.14 → 0.35)
+  const s2Opacity = useTransform(smooth, [0.14, 0.175, 0.31, 0.35], [0, 1, 1, 0]);
+  const s2Y = useTransform(smooth, [0.14, 0.185, 0.31, 0.35], [64, 0, 0, -56]);
+  const s2CardRotateX = useTransform(smooth, [0.14, 0.22, 0.35], [16, 0, -10]);
+  const s2CardScale = useTransform(smooth, [0.14, 0.195, 0.31, 0.35], [0.88, 1, 1, 0.92]);
+  const s2BeamLength = useTransform(smooth, [0.245, 0.295], [0, 1]);
+  const s2Chip1Opacity = useTransform(smooth, [0.25, 0.285], [0, 1]);
+  const s2Chip1Y = useTransform(smooth, [0.25, 0.285], [24, 0]);
+  const s2Chip2Opacity = useTransform(smooth, [0.268, 0.302], [0, 1]);
+  const s2Chip2Y = useTransform(smooth, [0.268, 0.302], [24, 0]);
+  const s2Chip3Opacity = useTransform(smooth, [0.285, 0.318], [0, 1]);
+  const s2Chip3Y = useTransform(smooth, [0.285, 0.318], [24, 0]);
+
+  // SCENE 3 — Step 2: Every Person Stays Separate (0.33 → 0.54)
+  const s3Opacity = useTransform(smooth, [0.33, 0.37, 0.50, 0.54], [0, 1, 1, 0]);
+  const s3Y = useTransform(smooth, [0.33, 0.375, 0.50, 0.54], [54, 0, 0, -50]);
+  // Two cards physically slide apart left & right as you scroll!
+  const sarahLeftX = useTransform(smooth, [0.36, 0.46], [28, -14]);
+  const sarahRightX = useTransform(smooth, [0.36, 0.46], [-28, 14]);
+  const sarahLeftRotate = useTransform(smooth, [0.36, 0.46], [0, -2.5]);
+  const sarahRightRotate = useTransform(smooth, [0.36, 0.46], [0, 2.5]);
+  const ambigOpacity = useTransform(smooth, [0.42, 0.475], [0, 1]);
+  const ambigY = useTransform(smooth, [0.42, 0.475], [36, 0]);
+  const ambigScale = useTransform(smooth, [0.42, 0.475], [0.9, 1]);
+
+  // SCENE 4 — Step 3: Walk In Prepared With Receipts (0.52 → 0.73)
+  const s4Opacity = useTransform(smooth, [0.52, 0.56, 0.69, 0.73], [0, 1, 1, 0]);
+  const s4Y = useTransform(smooth, [0.52, 0.565, 0.69, 0.73], [56, 0, 0, -52]);
+  const s4CardRotateX = useTransform(smooth, [0.52, 0.60, 0.73], [12, 0, -8]);
+  const s4BadgeScale = useTransform(smooth, [0.59, 0.635], [0.65, 1]);
+  const s4BadgeOpacity = useTransform(smooth, [0.59, 0.635], [0, 1]);
+  const s4CheckPath = useTransform(smooth, [0.585, 0.64], [0, 1]);
+  const s4ReceiptLine = useTransform(smooth, [0.615, 0.675], [0, 1]);
+  const s4ReceiptOpacity = useTransform(smooth, [0.635, 0.685], [0, 1]);
+  const s4ReceiptY = useTransform(smooth, [0.635, 0.685], [18, 0]);
+
+  // SCENE 5 — Step 4: Ask Anything, Even Offline (0.71 → 0.89)
+  const s5Opacity = useTransform(smooth, [0.71, 0.745, 0.855, 0.89], [0, 1, 1, 0]);
+  const s5Y = useTransform(smooth, [0.71, 0.75, 0.855, 0.89], [52, 0, 0, -48]);
+  const s5AnswerOpacity = useTransform(smooth, [0.775, 0.815], [0, 1]);
+  const s5AnswerY = useTransform(smooth, [0.775, 0.815], [22, 0]);
+  const s5Pill1Opacity = useTransform(smooth, [0.795, 0.825], [0, 1]);
+  const s5Pill2Opacity = useTransform(smooth, [0.81, 0.84], [0, 1]);
+  const s5Pill3Opacity = useTransform(smooth, [0.825, 0.855], [0, 1]);
+
+  // SCENE 6 — Finale: Full Bloom 3D Brain + Effortless Start (0.87 → 1.00)
+  const s6Opacity = useTransform(smooth, [0.875, 0.93], [0, 1]);
+  const s6Scale = useTransform(smooth, [0.875, 0.945], [0.9, 1]);
+  const s6Y = useTransform(smooth, [0.875, 0.945], [40, 0]);
+
+  // Live Sandbox Brief computation
   const activeScenario = useMemo(
     () => DEMO_SCENARIOS.find((s) => s.id === activeScenarioId) || DEMO_SCENARIOS[0],
     [activeScenarioId]
   );
 
-  // Real Exocortex brief engine running deterministically in-browser
   const liveBrief = useMemo(() => {
     const baseEntries = activeScenario.notes.map((n) => ({
       id: n.id,
@@ -265,36 +316,40 @@ export default function WelcomeLandingPage() {
     }
   };
 
-  const jumpToChapter = (idx: number) => {
-    setWalkthroughStep(idx);
-    const el = walkthroughRef.current;
+  const scrollToBeat = (stop: number) => {
+    const el = stageTrackRef.current;
     if (!el) return;
-    const top = el.offsetTop + (el.offsetHeight - window.innerHeight) * (idx / 3.99 + 0.02);
-    window.scrollTo({ top, behavior: 'smooth' });
+    const maxScroll = Math.max(1, el.offsetHeight - window.innerHeight);
+    window.scrollTo({
+      top: el.offsetTop + maxScroll * stop,
+      behavior: 'smooth',
+    });
   };
+
+  const typedCapture = CAPTURE_SENTENCE.slice(0, typedCaptureCount);
+  const typedAsk = ASK_QUESTION.slice(0, typedAskCount);
 
   return (
     <div className="min-h-screen bg-[#040507] text-[#f5f4f0] relative selection:bg-sky-300/25 overflow-x-clip">
-      {/* Persistent Full-Viewport 3D WebGL Neural Memory Constellation */}
+      {/* Persistent Full-Viewport 3D WebGL Neural Constellation scrubbed continuously at 60fps */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <MemoryConstellation3D
-          stage={constellationStage}
+          scrollProgress={smooth}
           pulseSignal={pulseSignal}
-          className="w-full h-full opacity-90"
+          className="w-full h-full opacity-95"
         />
-        {/* Sculpted radial vignette so typography stays razor-sharp */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 75% 65% at 50% 44%, rgba(4,5,7,0.18) 0%, rgba(4,5,7,0.68) 65%, rgba(4,5,7,0.96) 100%)',
+              'radial-gradient(ellipse 75% 65% at 50% 48%, rgba(4,5,7,0.12) 0%, rgba(4,5,7,0.62) 66%, rgba(4,5,7,0.95) 100%)',
           }}
         />
       </div>
 
       {/* Minimal Floating Top Navigation Bar */}
       <header className="fixed top-4 inset-x-0 z-50 px-4 pointer-events-none">
-        <div className="max-w-5xl mx-auto h-13 px-4 rounded-full obsidian-glass flex items-center justify-between pointer-events-auto">
+        <div className="max-w-5xl mx-auto h-12 px-4 rounded-full obsidian-glass flex items-center justify-between pointer-events-auto">
           <Link href="/" className="flex items-center gap-2.5 group">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-300 opacity-60" />
@@ -306,10 +361,14 @@ export default function WelcomeLandingPage() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-xs text-white/55">
-            <a href="#walkthrough" className="hover:text-white transition-colors">
-              Walkthrough
-            </a>
-            <a href="#sandbox" className="hover:text-white transition-colors">
+            <button
+              type="button"
+              onClick={() => scrollToBeat(0.23)}
+              className="hover:text-white transition-colors"
+            >
+              How it works
+            </button>
+            <a href="#try" className="hover:text-white transition-colors">
               Try Live
             </a>
             <a href="#pricing" className="hover:text-white transition-colors">
@@ -327,7 +386,7 @@ export default function WelcomeLandingPage() {
             <button
               type="button"
               onClick={handleStartLocal}
-              className="px-4 py-1.5 rounded-full bg-[#f5f4f0] text-[#040507] hover:bg-white font-medium transition-all shadow-[0_0_24px_rgba(245,244,240,0.2)]"
+              className="px-4 py-1.5 rounded-full bg-[#f5f4f0] text-[#040507] hover:bg-white font-medium transition-all"
             >
               Start Free
             </button>
@@ -335,471 +394,560 @@ export default function WelcomeLandingPage() {
         </div>
       </header>
 
-      {/* ============================================================
-          ACT 1 — CINEMATIC 100VH 3D HERO (MINIMAL, ZERO CLUTTER)
-         ============================================================ */}
-      <section className="relative z-10 min-h-screen flex flex-col items-center justify-center px-6 pt-20 pb-14 text-center">
-        <motion.div
-          style={{ opacity: heroOpacity, y: heroY }}
-          className="max-w-4xl mx-auto flex flex-col items-center space-y-7"
-        >
+      {/* =====================================================================
+          THE 560VH CONTINUOUS SCROLL-TO-ANIMATE CINEMATIC WALKTHROUGH
+          Every single pixel scrolled morphs the 3D brain + types + splits +
+          counts + draws SVG paths in real time (forward AND in reverse!).
+         ===================================================================== */}
+      <section ref={stageTrackRef} className="relative z-10 h-[560vh]">
+        <div className="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center px-5">
+          {/* ---------------------------------------------------------------
+              SCENE 1 (0.00 → 0.16): HERO + SCATTERED THOUGHTS PULLED IN
+             --------------------------------------------------------------- */}
           <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full obsidian-glass text-[11px] font-mono tracking-wider text-white/75"
+            style={{
+              opacity: heroOpacity,
+              scale: heroScale,
+              y: heroY,
+              pointerEvents: activeBeatIdx === 0 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            <span>Zero bots</span>
-            <span className="text-white/20">·</span>
-            <span>Works offline</span>
-            <span className="text-white/20">·</span>
-            <span>Receipt-backed</span>
-          </motion.div>
-
-          <motion.h1
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="font-serif text-[52px] sm:text-[74px] md:text-[92px] leading-[0.96] tracking-[-0.025em] text-[#f5f4f0] font-normal"
-          >
-            Remember every person,
-            <br />
-            <span className="italic bg-gradient-to-r from-[#f5f4f0] via-sky-200 to-emerald-200 bg-clip-text text-transparent">
-              promise, and number.
-            </span>
-          </motion.h1>
-
-          <motion.p
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="text-base sm:text-lg text-white/60 max-w-xl font-light leading-relaxed"
-          >
-            Private, receipt-backed briefs for work and everyday life — built from 30-second notes, never meeting bots.
-          </motion.p>
-
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.85, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-wrap items-center justify-center gap-3 pt-2"
-          >
-            <button
-              type="button"
-              onClick={handleStartLocal}
-              className="group inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-sm font-medium transition-all shadow-[0_0_45px_rgba(245,244,240,0.22)] hover:scale-[1.02]"
-            >
-              <span>Start Free Locally</span>
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-            </button>
-            <Link
-              href="/auth/login"
-              className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full obsidian-glass hover:bg-white/[0.08] text-sm text-white/85 hover:text-white transition-all"
-            >
-              <span>Sign In for Cloud Sync</span>
-            </Link>
-          </motion.div>
-        </motion.div>
-
-        {/* Minimal Scroll Prompt */}
-        <motion.a
-          href="#walkthrough"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.8, duration: 0.8 }}
-          className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-[10px] font-mono uppercase tracking-[0.22em] text-white/40 hover:text-white/75 transition-colors"
-        >
-          <span>Scroll walkthrough</span>
-          <ChevronDown className="w-3.5 h-3.5 animate-bounce" />
-        </motion.a>
-      </section>
-
-      {/* ============================================================
-          ACT 2 — STICKY SCROLL-CHOREOGRAPHED 4-CHAPTER WALKTHROUGH
-         ============================================================ */}
-      <section id="walkthrough" ref={walkthroughRef} className="relative z-10 lg:h-[320vh]">
-        <div className="lg:sticky lg:top-0 lg:h-screen flex items-center py-16 lg:py-0 px-5">
-          <div className="max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-            {/* Left: Crisp Chapter Rail & Editorial Copy */}
-            <div className="lg:col-span-5 space-y-6">
-              {/* Clickable Chapter Progress Pills */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {CHAPTERS.map((ch, idx) => {
-                  const active = walkthroughStep === idx;
-                  return (
-                    <button
-                      key={ch.index}
-                      type="button"
-                      onClick={() => jumpToChapter(idx)}
-                      className={`relative px-3 py-1.5 rounded-full text-[11px] font-mono transition-colors ${
-                        active ? 'text-[#040507]' : 'text-white/50 hover:text-white/85'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="walkthrough-pill"
-                          transition={SPRING}
-                          className="absolute inset-0 rounded-full bg-[#f5f4f0]"
-                        />
-                      )}
-                      <span className="relative z-10">
-                        {ch.index} {ch.label}
-                      </span>
-                    </button>
-                  );
-                })}
+            <div className="max-w-4xl mx-auto flex flex-col items-center space-y-6">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full obsidian-glass text-[11px] font-mono tracking-wider text-white/75">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                <span>Your private second memory</span>
               </div>
 
-              {/* Animated Chapter Headline */}
-              <div className="min-h-[150px] flex flex-col justify-center">
-                <AnimatePresence mode="wait">
+              <h1 className="font-serif text-[50px] sm:text-[74px] md:text-[92px] leading-[0.95] tracking-[-0.025em] text-[#f5f4f0] font-normal">
+                Remember every person,
+                <br />
+                <span className="italic bg-gradient-to-r from-[#f5f4f0] via-sky-200 to-emerald-200 bg-clip-text text-transparent">
+                  promise, and number.
+                </span>
+              </h1>
+
+              <p className="text-base sm:text-lg text-white/60 max-w-lg font-light leading-relaxed">
+                No bots on your calls. Works offline. Scroll down to watch how it works in 15 seconds.
+              </p>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleStartLocal}
+                  className="group inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-sm font-medium transition-all shadow-[0_0_45px_rgba(245,244,240,0.22)]"
+                >
+                  <span>Start Free Locally</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToBeat(0.23)}
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full obsidian-glass hover:bg-white/[0.08] text-sm text-white/85 hover:text-white transition-all"
+                >
+                  <span>Watch Walkthrough</span>
+                  <ArrowDown className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <motion.div
+              style={{ opacity: scrollHintOpacity }}
+              className="absolute bottom-20 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.24em] text-white/45"
+            >
+              <span>Scroll to animate</span>
+              <ArrowDown className="w-3.5 h-3.5 animate-bounce" />
+            </motion.div>
+          </motion.div>
+
+          {/* 4 Everyday Forgotten Thoughts Pulled Into the 3D Core on Initial Scroll */}
+          <motion.div
+            style={{ opacity: chaosOpacity, scale: chaosScale }}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <motion.div
+              style={{ x: chaosTopLeftX, y: chaosTopLeftY }}
+              className="absolute px-4 py-2 rounded-full obsidian-glass text-xs text-white/80 whitespace-nowrap"
+            >
+              &ldquo;Wait — what did Sarah say last month?&rdquo;
+            </motion.div>
+            <motion.div
+              style={{ x: chaosTopRightX, y: chaosTopRightY }}
+              className="absolute px-4 py-2 rounded-full obsidian-glass text-xs text-amber-200/90 whitespace-nowrap"
+            >
+              &ldquo;Did I promise Raj that intro?&rdquo;
+            </motion.div>
+            <motion.div
+              style={{ x: chaosBotLeftX, y: chaosBotLeftY }}
+              className="hidden sm:block absolute px-4 py-2 rounded-full obsidian-glass text-xs text-emerald-200/90 whitespace-nowrap"
+            >
+              &ldquo;What was my weight two weeks ago?&rdquo;
+            </motion.div>
+            <motion.div
+              style={{ x: chaosBotRightX, y: chaosBotRightY }}
+              className="hidden sm:block absolute px-4 py-2 rounded-full obsidian-glass text-xs text-sky-200/90 whitespace-nowrap"
+            >
+              &ldquo;When is Dr. Mehta&apos;s follow-up?&rdquo;
+            </motion.div>
+          </motion.div>
+
+          {/* ---------------------------------------------------------------
+              SCENE 2 (0.14 → 0.35): STEP 1 — DROP A 30-SECOND NOTE
+              Scroll literally types out the messy thought & extracts 3 chips!
+             --------------------------------------------------------------- */}
+          <motion.div
+            style={{
+              opacity: s2Opacity,
+              y: s2Y,
+              pointerEvents: activeBeatIdx === 1 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-5"
+          >
+            <div className="max-w-2xl w-full space-y-6 text-center" style={{ perspective: 1100 }}>
+              <div className="space-y-2">
+                <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-sky-300">
+                  Step 1 of 4
+                </div>
+                <h2 className="font-serif text-4xl sm:text-6xl leading-[0.98] tracking-[-0.02em] text-[#f5f4f0] font-normal">
+                  Just drop a 30-second note.
+                </h2>
+                <p className="text-sm sm:text-base text-white/55 font-light">
+                  Talk or type right after any conversation. Zero bots ever join your calls.
+                </p>
+              </div>
+
+              <motion.div
+                style={{ rotateX: s2CardRotateX, scale: s2CardScale }}
+                className="rounded-[26px] obsidian-glass specular-top p-5 sm:p-7 text-left space-y-5"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-2 text-[11px] font-mono text-sky-300">
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>QUICK NOTE</span>
+                  </span>
+                  <div className="flex items-center gap-1 h-4">
+                    {[0.4, 0.9, 0.55, 1, 0.5, 0.85, 0.4].map((h, i) => (
+                      <span
+                        key={i}
+                        style={{ height: `${h * 15}px`, animationDelay: `${i * 0.12}s` }}
+                        className="w-[2.5px] rounded-full bg-sky-300/80 animate-waveform"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Scroll-Scrubbed Typewriter */}
+                <div className="min-h-[82px] rounded-2xl bg-black/45 border border-white/[0.08] p-4 font-serif text-xl sm:text-2xl leading-snug text-[#f5f4f0]">
+                  &ldquo;{typedCapture}
+                  <span className="inline-block w-[2px] h-5 bg-sky-300 align-middle ml-0.5 animate-pulse" />
+                  &rdquo;
+                </div>
+
+                {/* Animated SVG Beam drawing downward as you scroll */}
+                <div className="flex justify-center -my-2">
+                  <svg width="240" height="28" viewBox="0 0 240 28" fill="none" className="overflow-visible">
+                    <motion.path
+                      d="M120 0 L120 14 M120 14 L32 26 M120 14 L120 26 M120 14 L208 26"
+                      stroke="rgba(125,211,252,0.55)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      style={{ pathLength: s2BeamLength }}
+                    />
+                  </svg>
+                </div>
+
+                {/* 3 Extracted Chips Rising Smoothly with Scroll */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left">
                   <motion.div
-                    key={walkthroughStep}
-                    initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
-                    animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                    exit={{ opacity: 0, y: -14, filter: 'blur(6px)' }}
-                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                    className="space-y-3"
+                    style={{ opacity: s2Chip1Opacity, y: s2Chip1Y }}
+                    className="rounded-xl bg-sky-400/[0.08] border border-sky-300/25 p-3"
                   >
-                    <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-sky-300/85">
-                      Chapter {CHAPTERS[walkthroughStep].index} · {CHAPTERS[walkthroughStep].label}
+                    <div className="text-[10px] font-mono text-sky-300 uppercase">Person</div>
+                    <div className="text-sm text-white font-medium mt-0.5">Sarah Chen</div>
+                  </motion.div>
+                  <motion.div
+                    style={{ opacity: s2Chip2Opacity, y: s2Chip2Y }}
+                    className="rounded-xl bg-emerald-400/[0.08] border border-emerald-300/25 p-3"
+                  >
+                    <div className="text-[10px] font-mono text-emerald-300 uppercase">Number</div>
+                    <div className="text-sm text-white font-medium mt-0.5">$62k Revenue</div>
+                  </motion.div>
+                  <motion.div
+                    style={{ opacity: s2Chip3Opacity, y: s2Chip3Y }}
+                    className="rounded-xl bg-amber-400/[0.08] border border-amber-300/25 p-3"
+                  >
+                    <div className="text-[10px] font-mono text-amber-200 uppercase">Promise · Thu</div>
+                    <div className="text-sm text-white font-medium mt-0.5 truncate">Send hiring plan</div>
+                  </motion.div>
+                </div>
+              </motion.div>
+            </div>
+          </motion.div>
+
+          {/* ---------------------------------------------------------------
+              SCENE 3 (0.33 → 0.54): STEP 2 — EVERY PERSON STAYS SEPARATE
+              3D brain AND the two cards physically pull apart as you scroll!
+             --------------------------------------------------------------- */}
+          <motion.div
+            style={{
+              opacity: s3Opacity,
+              y: s3Y,
+              pointerEvents: activeBeatIdx === 2 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-5"
+          >
+            <div className="max-w-3xl w-full space-y-6 text-center">
+              <div className="space-y-2">
+                <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-amber-200">
+                  Step 2 of 4
+                </div>
+                <h2 className="font-serif text-4xl sm:text-6xl leading-[0.98] tracking-[-0.02em] text-[#f5f4f0] font-normal">
+                  Every person stays separate.
+                </h2>
+                <p className="text-sm sm:text-base text-white/55 font-light">
+                  Know two Sarahs? Their notes never mix. Unclear notes simply ask you first.
+                </p>
+              </div>
+
+              {/* Physically Separating Person Chambers */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-8 text-left pt-2">
+                <motion.div
+                  style={{ x: sarahLeftX, rotate: sarahLeftRotate }}
+                  className="rounded-[24px] obsidian-glass specular-top border-sky-300/25 p-5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-serif text-2xl text-white">Sarah Chen</span>
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-sky-400/15 text-sky-200">
+                      CLIENT
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-white/65 leading-relaxed font-light">
+                    &ldquo;Revenue hit $62k. Private Series B term sheet.&rdquo;
+                  </p>
+                </motion.div>
+
+                <motion.div
+                  style={{ x: sarahRightX, rotate: sarahRightRotate }}
+                  className="rounded-[24px] obsidian-glass specular-top border-indigo-300/25 p-5 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-serif text-2xl text-white">Sarah Miller</span>
+                    <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-indigo-400/15 text-indigo-200">
+                      COWORKER
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm text-white/65 leading-relaxed font-light">
+                    &ldquo;Design team Q1 hiring budget is $210k.&rdquo;
+                  </p>
+                </motion.div>
+              </div>
+
+              {/* Middle Airlock Card Rising into the Gap */}
+              <motion.div
+                style={{ opacity: ambigOpacity, y: ambigY, scale: ambigScale }}
+                className="max-w-lg mx-auto rounded-2xl obsidian-glass border-amber-300/35 p-4 flex flex-wrap items-center justify-between gap-3 text-left"
+              >
+                <div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-amber-200">
+                    Which Sarah?
+                  </div>
+                  <div className="text-xs sm:text-sm text-white/90 mt-0.5">
+                    &ldquo;Spoke to Sarah about Friday.&rdquo;
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px] font-mono">
+                  <span className="px-3 py-1 rounded-full bg-white/10 text-white">Sarah Chen</span>
+                  <span className="px-3 py-1 rounded-full bg-white/10 text-white">Sarah Miller</span>
+                </div>
+              </motion.div>
+            </div>
+          </motion.div>
+
+          {/* ---------------------------------------------------------------
+              SCENE 4 (0.52 → 0.73): STEP 3 — WALK IN WITH RECEIPTS
+              Scroll scrubs the $45k → $62k counter, draws the checkmark &
+              fires a glowing SVG beam down to the verbatim source note!
+             --------------------------------------------------------------- */}
+          <motion.div
+            style={{
+              opacity: s4Opacity,
+              y: s4Y,
+              pointerEvents: activeBeatIdx === 3 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-5"
+          >
+            <div className="max-w-2xl w-full space-y-5 text-center" style={{ perspective: 1100 }}>
+              <div className="space-y-2">
+                <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-emerald-300">
+                  Step 3 of 4
+                </div>
+                <h2 className="font-serif text-4xl sm:text-6xl leading-[0.98] tracking-[-0.02em] text-[#f5f4f0] font-normal">
+                  Before you talk, it&apos;s ready.
+                </h2>
+                <p className="text-sm sm:text-base text-white/55 font-light">
+                  What changed, what you promised, and the exact note you wrote it in.
+                </p>
+              </div>
+
+              <motion.div
+                style={{ rotateX: s4CardRotateX }}
+                className="rounded-[26px] obsidian-glass specular-top p-5 sm:p-6 text-left space-y-4"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="font-serif text-3xl text-white leading-none">Sarah Chen</div>
+                    <div className="text-xs text-white/45 mt-1">Founder · Northstar AI</div>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/30 text-[11px] font-mono text-sky-200">
+                    Next call: Thursday
+                  </span>
+                </div>
+
+                {/* Scroll-Scrubbed Live Counting Metric */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl bg-emerald-400/[0.08] border border-emerald-300/25 p-3.5">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-emerald-300">
+                      <span>REVENUE</span>
+                      <motion.span
+                        style={{ opacity: s4BadgeOpacity, scale: s4BadgeScale }}
+                        className="px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200"
+                      >
+                        +38%
+                      </motion.span>
                     </div>
-                    <h2 className="font-serif text-4xl sm:text-5xl leading-[1.02] tracking-[-0.02em] text-[#f5f4f0] font-normal">
-                      {CHAPTERS[walkthroughStep].title}
-                    </h2>
-                    <p className="text-sm sm:text-base text-white/60 leading-relaxed max-w-md font-light">
-                      {CHAPTERS[walkthroughStep].subtitle}
+                    <div className="text-lg sm:text-xl font-medium text-white mt-1 tabular-nums">
+                      $45k <span className="text-white/35">→</span> ${liveRevenueK}k
+                    </div>
+                  </div>
+
+                  {/* Scroll-Scrubbed Checkmark Promise */}
+                  <div className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-3.5 flex flex-col justify-between">
+                    <div className="text-[10px] font-mono text-white/45 uppercase">PROMISES</div>
+                    <div className="space-y-1.5 mt-1.5 text-xs">
+                      <div className="flex items-center gap-2 text-white/45 line-through">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="shrink-0">
+                          <circle cx="8" cy="8" r="7" stroke="rgba(52,211,153,0.45)" strokeWidth="1.2" />
+                          <motion.path
+                            d="M4.5 8.2 L7 10.7 L11.5 5.5"
+                            stroke="#34d399"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            style={{ pathLength: s4CheckPath }}
+                          />
+                        </svg>
+                        <span className="truncate">Onboarding checklist</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-amber-200">
+                        <span className="w-2 h-2 rounded-full bg-amber-300 shrink-0 ml-0.5" />
+                        <span className="truncate">Send hiring plan (Thu)</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Glowing Scroll-Drawn Receipt Connector Beam */}
+                <div className="flex items-center gap-3 pl-4">
+                  <svg width="16" height="32" viewBox="0 0 16 32" fill="none" className="shrink-0">
+                    <motion.path
+                      d="M8 0 L8 28"
+                      stroke="#7dd3fc"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      style={{ pathLength: s4ReceiptLine }}
+                    />
+                  </svg>
+                  <motion.div
+                    style={{ opacity: s4ReceiptOpacity, y: s4ReceiptY }}
+                    className="flex-1 rounded-xl bg-black/50 border border-sky-300/25 px-3.5 py-2.5"
+                  >
+                    <div className="text-[10px] font-mono text-sky-300 flex items-center gap-1.5">
+                      <FileText className="w-3 h-3" />
+                      <span>YOUR ORIGINAL NOTE · DEC 23</span>
+                    </div>
+                    <p className="text-xs text-white/75 mt-1 italic">
+                      &ldquo;Coffee with Sarah Chen.{' '}
+                      <span className="text-emerald-200 not-italic font-medium">
+                        Revenue hit $62k.
+                      </span>{' '}
+                      Next call Thursday — I promised to send the hiring plan.&rdquo;
                     </p>
                   </motion.div>
-                </AnimatePresence>
+                </div>
+              </motion.div>
+            </div>
+          </motion.div>
+
+          {/* ---------------------------------------------------------------
+              SCENE 5 (0.71 → 0.89): STEP 4 — ASK ANYTHING, EVEN OFFLINE
+             --------------------------------------------------------------- */}
+          <motion.div
+            style={{
+              opacity: s5Opacity,
+              y: s5Y,
+              pointerEvents: activeBeatIdx === 4 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-5"
+          >
+            <div className="max-w-2xl w-full space-y-6 text-center">
+              <div className="space-y-2">
+                <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-sky-300">
+                  Step 4 of 4
+                </div>
+                <h2 className="font-serif text-4xl sm:text-6xl leading-[0.98] tracking-[-0.02em] text-[#f5f4f0] font-normal">
+                  Ask anything. Even offline.
+                </h2>
+                <p className="text-sm sm:text-base text-white/55 font-light">
+                  Instant answers from your own notes — never guessed, never made up.
+                </p>
               </div>
 
-              {/* Subtle Vertical Progress Indicator */}
-              <div className="hidden lg:flex items-center gap-3 pt-2">
-                <div className="h-[2px] w-40 rounded-full bg-white/10 overflow-hidden">
+              <div className="space-y-3 text-left">
+                {/* Scroll-Scrubbed Search Question Bar */}
+                <div className="rounded-full obsidian-glass specular-top px-5 py-3.5 flex items-center gap-3">
+                  <Search className="w-4 h-4 text-sky-300 shrink-0" />
+                  <span className="text-sm sm:text-base text-[#f5f4f0]">
+                    {typedAsk}
+                    <span className="inline-block w-[2px] h-4 bg-sky-300 align-middle ml-0.5 animate-pulse" />
+                  </span>
+                </div>
+
+                {/* Answer Rising Smoothly */}
+                <motion.div
+                  style={{ opacity: s5AnswerOpacity, y: s5AnswerY }}
+                  className="rounded-2xl obsidian-glass p-5 space-y-2.5"
+                >
+                  <p className="text-sm sm:text-base text-white/90 leading-relaxed">
+                    You promised to <strong className="text-amber-200 font-medium">send Sarah Chen the hiring plan</strong> before your Thursday call.
+                  </p>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-emerald-300">
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Matched directly from your Dec 23 note</span>
+                  </div>
+                </motion.div>
+
+                {/* 3 Simple Human Trust Pills */}
+                <div className="grid grid-cols-3 gap-2.5 pt-1 text-center">
                   <motion.div
-                    className="h-full bg-gradient-to-r from-sky-300 to-emerald-300"
-                    animate={{ width: `${((walkthroughStep + 1) / 4) * 100}%` }}
-                    transition={SPRING}
+                    style={{ opacity: s5Pill1Opacity }}
+                    className="rounded-2xl obsidian-card p-3.5 flex flex-col items-center gap-1.5"
+                  >
+                    <WifiOff className="w-4 h-4 text-sky-300" />
+                    <span className="text-xs text-white/85">Works offline</span>
+                  </motion.div>
+                  <motion.div
+                    style={{ opacity: s5Pill2Opacity }}
+                    className="rounded-2xl obsidian-card p-3.5 flex flex-col items-center gap-1.5"
+                  >
+                    <Lock className="w-4 h-4 text-emerald-300" />
+                    <span className="text-xs text-white/85">Private &amp; encrypted</span>
+                  </motion.div>
+                  <motion.div
+                    style={{ opacity: s5Pill3Opacity }}
+                    className="rounded-2xl obsidian-card p-3.5 flex flex-col items-center gap-1.5"
+                  >
+                    <Trash2 className="w-4 h-4 text-amber-200" />
+                    <span className="text-xs text-white/85">1-click export/wipe</span>
+                  </motion.div>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* ---------------------------------------------------------------
+              SCENE 6 (0.875 → 1.00): GRAND FINALE AROUND FULL 3D BRAIN
+             --------------------------------------------------------------- */}
+          <motion.div
+            style={{
+              opacity: s6Opacity,
+              scale: s6Scale,
+              y: s6Y,
+              pointerEvents: activeBeatIdx === 5 ? 'auto' : 'none',
+            }}
+            className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+          >
+            <div className="max-w-3xl mx-auto space-y-6">
+              <div className="font-mono text-[11px] uppercase tracking-[0.26em] text-emerald-300">
+                Ready in 10 seconds
+              </div>
+              <h2 className="font-serif text-5xl sm:text-7xl leading-[0.96] tracking-[-0.025em] text-[#f5f4f0] font-normal">
+                Never walk in blind again.
+              </h2>
+              <p className="text-base sm:text-lg text-white/60 max-w-md mx-auto font-light">
+                Free forever on your device. No account, no API key, no credit card.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={handleStartLocal}
+                  className="group inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-sm font-medium transition-all shadow-[0_0_50px_rgba(245,244,240,0.24)]"
+                >
+                  <span>Start Free Locally</span>
+                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+                </button>
+                <a
+                  href="#try"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full obsidian-glass hover:bg-white/[0.09] text-sm text-white/85 hover:text-white transition-all"
+                >
+                  <span>Try Typing a Note</span>
+                  <ArrowDown className="w-4 h-4" />
+                </a>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Persistent Continuous Scroll Timeline HUD */}
+          {inWalkthrough && (
+            <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 pointer-events-auto max-w-[94vw]">
+              <div className="rounded-full obsidian-glass px-3 py-2 flex flex-col items-center gap-1.5">
+                <div className="flex items-center gap-1">
+                  {WALKTHROUGH_BEATS.map((b, i) => {
+                    const active = activeBeatIdx === i;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => scrollToBeat(b.stop)}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-mono transition-colors ${
+                          active
+                            ? 'bg-[#f5f4f0] text-[#040507] font-medium'
+                            : 'text-white/50 hover:text-white'
+                        }`}
+                      >
+                        {b.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="w-full h-[2px] rounded-full bg-white/10 overflow-hidden">
+                  <motion.div
+                    style={{ scaleX: progressScaleX, transformOrigin: '0% 50%' }}
+                    className="h-full w-full bg-gradient-to-r from-sky-300 via-white to-emerald-300"
                   />
                 </div>
-                <span className="font-mono text-[10px] text-white/40">
-                  {walkthroughStep + 1} / 4
-                </span>
               </div>
             </div>
-
-            {/* Right: Morphing Glass Instrument Stage */}
-            <div className="lg:col-span-7">
-              <div className="rounded-[28px] obsidian-glass specular-top p-6 sm:p-8 min-h-[380px] sm:min-h-[420px] flex flex-col justify-between relative overflow-hidden">
-                <AnimatePresence mode="wait">
-                  {/* STAGE 0 — 30-Second Capture */}
-                  {walkthroughStep === 0 && (
-                    <motion.div
-                      key="stage-capture"
-                      initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -16, scale: 0.98 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-6 my-auto"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="inline-flex items-center gap-2 text-xs font-mono text-sky-300">
-                          <Mic className="w-3.5 h-3.5" />
-                          <span>VOICE OR TEXT · 28 SECONDS</span>
-                        </div>
-                        <div className="flex items-center gap-1 h-5">
-                          {[0.4, 0.9, 0.6, 1, 0.5, 0.85, 0.45, 0.75, 0.35].map((h, i) => (
-                            <span
-                              key={i}
-                              style={{
-                                height: `${h * 18}px`,
-                                animationDelay: `${i * 0.11}s`,
-                              }}
-                              className="w-[2.5px] rounded-full bg-sky-300/80 animate-waveform"
-                            />
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="rounded-2xl bg-black/45 border border-white/[0.08] p-5 font-serif text-xl sm:text-2xl leading-relaxed text-white/90">
-                        &ldquo;Sync with{' '}
-                        <span className="px-2 py-0.5 rounded-lg bg-sky-400/15 text-sky-200 font-sans text-base sm:text-lg font-medium">
-                          Sarah Chen
-                        </span>
-                        . ARR jumped to{' '}
-                        <span className="px-2 py-0.5 rounded-lg bg-emerald-400/15 text-emerald-200 font-sans text-base sm:text-lg font-medium">
-                          $62k
-                        </span>
-                        , team is 11. Next call{' '}
-                        <span className="px-2 py-0.5 rounded-lg bg-indigo-400/15 text-indigo-200 font-sans text-base sm:text-lg font-medium">
-                          in 2 days
-                        </span>{' '}
-                        — I&apos;ll{' '}
-                        <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 text-amber-200 font-sans text-base sm:text-lg font-medium">
-                          review her VP Eng scorecard
-                        </span>
-                        .&rdquo;
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2.5 font-mono text-[11px]">
-                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
-                          <div className="text-white/40 text-[10px]">PERSON</div>
-                          <div className="text-sky-200 mt-1">Sarah Chen</div>
-                        </div>
-                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
-                          <div className="text-white/40 text-[10px]">METRIC</div>
-                          <div className="text-emerald-200 mt-1">$62k ARR</div>
-                        </div>
-                        <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
-                          <div className="text-white/40 text-[10px]">PROMISE</div>
-                          <div className="text-amber-200 mt-1 truncate">VP Eng scorecard</div>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* STAGE 1 — Confidentiality Isolation (Zero Mixing) */}
-                  {walkthroughStep === 1 && (
-                    <motion.div
-                      key="stage-isolate"
-                      initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -16, scale: 0.98 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-5 my-auto"
-                    >
-                      <div className="flex items-center justify-between text-xs font-mono text-white/60">
-                        <span className="inline-flex items-center gap-2 text-amber-200">
-                          <Split className="w-3.5 h-3.5" />
-                          <span>CONFIDENTIALITY GUARD</span>
-                        </span>
-                        <span className="text-[10px] text-white/40">0% CROSS-CONTAMINATION</span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <motion.div
-                          initial={{ x: 14, opacity: 0 }}
-                          animate={{ x: 0, opacity: 1 }}
-                          transition={{ delay: 0.1, ...SPRING }}
-                          className="rounded-2xl bg-sky-400/[0.06] border border-sky-300/25 p-4 space-y-2"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-serif text-xl text-white">Sarah Chen</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-400/15 text-sky-200">
-                              CLIENT
-                            </span>
-                          </div>
-                          <p className="text-xs text-white/65 leading-relaxed">
-                            &ldquo;Confidential Series B term sheet at $40M valuation.&rdquo;
-                          </p>
-                        </motion.div>
-
-                        <motion.div
-                          initial={{ x: -14, opacity: 0 }}
-                          animate={{ x: 0, opacity: 1 }}
-                          transition={{ delay: 0.1, ...SPRING }}
-                          className="rounded-2xl bg-indigo-400/[0.06] border border-indigo-300/25 p-4 space-y-2"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-serif text-xl text-white">Sarah Miller</span>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-400/15 text-indigo-200">
-                              WORK
-                            </span>
-                          </div>
-                          <p className="text-xs text-white/65 leading-relaxed">
-                            &ldquo;Design team Q1 hiring budget is $210k.&rdquo;
-                          </p>
-                        </motion.div>
-                      </div>
-
-                      <motion.div
-                        initial={{ y: 10, opacity: 0 }}
-                        animate={{ y: 0, opacity: 1 }}
-                        transition={{ delay: 0.2, ...SPRING }}
-                        className="rounded-2xl bg-amber-400/[0.07] border border-amber-300/30 p-4 flex flex-wrap items-center justify-between gap-3"
-                      >
-                        <div>
-                          <div className="text-[10px] font-mono uppercase tracking-wider text-amber-200">
-                            Needs Review · Ambiguous &ldquo;Sarah&rdquo;
-                          </div>
-                          <div className="text-xs text-white/85 mt-1">
-                            &ldquo;Spoke to Sarah about board prep.&rdquo;
-                          </div>
-                        </div>
-                        <div className="flex gap-1.5 text-[11px] font-mono">
-                          <span className="px-2.5 py-1 rounded-lg bg-white/10 text-white">
-                            → Sarah Chen
-                          </span>
-                          <span className="px-2.5 py-1 rounded-lg bg-white/10 text-white">
-                            → Sarah Miller
-                          </span>
-                        </div>
-                      </motion.div>
-                    </motion.div>
-                  )}
-
-                  {/* STAGE 2 — Receipt-Backed Brief */}
-                  {walkthroughStep === 2 && (
-                    <motion.div
-                      key="stage-brief"
-                      initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -16, scale: 0.98 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="space-y-4 my-auto"
-                    >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h3 className="font-serif text-3xl text-white">Sarah Chen</h3>
-                          <div className="text-xs text-white/50">Founder, Northstar AI</div>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-[10px] font-mono text-emerald-200">
-                          In 2 days · Dec 28
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-2xl bg-emerald-400/[0.07] border border-emerald-300/20 p-3.5">
-                          <div className="flex items-center justify-between text-[10px] font-mono text-emerald-300">
-                            <span>ARR</span>
-                            <span>+38%</span>
-                          </div>
-                          <div className="text-base font-medium text-white mt-1">
-                            $45k <span className="text-white/35">→</span> $62k
-                          </div>
-                        </div>
-                        <div className="rounded-2xl bg-emerald-400/[0.07] border border-emerald-300/20 p-3.5">
-                          <div className="flex items-center justify-between text-[10px] font-mono text-emerald-300">
-                            <span>TEAM</span>
-                            <span>+3</span>
-                          </div>
-                          <div className="text-base font-medium text-white mt-1">
-                            8 <span className="text-white/35">→</span> 11 people
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setDemoPromiseChecked((v) => !v)}
-                        className="w-full text-left rounded-2xl bg-amber-400/[0.07] border border-amber-300/25 hover:border-amber-300/50 p-3.5 flex items-center justify-between gap-3 transition-colors"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
-                              demoPromiseChecked
-                                ? 'bg-emerald-400 border-emerald-400 text-black'
-                                : 'border-amber-300/60'
-                            }`}
-                          >
-                            {demoPromiseChecked && <Check className="w-3 h-3 stroke-[3]" />}
-                          </span>
-                          <span
-                            className={`text-xs sm:text-sm ${
-                              demoPromiseChecked ? 'line-through text-white/45' : 'text-white/90'
-                            }`}
-                          >
-                            Review VP Engineering scorecard before call
-                          </span>
-                        </div>
-                        <span className="text-[10px] font-mono text-amber-200/80 shrink-0">
-                          {demoPromiseChecked ? 'DONE' : 'TAP TO CHECK'}
-                        </span>
-                      </button>
-
-                      {/* Glowing Receipt Trace */}
-                      <div className="pl-4 border-l border-sky-300/40 space-y-1">
-                        <div className="text-[10px] font-mono text-sky-300/80 flex items-center gap-1.5">
-                          <FileText className="w-3 h-3" />
-                          <span>VERBATIM RECEIPT · 2026-12-23</span>
-                        </div>
-                        <p className="text-xs text-white/55 italic">
-                          &ldquo;ARR grew to $62k, team size is 11, runway is 14 months. Next call with Sarah Chen in 2 days…&rdquo;
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* STAGE 3 — Private by Design */}
-                  {walkthroughStep === 3 && (
-                    <motion.div
-                      key="stage-vault"
-                      initial={{ opacity: 0, y: 20, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -16, scale: 0.98 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="grid grid-cols-2 gap-3.5 my-auto"
-                    >
-                      {[
-                        {
-                          icon: WifiOff,
-                          title: '100% Offline Vault',
-                          sub: 'IndexedDB PWA · No account needed',
-                          tone: 'text-sky-300',
-                        },
-                        {
-                          icon: Lock,
-                          title: 'AES-256-GCM',
-                          sub: 'Encrypted backups & OAuth tokens',
-                          tone: 'text-emerald-300',
-                        },
-                        {
-                          icon: ShieldCheck,
-                          title: 'Strict Tenant RLS',
-                          sub: 'Zero shared rows · Zero training',
-                          tone: 'text-indigo-300',
-                        },
-                        {
-                          icon: Trash2,
-                          title: '1-Click Full Exit',
-                          sub: 'Export .zip or wipe & cancel Stripe',
-                          tone: 'text-amber-300',
-                        },
-                      ].map((item, i) => {
-                        const Icon = item.icon;
-                        return (
-                          <motion.div
-                            key={item.title}
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: i * 0.06, ...SPRING }}
-                            className="rounded-2xl bg-white/[0.03] border border-white/[0.08] p-4 sm:p-5 space-y-2.5"
-                          >
-                            <Icon className={`w-5 h-5 ${item.tone}`} />
-                            <div className="font-medium text-sm text-white">{item.title}</div>
-                            <div className="text-xs text-white/50 leading-snug">{item.sub}</div>
-                          </motion.div>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       </section>
 
-      {/* ============================================================
-          ACT 3 — COMPACT INTERACTIVE LIVE ENGINE STAGE
-         ============================================================ */}
-      <section id="sandbox" ref={sandboxRef} className="relative z-10 py-24 sm:py-32 px-5">
+      {/* =====================================================================
+          COMPACT INTERACTIVE TRY-IT STAGE + SIMPLE PRICING (BELOW WALKTHROUGH)
+         ===================================================================== */}
+      <section id="try" className="relative z-10 py-24 px-5">
         <div className="max-w-4xl mx-auto space-y-8">
-          <div className="text-center space-y-3">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.22em] text-sky-300/90">
+          <div className="text-center space-y-2">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.22em] text-sky-300">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Live Engine · Running in Your Browser</span>
+              <span>Try It Yourself</span>
             </div>
             <h2 className="font-serif text-4xl sm:text-5xl tracking-[-0.02em] text-[#f5f4f0] font-normal">
-              Type a note. Watch the brief update.
+              Type one note. Watch it update live.
             </h2>
           </div>
 
-          <div className="rounded-[28px] obsidian-glass specular-top overflow-hidden">
-            {/* Persona Tabs */}
-            <div className="px-5 py-3.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 bg-white/[0.02]">
+          <div className="rounded-[26px] obsidian-glass specular-top overflow-hidden">
+            <div className="px-5 py-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 bg-white/[0.02]">
               <div className="flex flex-wrap gap-1.5">
                 {DEMO_SCENARIOS.map((sc) => {
                   const active = activeScenarioId === sc.id;
@@ -812,46 +960,31 @@ export default function WelcomeLandingPage() {
                         setCustomNote('');
                         setPulseSignal((n) => n + 1);
                       }}
-                      className={`relative px-3 py-1.5 rounded-full text-xs font-mono transition-colors ${
-                        active ? 'text-[#040507]' : 'text-white/55 hover:text-white'
+                      className={`px-3 py-1 rounded-full text-xs font-mono transition-colors ${
+                        active
+                          ? 'bg-[#f5f4f0] text-[#040507] font-medium'
+                          : 'text-white/55 hover:text-white'
                       }`}
                     >
-                      {active && (
-                        <motion.span
-                          layoutId="sandbox-tab-pill"
-                          transition={SPRING}
-                          className="absolute inset-0 rounded-full bg-[#f5f4f0]"
-                        />
-                      )}
-                      <span className="relative z-10">{sc.tabLabel}</span>
+                      {sc.tabLabel}
                     </button>
                   );
                 })}
               </div>
-              <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">
-                Zero API Calls
-              </span>
+              <span className="text-[10px] font-mono text-white/40 uppercase">Runs in your browser</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/[0.08]">
-              {/* Input Column */}
-              <div className="md:col-span-5 p-5 sm:p-6 space-y-3 bg-black/25">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                  Source Notes
-                </div>
-                <div className="space-y-2">
-                  {activeScenario.notes.map((n) => (
-                    <div
-                      key={n.id}
-                      className="text-xs text-white/65 bg-white/[0.025] border border-white/[0.06] rounded-xl p-3 leading-relaxed"
-                    >
-                      <span className="font-mono text-[10px] text-sky-300/80 block mb-1">
-                        {n.date}
-                      </span>
-                      {n.text}
-                    </div>
-                  ))}
-                </div>
+              <div className="md:col-span-5 p-5 space-y-2.5 bg-black/25">
+                {activeScenario.notes.map((n) => (
+                  <div
+                    key={n.id}
+                    className="text-xs text-white/65 bg-white/[0.025] border border-white/[0.06] rounded-xl p-3 leading-relaxed"
+                  >
+                    <span className="font-mono text-[10px] text-sky-300/80 block mb-1">{n.date}</span>
+                    {n.text}
+                  </div>
+                ))}
                 <input
                   type="text"
                   value={customNote}
@@ -859,13 +992,12 @@ export default function WelcomeLandingPage() {
                     setCustomNote(e.target.value);
                     setPulseSignal((n) => n + 1);
                   }}
-                  placeholder="Try adding a live note here (e.g. 'ARR now $78k. I will send the deck Friday.')"
-                  className="w-full rounded-xl bg-black/60 border border-sky-300/30 focus:border-sky-300/70 focus:outline-none px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 transition-colors"
+                  placeholder="Try typing a note (e.g. 'ARR now $78k. I will send the deck Friday.')"
+                  className="w-full rounded-xl bg-black/60 border border-sky-300/30 focus:border-sky-300/70 focus:outline-none px-3.5 py-2.5 text-xs text-white placeholder:text-white/35"
                 />
               </div>
 
-              {/* Live Extracted Brief Column */}
-              <div className="md:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-5">
+              <div className="md:col-span-7 p-5 flex flex-col justify-between space-y-4">
                 {liveBrief && (
                   <>
                     <div className="space-y-4">
@@ -878,25 +1010,17 @@ export default function WelcomeLandingPage() {
                             <div className="text-xs text-white/50 mt-1">{liveBrief.roleOrOrg}</div>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5">
-                          {liveBrief.nextMeeting && (
-                            <span className="px-2.5 py-1 rounded-full bg-sky-400/15 border border-sky-300/30 text-[10px] font-mono text-sky-200">
-                              {liveBrief.nextMeeting.countdownLabel}
-                            </span>
-                          )}
-                          <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-[10px] font-mono text-white/65">
-                            {liveBrief.totalNotes} receipts
-                          </span>
-                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-white/[0.06] text-[10px] font-mono text-white/65">
+                          {liveBrief.totalNotes} notes
+                        </span>
                       </div>
 
                       {liveBrief.whatChanged.length > 0 && (
                         <div className="grid grid-cols-2 gap-2.5">
                           {liveBrief.whatChanged.slice(0, 4).map((c, i) => (
-                            <motion.div
-                              layout
+                            <div
                               key={`${c.metric}-${c.latestValue}-${i}`}
-                              className="rounded-xl bg-emerald-400/[0.07] border border-emerald-300/20 px-3 py-2.5"
+                              className="rounded-xl bg-emerald-400/[0.07] border border-emerald-300/20 px-3 py-2"
                             >
                               <div className="flex items-center justify-between text-[10px] font-mono text-emerald-300">
                                 <span className="truncate">{c.metric}</span>
@@ -905,24 +1029,19 @@ export default function WelcomeLandingPage() {
                               <div className="text-xs font-medium text-white mt-0.5">
                                 {c.previousValue} → {c.latestValue}
                               </div>
-                            </motion.div>
+                            </div>
                           ))}
                         </div>
                       )}
 
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         <div className="text-[10px] font-mono uppercase tracking-wider text-amber-200/85">
                           Open Promises ({liveBrief.openPromises.length})
-                          {liveBrief.resolvedPromises.length > 0 && (
-                            <span className="text-white/35 ml-2">
-                              · {liveBrief.resolvedPromises.length} auto-cleared
-                            </span>
-                          )}
                         </div>
                         {liveBrief.openPromises.length === 0 ? (
                           <div className="text-xs text-white/45">All promises cleared.</div>
                         ) : (
-                          liveBrief.openPromises.slice(0, 3).map((p) => (
+                          liveBrief.openPromises.slice(0, 2).map((p) => (
                             <div
                               key={p.id}
                               className="rounded-xl bg-amber-400/[0.06] border border-amber-300/20 px-3 py-2 text-xs text-white/85 flex items-center justify-between gap-2"
@@ -937,17 +1056,14 @@ export default function WelcomeLandingPage() {
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-white/[0.08] flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-white/40 font-mono">
-                        Deterministic · On-device
-                      </span>
+                    <div className="pt-3 border-t border-white/[0.08] flex justify-end">
                       <button
                         type="button"
                         onClick={handleSaveSandboxToVault}
                         disabled={savingCustom}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-xs font-medium transition-colors"
                       >
-                        <span>{savingCustom ? 'Opening…' : 'Open in Local Vault'}</span>
+                        <span>{savingCustom ? 'Opening…' : 'Open in App'}</span>
                         <ArrowUpRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -959,137 +1075,53 @@ export default function WelcomeLandingPage() {
         </div>
       </section>
 
-      {/* ============================================================
-          ACT 4 — MINIMAL PRICING & COMPACT 3-QUESTION TRUST FAQ
-         ============================================================ */}
-      <section id="pricing" className="relative z-10 py-24 px-5">
-        <div className="max-w-4xl mx-auto space-y-14">
-          <div className="text-center space-y-2">
-            <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-white/45">
-              Pricing
+      {/* Simple 2-Card Pricing */}
+      <section id="pricing" className="relative z-10 py-16 px-5">
+        <div className="max-w-3xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="rounded-[24px] obsidian-glass p-6 flex flex-col justify-between space-y-6">
+            <div className="space-y-3">
+              <div className="text-xs font-mono uppercase tracking-wider text-white/50">
+                On Your Device
+              </div>
+              <div className="font-serif text-5xl text-[#f5f4f0]">
+                $0 <span className="font-sans text-sm text-white/40">/ forever</span>
+              </div>
+              <p className="text-sm text-white/60 font-light">
+                Unlimited notes, briefs, promises &amp; encrypted backups offline. No account needed.
+              </p>
             </div>
-            <h2 className="font-serif text-4xl sm:text-5xl tracking-[-0.02em] text-[#f5f4f0] font-normal">
-              Free on your device. Pro when you sync.
-            </h2>
+            <button
+              type="button"
+              onClick={handleStartLocal}
+              className="w-full py-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-sm font-medium text-white transition-colors"
+            >
+              Start Free Locally
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Local Vault */}
-            <div className="rounded-[26px] obsidian-glass p-7 flex flex-col justify-between space-y-7">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-white/55 uppercase tracking-wider">Local Vault</span>
-                  <span className="text-white/40">No account</span>
-                </div>
-                <div className="font-serif text-5xl text-[#f5f4f0]">
-                  $0 <span className="font-sans text-sm text-white/40">/ forever</span>
-                </div>
-                <ul className="space-y-2.5 text-sm text-white/75 pt-4 border-t border-white/[0.08]">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Unlimited local briefs, promises &amp; receipts</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Ambiguous Name Guard &amp; 1-tap voice capture</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>AES-256-GCM encrypted backup &amp; restore</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Free Cloud Trial (up to 50 synced notes)</span>
-                  </li>
-                </ul>
+          <div className="rounded-[24px] obsidian-glass specular-top border-sky-300/30 p-6 flex flex-col justify-between space-y-6">
+            <div className="space-y-3">
+              <div className="text-xs font-mono uppercase tracking-wider text-sky-300">
+                Cloud + Calendar Pro
               </div>
-              <button
-                type="button"
-                onClick={handleStartLocal}
-                className="w-full py-3 rounded-full bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-sm font-medium text-white transition-colors"
-              >
-                Start Free Locally
-              </button>
-            </div>
-
-            {/* Pro */}
-            <div className="rounded-[26px] obsidian-glass specular-top border-sky-300/30 p-7 flex flex-col justify-between space-y-7 relative overflow-hidden">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className="text-sky-300 uppercase tracking-wider">Exocortex Pro</span>
-                  <span className="text-white/50">Cancel anytime</span>
-                </div>
-                <div className="font-serif text-5xl text-[#f5f4f0]">
-                  $29 <span className="font-sans text-sm text-white/45">/ month</span>
-                </div>
-                <ul className="space-y-2.5 text-sm text-white/85 pt-4 border-t border-white/[0.08]">
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-sky-300 shrink-0" />
-                    <span>Unlimited encrypted multi-device Cloud Sync</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-sky-300 shrink-0" />
-                    <span>Read-only Google Calendar attendee matching</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-sky-300 shrink-0" />
-                    <span>Automated 15-minute Pre-Call Email Briefs</span>
-                  </li>
-                  <li className="flex items-center gap-2.5">
-                    <Check className="w-4 h-4 text-sky-300 shrink-0" />
-                    <span>Obsidian .zip export, MCP &amp; Stripe Portal</span>
-                  </li>
-                </ul>
+              <div className="font-serif text-5xl text-[#f5f4f0]">
+                $29 <span className="font-sans text-sm text-white/40">/ month</span>
               </div>
-              <Link
-                href="/auth/login"
-                className="block text-center w-full py-3 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-sm font-medium transition-all shadow-[0_0_32px_rgba(245,244,240,0.18)]"
-              >
-                Create Account &amp; Go Pro
-              </Link>
+              <p className="text-sm text-white/70 font-light">
+                Sync across every device, auto-match Google Calendar, and get 15-min pre-call emails.
+              </p>
             </div>
-          </div>
-
-          {/* Compact 3-Question Hairline FAQ */}
-          <div className="max-w-2xl mx-auto divide-y divide-white/[0.08] border-y border-white/[0.08]">
-            {MICRO_FAQS.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={item.q}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    aria-expanded={isOpen}
-                    className="w-full py-4 flex items-center justify-between gap-4 text-left text-sm text-white/85 hover:text-white transition-colors"
-                  >
-                    <span>{item.q}</span>
-                    <ChevronDown
-                      className={`w-4 h-4 text-white/40 transition-transform duration-300 shrink-0 ${
-                        isOpen ? 'rotate-180 text-white' : ''
-                      }`}
-                    />
-                  </button>
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                        className="overflow-hidden"
-                      >
-                        <p className="pb-4 text-sm text-white/55 leading-relaxed">{item.a}</p>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
+            <Link
+              href="/auth/login"
+              className="block text-center w-full py-3 rounded-full bg-[#f5f4f0] hover:bg-white text-[#040507] text-sm font-medium transition-all"
+            >
+              Create Account &amp; Go Pro
+            </Link>
           </div>
         </div>
       </section>
 
-      {/* Clean Minimal Hairline Footer */}
+      {/* Hairline Footer */}
       <footer className="relative z-10 max-w-5xl mx-auto px-5 py-10 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-4 text-xs font-mono text-white/40">
         <span>EXOCORTEX</span>
         <div className="flex flex-wrap items-center gap-6">

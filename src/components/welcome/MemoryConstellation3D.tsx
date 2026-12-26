@@ -2,20 +2,28 @@
 
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import type { MotionValue } from 'framer-motion';
 
 export interface MemoryConstellation3DProps {
   /**
-   * 0 = Hero full organic constellation
-   * 1 = Capture (incoming thought crystallizing into nodes)
-   * 2 = Isolation (splits cleanly into two isolated hemispheres: zero cross-mixing)
-   * 3 = Brief & Receipts (orbital constellation framing receipt traces)
-   * 4 = Sovereign Vault / Sandbox (protected crystalline core)
+   * Continuous scroll progress (0.0 → 1.0) read at 60fps inside Three.js
+   * so every millimeter scrolled physically morphs, rotates, zooms, and splits the 3D constellation.
+   *
+   * Keyframe formations along 0..1:
+   *  0.00 = Scattered chaos / Hero cosmic memory cloud
+   *  0.22 = Capture funnel — spiraling thought stream crystallizing inward
+   *  0.44 = Split isolation — two completely separate glowing hemispheres (zero wires crossing!)
+   *  0.65 = Receipt brief — luminous precision ring & glowing receipt axis
+   *  0.83 = Instant Ask — focused neural beam converging on one answer core
+   *  1.00 = Full blooming harmonic brain sphere behind the finale CTA
    */
-  stage: number;
-  /** Increment to trigger an organic synaptic ripple (e.g. while user types in live sandbox) */
+  scrollProgress?: MotionValue<number>;
+  /** Increment to trigger an organic synaptic shockwave (e.g. while typing in sandbox) */
   pulseSignal?: number;
   className?: string;
 }
+
+const KEYFRAME_STOPS = [0.0, 0.22, 0.44, 0.65, 0.83, 1.0];
 
 function createGlowTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -33,8 +41,8 @@ function createGlowTexture(): THREE.CanvasTexture {
       size / 2
     );
     grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.22, 'rgba(224,242,254,0.88)');
-    grad.addColorStop(0.55, 'rgba(125,211,252,0.22)');
+    grad.addColorStop(0.24, 'rgba(224,242,254,0.92)');
+    grad.addColorStop(0.55, 'rgba(125,211,252,0.24)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -44,7 +52,6 @@ function createGlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Deterministic PRNG so SSR/hydration and renders stay consistent and silky smooth */
 function mulberry32(seed: number) {
   let a = seed >>> 0;
   return function () {
@@ -56,18 +63,23 @@ function mulberry32(seed: number) {
   };
 }
 
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 export default function MemoryConstellation3D({
-  stage,
+  scrollProgress,
   pulseSignal = 0,
   className = '',
 }: MemoryConstellation3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef(stage);
+  const scrollMvRef = useRef<MotionValue<number> | undefined>(scrollProgress);
   const pulseRef = useRef(0);
 
   useEffect(() => {
-    stageRef.current = stage;
-  }, [stage]);
+    scrollMvRef.current = scrollProgress;
+  }, [scrollProgress]);
 
   useEffect(() => {
     if (pulseSignal > 0) {
@@ -99,81 +111,86 @@ export default function MemoryConstellation3D({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 100);
-    camera.position.set(0, 0.15, 7.6);
+    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    camera.position.set(0, 0.1, 7.6);
 
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
 
     const rand = mulberry32(20261226);
-    const NODE_COUNT = 220;
+    const NODE_COUNT = 260;
+    const FORMATIONS = KEYFRAME_STOPS.length;
 
-    // Precompute 5 spatial formations so scrolling morphs seamlessly in 3D space!
-    const targets: Float32Array[] = Array.from({ length: 5 }, () => new Float32Array(NODE_COUNT * 3));
+    const formations: Float32Array[] = Array.from(
+      { length: FORMATIONS },
+      () => new Float32Array(NODE_COUNT * 3)
+    );
     const currentPos = new Float32Array(NODE_COUNT * 3);
     const colors = new Float32Array(NODE_COUNT * 3);
     const phases = new Float32Array(NODE_COUNT);
 
     const palette = [
-      new THREE.Color('#f5f4f0'), // warm alabaster
+      new THREE.Color('#f5f4f0'), // alabaster
       new THREE.Color('#7dd3fc'), // optical ice
-      new THREE.Color('#a5b4fc'), // soft periwinkle
-      new THREE.Color('#34d399'), // verified receipt emerald
-      new THREE.Color('#fbbf24'), // open promise amber
+      new THREE.Color('#a5b4fc'), // indigo mist
+      new THREE.Color('#34d399'), // verified emerald
+      new THREE.Color('#fbbf24'), // warm promise gold
     ];
 
     for (let i = 0; i < NODE_COUNT; i++) {
       phases[i] = rand() * Math.PI * 2;
       const side = i % 2 === 0 ? -1 : 1;
-
-      // Formation 0: Bi-hemispheric cortical memory cloud (subtle brain silhouette!)
       const u = rand();
       const v = rand();
       const theta = u * Math.PI * 2;
       const phi = Math.acos(2 * v - 1);
-      const r = 1.65 + Math.pow(rand(), 0.55) * 1.15;
-      const bx = Math.sin(phi) * Math.cos(theta) * r * 0.92 + side * 0.42;
-      const by = Math.cos(phi) * r * 0.78 + Math.sin(theta * 2) * 0.12;
-      const bz = Math.sin(phi) * Math.sin(theta) * r * 1.08;
-      targets[0][i * 3] = bx;
-      targets[0][i * 3 + 1] = by;
-      targets[0][i * 3 + 2] = bz;
 
-      // Formation 1: Capture — spiraling neural stream funneling into structured memory
+      // 0 (0.00): Wide organic floating memory cloud (Hero)
+      const r0 = 1.9 + Math.pow(rand(), 0.5) * 1.6;
+      formations[0][i * 3] = Math.sin(phi) * Math.cos(theta) * r0 * 1.15 + side * 0.35;
+      formations[0][i * 3 + 1] = Math.cos(phi) * r0 * 0.82;
+      formations[0][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r0 * 1.05;
+
+      // 1 (0.22): Capture — dynamic golden-angle helix pulling messy thoughts into structure
       const tNorm = i / NODE_COUNT;
-      const spiralAngle = tNorm * Math.PI * 10;
-      const spiralRadius = 0.55 + (1 - tNorm) * 2.55;
-      targets[1][i * 3] = Math.cos(spiralAngle) * spiralRadius;
-      targets[1][i * 3 + 1] = (tNorm - 0.5) * 3.2;
-      targets[1][i * 3 + 2] = Math.sin(spiralAngle) * spiralRadius;
+      const helixAngle = tNorm * Math.PI * 11;
+      const helixR = 0.45 + Math.sin(tNorm * Math.PI) * 2.45;
+      formations[1][i * 3] = Math.cos(helixAngle) * helixR;
+      formations[1][i * 3 + 1] = (tNorm - 0.5) * 3.8;
+      formations[1][i * 3 + 2] = Math.sin(helixAngle) * helixR;
 
-      // Formation 2: Isolation — two completely separated luminous spheres (zero cross-contamination!)
-      const rIso = 0.65 + Math.pow(rand(), 0.6) * 0.85;
-      targets[2][i * 3] = Math.sin(phi) * Math.cos(theta) * rIso + side * 2.05;
-      targets[2][i * 3 + 1] = Math.cos(phi) * rIso * 0.95;
-      targets[2][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rIso;
+      // 2 (0.44): Organize / Isolate — clean physical split into TWO separated spheres!
+      const r2 = 0.55 + Math.pow(rand(), 0.58) * 0.82;
+      formations[2][i * 3] = Math.sin(phi) * Math.cos(theta) * r2 + side * 2.45;
+      formations[2][i * 3 + 1] = Math.cos(phi) * r2 * 0.95;
+      formations[2][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r2;
 
-      // Formation 3: Brief & Receipts — crystalline orbital ring with central receipt axis
-      const ringAngle = (i / NODE_COUNT) * Math.PI * 2;
-      const ringLayer = (i % 3) * 0.38;
-      const ringR = 2.25 + ringLayer + (rand() - 0.5) * 0.25;
-      targets[3][i * 3] = Math.cos(ringAngle) * ringR;
-      targets[3][i * 3 + 1] = Math.sin(ringAngle) * ringR * 0.58 + (rand() - 0.5) * 0.45;
-      targets[3][i * 3 + 2] = Math.sin(ringAngle * 2) * 0.85;
+      // 3 (0.65): Brief & Receipts — precision orbital halo framing the center card
+      const ringA = (i / NODE_COUNT) * Math.PI * 2;
+      const ringBand = (i % 4) * 0.28;
+      const ringR = 2.65 + ringBand + (rand() - 0.5) * 0.18;
+      formations[3][i * 3] = Math.cos(ringA) * ringR;
+      formations[3][i * 3 + 1] = Math.sin(ringA) * ringR * 0.62 + (rand() - 0.5) * 0.28;
+      formations[3][i * 3 + 2] = Math.sin(ringA * 3) * 0.65;
 
-      // Formation 4: Sovereign Vault — tight protective geodesic shield
-      const rCore = 1.95 + (i % 5 === 0 ? 0.42 : 0);
-      targets[4][i * 3] = Math.sin(phi) * Math.cos(theta) * rCore;
-      targets[4][i * 3 + 1] = Math.cos(phi) * rCore;
-      targets[4][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * rCore;
+      // 4 (0.83): Ask Anything — converging diamond core radiating outward answers
+      const r4 = i < 90 ? 0.25 + rand() * 0.85 : 1.7 + rand() * 1.3;
+      formations[4][i * 3] = Math.sin(phi) * Math.cos(theta) * r4;
+      formations[4][i * 3 + 1] = Math.cos(phi) * r4 * 1.1;
+      formations[4][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r4;
 
-      // Seed initial positions at Formation 0
-      currentPos[i * 3] = targets[0][i * 3];
-      currentPos[i * 3 + 1] = targets[0][i * 3 + 1];
-      currentPos[i * 3 + 2] = targets[0][i * 3 + 2];
+      // 5 (1.00): Finale — serene balanced bi-hemispheric living brain sphere
+      const r5 = 1.85 + Math.pow(rand(), 0.6) * 1.05;
+      formations[5][i * 3] = Math.sin(phi) * Math.cos(theta) * r5 * 0.95 + side * 0.48;
+      formations[5][i * 3 + 1] = Math.cos(phi) * r5 * 0.8 + Math.sin(theta * 2) * 0.14;
+      formations[5][i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r5 * 1.1;
+
+      currentPos[i * 3] = formations[0][i * 3];
+      currentPos[i * 3 + 1] = formations[0][i * 3 + 1];
+      currentPos[i * 3 + 2] = formations[0][i * 3 + 2];
 
       const col =
-        i % 19 === 0
+        i % 17 === 0
           ? palette[4]
           : i % 11 === 0
             ? palette[3]
@@ -191,38 +208,35 @@ export default function MemoryConstellation3D({
 
     const glowTex = createGlowTexture();
 
-    // Luminous Memory Points
     const pointsGeom = new THREE.BufferGeometry();
     pointsGeom.setAttribute('position', new THREE.BufferAttribute(currentPos, 3));
     pointsGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const pointsMat = new THREE.PointsMaterial({
-      size: 0.21,
+      size: 0.22,
       map: glowTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.95,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       sizeAttenuation: true,
     });
-    const pointsMesh = new THREE.Points(pointsGeom, pointsMat);
-    rootGroup.add(pointsMesh);
+    rootGroup.add(new THREE.Points(pointsGeom, pointsMat));
 
-    // Precompute intra-hemisphere synaptic edges so Isolation stage literally leaves a clean gap!
+    // Intra-cluster synaptic edges (so splitting hemispheres in Scene 3 leaves a clean pure void!)
     const edgePairs: Array<[number, number]> = [];
     for (let i = 0; i < NODE_COUNT; i++) {
-      let connections = 0;
-      for (let j = i + 1; j < NODE_COUNT && connections < 2; j++) {
-        // Keep same-parity clusters connected so when stage 2 splits left/right, zero wires cross the void!
-        if (i % 2 !== j % 2 && edgePairs.length % 7 !== 0) continue;
-        const dx = targets[0][i * 3] - targets[0][j * 3];
-        const dy = targets[0][i * 3 + 1] - targets[0][j * 3 + 1];
-        const dz = targets[0][i * 3 + 2] - targets[0][j * 3 + 2];
-        const distSq = dx * dx + dy * dy + dz * dz;
-        if (distSq < 1.05 && distSq > 0.08) {
+      let count = 0;
+      for (let j = i + 1; j < NODE_COUNT && count < 2; j++) {
+        if (i % 2 !== j % 2 && edgePairs.length % 9 !== 0) continue;
+        const dx = formations[5][i * 3] - formations[5][j * 3];
+        const dy = formations[5][i * 3 + 1] - formations[5][j * 3 + 1];
+        const dz = formations[5][i * 3 + 2] - formations[5][j * 3 + 2];
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq < 1.1 && dSq > 0.08) {
           edgePairs.push([i, j]);
-          connections++;
+          count++;
         }
       }
     }
@@ -236,20 +250,19 @@ export default function MemoryConstellation3D({
     const linesMat = new THREE.LineBasicMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.17,
+      opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const linesMesh = new THREE.LineSegments(linesGeom, linesMat);
-    rootGroup.add(linesMesh);
+    rootGroup.add(new THREE.LineSegments(linesGeom, linesMat));
 
-    // Traveling synaptic light sparks along active edges
-    const SPARK_COUNT = Math.min(28, edgePairs.length);
+    // Traveling light impulses along synaptic edges
+    const SPARK_COUNT = Math.min(34, edgePairs.length);
     const sparkPositions = new Float32Array(SPARK_COUNT * 3);
     const sparkGeom = new THREE.BufferGeometry();
     sparkGeom.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3));
     const sparkMat = new THREE.PointsMaterial({
-      size: 0.28,
+      size: 0.3,
       map: glowTex,
       color: new THREE.Color('#bae6fd'),
       transparent: true,
@@ -257,31 +270,29 @@ export default function MemoryConstellation3D({
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const sparkMesh = new THREE.Points(sparkGeom, sparkMat);
-    rootGroup.add(sparkMesh);
+    rootGroup.add(new THREE.Points(sparkGeom, sparkMat));
 
-    // Ambient distant starfield dust for subtle spatial depth
-    const DUST_COUNT = 120;
+    // Subtle deep-space dust stars
+    const DUST_COUNT = 140;
     const dustPos = new Float32Array(DUST_COUNT * 3);
     for (let i = 0; i < DUST_COUNT; i++) {
-      dustPos[i * 3] = (rand() - 0.5) * 18;
-      dustPos[i * 3 + 1] = (rand() - 0.5) * 12;
-      dustPos[i * 3 + 2] = -3 - rand() * 8;
+      dustPos[i * 3] = (rand() - 0.5) * 20;
+      dustPos[i * 3 + 1] = (rand() - 0.5) * 14;
+      dustPos[i * 3 + 2] = -3 - rand() * 9;
     }
     const dustGeom = new THREE.BufferGeometry();
     dustGeom.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
     const dustMat = new THREE.PointsMaterial({
-      size: 0.06,
+      size: 0.065,
       map: glowTex,
       color: new THREE.Color('#e2e8f0'),
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.25,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     scene.add(new THREE.Points(dustGeom, dustMat));
 
-    // Smooth pointer parallax
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
     const onPointerMove = (e: PointerEvent) => {
       pointer.tx = (e.clientX / window.innerWidth - 0.5) * 2;
@@ -306,33 +317,46 @@ export default function MemoryConstellation3D({
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
-      const s = Math.max(0, Math.min(4, Math.round(stageRef.current)));
-      const targetArr = targets[s];
 
-      // Decay interactive typing pulse smoothly
-      pulseRef.current *= 0.93;
+      // Read continuous scroll progress directly at 60fps!
+      const rawP = scrollMvRef.current ? scrollMvRef.current.get() : 0;
+      const p = Math.max(0, Math.min(1, Number.isFinite(rawP) ? rawP : 0));
+
+      // Locate enclosing keyframe pair for continuous smoothstep interpolation
+      let seg = 0;
+      while (seg < KEYFRAME_STOPS.length - 2 && p > KEYFRAME_STOPS[seg + 1]) {
+        seg++;
+      }
+      const segStart = KEYFRAME_STOPS[seg];
+      const segEnd = KEYFRAME_STOPS[seg + 1];
+      const localT = smoothstep((p - segStart) / Math.max(0.0001, segEnd - segStart));
+
+      const fA = formations[seg];
+      const fB = formations[seg + 1];
+
+      pulseRef.current *= 0.92;
       const pulseBoost = pulseRef.current;
 
-      // Smoothly lerp pointer
-      pointer.x += (pointer.tx - pointer.x) * 0.045;
-      pointer.y += (pointer.ty - pointer.y) * 0.045;
+      pointer.x += (pointer.tx - pointer.x) * 0.05;
+      pointer.y += (pointer.ty - pointer.y) * 0.05;
 
-      // Morph node coordinates smoothly toward active formation + gentle breathing
       const posAttr = pointsGeom.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < NODE_COUNT; i++) {
         const idx = i * 3;
-        const breathe = 1 + Math.sin(t * 0.85 + phases[i]) * 0.032 + pulseBoost * 0.07;
-        const tx = targetArr[idx] * breathe;
-        const ty = targetArr[idx + 1] * breathe + Math.cos(t * 0.6 + phases[i]) * 0.035;
-        const tz = targetArr[idx + 2] * breathe;
+        const breathe = 1 + Math.sin(t * 0.8 + phases[i]) * 0.028 + pulseBoost * 0.075;
+        const tx = (fA[idx] + (fB[idx] - fA[idx]) * localT) * breathe;
+        const ty =
+          (fA[idx + 1] + (fB[idx + 1] - fA[idx + 1]) * localT) * breathe +
+          Math.cos(t * 0.55 + phases[i]) * 0.03;
+        const tz = (fA[idx + 2] + (fB[idx + 2] - fA[idx + 2]) * localT) * breathe;
 
-        currentPos[idx] += (tx - currentPos[idx]) * 0.055;
-        currentPos[idx + 1] += (ty - currentPos[idx + 1]) * 0.055;
-        currentPos[idx + 2] += (tz - currentPos[idx + 2]) * 0.055;
+        currentPos[idx] += (tx - currentPos[idx]) * 0.14;
+        currentPos[idx + 1] += (ty - currentPos[idx + 1]) * 0.14;
+        currentPos[idx + 2] += (tz - currentPos[idx + 2]) * 0.14;
       }
       posAttr.needsUpdate = true;
 
-      // Update synaptic edges (hide cross-hemisphere links smoothly when in stage 2 Isolation!)
+      // Update synaptic edges (fade seamlessly when nodes stretch apart during split!)
       const lPosAttr = linesGeom.getAttribute('position') as THREE.BufferAttribute;
       const lColAttr = linesGeom.getAttribute('color') as THREE.BufferAttribute;
       for (let e = 0; e < edgePairs.length; e++) {
@@ -343,12 +367,11 @@ export default function MemoryConstellation3D({
         const bx = currentPos[b * 3];
         const by = currentPos[b * 3 + 1];
         const bz = currentPos[b * 3 + 2];
-
         const dx = ax - bx;
         const dy = ay - by;
         const dz = az - bz;
         const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const fade = dist > 2.3 ? 0 : Math.max(0, 1 - dist / 2.3);
+        const fade = dist > 2.35 ? 0 : Math.max(0, 1 - dist / 2.35);
 
         const base = e * 6;
         linePositions[base] = ax;
@@ -367,13 +390,12 @@ export default function MemoryConstellation3D({
       }
       lPosAttr.needsUpdate = true;
       lColAttr.needsUpdate = true;
-      linesMat.opacity = 0.16 + pulseBoost * 0.14;
+      linesMat.opacity = 0.18 + pulseBoost * 0.15;
 
-      // Advance traveling synaptic sparks
       const spAttr = sparkGeom.getAttribute('position') as THREE.BufferAttribute;
       for (let k = 0; k < SPARK_COUNT; k++) {
         const [a, b] = edgePairs[(k * 7) % edgePairs.length];
-        const frac = (t * (0.28 + (k % 5) * 0.06) + k * 0.19) % 1;
+        const frac = (t * (0.28 + (k % 5) * 0.06) + k * 0.17 + p * 2.5) % 1;
         sparkPositions[k * 3] = currentPos[a * 3] + (currentPos[b * 3] - currentPos[a * 3]) * frac;
         sparkPositions[k * 3 + 1] =
           currentPos[a * 3 + 1] + (currentPos[b * 3 + 1] - currentPos[a * 3 + 1]) * frac;
@@ -381,15 +403,15 @@ export default function MemoryConstellation3D({
           currentPos[a * 3 + 2] + (currentPos[b * 3 + 2] - currentPos[a * 3 + 2]) * frac;
       }
       spAttr.needsUpdate = true;
-      pointsMat.size = 0.21 + pulseBoost * 0.06;
+      pointsMat.size = 0.22 + pulseBoost * 0.07;
 
-      // Gentle continuous rotation + pointer parallax
-      rootGroup.rotation.y = t * 0.11 + pointer.x * 0.34;
-      rootGroup.rotation.x = Math.sin(t * 0.22) * 0.08 + pointer.y * 0.2;
+      // Scroll physically rotates the 3D constellation through ~2.2 full turns + gentle idle drift!
+      rootGroup.rotation.y = t * 0.07 + p * Math.PI * 2.6 + pointer.x * 0.3;
+      rootGroup.rotation.x = Math.sin(p * Math.PI * 2) * 0.26 + pointer.y * 0.18;
 
-      // Subtle camera push per chapter for cinematic depth
-      const targetZ = s === 0 ? 7.4 : s === 2 ? 8.1 : s === 3 ? 7.8 : 7.5;
-      camera.position.z += (targetZ - camera.position.z) * 0.04;
+      // Dynamic camera dolly driven continuously by scroll depth
+      const desiredZ = 7.6 - Math.sin(p * Math.PI) * 1.15 + (p > 0.35 && p < 0.55 ? 0.9 : 0);
+      camera.position.z += (desiredZ - camera.position.z) * 0.08;
 
       renderer.render(scene, camera);
     };
