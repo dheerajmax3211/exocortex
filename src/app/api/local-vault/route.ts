@@ -169,6 +169,24 @@ export async function POST(req: Request) {
 
     if (action === 'ingest_deltas') {
       const rawDeltas = Array.isArray(body?.deltas) ? body.deltas : [];
+      const hasEntryDeltas = rawDeltas.some((d: any) => d?.table === 'entries');
+      if (hasEntryDeltas) {
+        const { checkCloudNoteEntitlement } = await import('@/lib/server/billing');
+        const ent = await checkCloudNoteEntitlement(supabase, user.id);
+        if (!ent.allowed) {
+          return NextResponse.json(
+            {
+              ok: false,
+              upgradeRequired: true,
+              error: ent.reason,
+              syncedIds: [],
+              syncedCount: 0,
+              failedCount: rawDeltas.length,
+            },
+            { status: 402 }
+          );
+        }
+      }
       // Order by foreign-key dependency so parent entries & entities exist before edges & facts
       const tableOrder: Record<string, number> = { entries: 0, entities: 1, edges: 2, facts: 3 };
       const deltas = [...rawDeltas].sort(

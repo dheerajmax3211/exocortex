@@ -18,12 +18,21 @@ import {
 import {
   cancelStripeSubscription,
   getPlanEntitlements,
+  resolveUserIdFromStripeEventObject,
   verifyStripeWebhookSignature,
 } from '../src/lib/server/billing';
 import { POST as billingWebhookPost } from '../src/app/api/billing/webhook/route';
 import { isVerbatimSubstring } from '../src/lib/server/brief-extractor';
 import { matchCalendarEventsToBriefs } from '../src/lib/server/google-calendar';
 import { buildPreCallDigestEmail } from '../src/lib/server/pre-call-email';
+import {
+  decryptSecretToken,
+  encryptSecretToken,
+} from '../src/lib/server/token-crypto';
+import {
+  checkRateLimit,
+  enforceRateLimitResponse,
+} from '../src/lib/server/rate-limit';
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -33,7 +42,7 @@ async function check(name: string, fn: () => void | Promise<void>) {
 }
 
 async function main() {
-  console.log('🧪 Running Sprint 1–6 Data Integrity, Security, Briefs & Billing Proof Suite...\n');
+  console.log('🧪 Running Sprint 1–7 Data Integrity, Security, Briefs & Billing Proof Suite...\n');
 
   // 1. Numeric-safe deduplication (reviewer's exact failing cases!)
   await check('deduplicateEntries NEVER merges "66 kg" and "68 kg" 1 day apart', () => {
@@ -150,7 +159,7 @@ async function main() {
     assert.equal(sarah.receipts.length, 2);
 
     const md = formatClientBriefAsMarkdown(sarah);
-    assert.match(md, /# Pre-Call Brief — Sarah Chen/);
+    assert.match(md, /# Brief — Sarah Chen/);
     assert.match(md, /## Open Promises/);
     assert.match(md, /## What Changed/);
     assert.match(md, /## Source Receipts/);
@@ -418,7 +427,156 @@ async function main() {
     }
   });
 
-  console.log(`\n🎉 ALL ${passed}/${passed} SPRINT 1–6 PROOF ASSERTIONS PASSED!`);
+  // 7. Confidentiality collision guard, honorifics, lowercase names, manual promises & hidden clients
+  await check('Same-first-name collision guard isolates Sarah Chen vs Sarah Miller, routes ambiguous Sarah, preserves Dr. Mehta & lowercase rajesh', () => {
+    const res = buildClientMeetingBriefs({
+      userName: 'Dheeraj',
+      referenceDate: new Date('2026-12-26T10:00:00Z'),
+      entries: [
+        {
+          id: 'sc1',
+          event_date: '2026-12-10',
+          entered_at: '2026-12-10T10:00:00Z',
+          raw_text: 'Call with Sarah Chen. ARR is $1.2M. Private Series B term sheet is confidential.',
+        },
+        {
+          id: 'sm1',
+          event_date: '2026-12-12',
+          entered_at: '2026-12-12T10:00:00Z',
+          raw_text: 'Coaching sync with Sarah Miller. Planning Q1 hiring budget of $200k.',
+        },
+        {
+          id: 'sa1',
+          event_date: '2026-12-15',
+          entered_at: '2026-12-15T10:00:00Z',
+          raw_text: 'Spoke to Sarah about board prep and executive offsites.',
+        },
+        {
+          id: 'dm1',
+          event_date: '2026-12-18',
+          entered_at: '2026-12-18T10:00:00Z',
+          raw_text: 'Checkup with Dr. Mehta. Blood pressure was 118/76. Follow up in 3 months.',
+        },
+        {
+          id: 'rj1',
+          event_date: '2026-12-20',
+          entered_at: '2026-12-20T10:00:00Z',
+          raw_text: 'quick call with rajesh about vendor pricing and contract renewal.',
+        },
+      ],
+      manualPromises: [
+        {
+          id: 'mp-1',
+          clientName: 'Sarah Chen',
+          owner: 'you',
+          text: 'Send revised Series B cap table walkthrough',
+          date: '2026-12-25',
+        },
+      ],
+      hiddenClientNames: ['Sarah Miller'],
+    });
+
+    const chen = res.briefs.find((b) => b.clientName === 'Sarah Chen');
+    assert.ok(chen, 'Expected Sarah Chen brief');
+    assert.equal(chen.totalNotes, 1, 'Sarah Chen must NEVER absorb Sarah Miller or ambiguous Sarah notes');
+    assert.ok(
+      !chen.receipts.some((r) => /Sarah Miller|board prep/i.test(r.quote)),
+      'Confidentiality breach: Sarah Chen leaked another client note'
+    );
+    assert.ok(
+      chen.openPromises.some((p) => /cap table walkthrough/i.test(p.text)),
+      'Manual promise should appear on Sarah Chen brief'
+    );
+
+    assert.equal(
+      res.briefs.some((b) => b.clientName === 'Sarah Miller'),
+      false,
+      'Hidden client Sarah Miller should be excluded from active briefs'
+    );
+
+    assert.equal(res.ambiguousNotes.length, 1, 'Ambiguous "Sarah" note must route to ambiguousNotes inbox');
+    assert.equal(res.ambiguousNotes[0].entryId, 'sa1');
+    assert.ok(res.ambiguousNotes[0].candidateClients.includes('Sarah Chen'));
+    assert.ok(res.ambiguousNotes[0].candidateClients.includes('Sarah Miller'));
+
+    assert.ok(res.briefs.some((b) => b.clientName === 'Dr. Mehta'), 'Honorific Dr. Mehta must be preserved intact');
+    assert.ok(res.briefs.some((b) => b.clientName === 'Rajesh'), 'Lowercase "call with rajesh" must be captured as Rajesh');
+  });
+
+  // 8. AES-256-GCM OAuth token encryption proof
+  await check('OAuth token crypto encrypts at rest (AES-256-GCM), rejects wrong key & tampering, supports legacy fallback', () => {
+    const keyA = 'super-secret-calendar-key-alpha-32bytes';
+    const keyB = 'different-wrong-key-beta-32bytes';
+    const rawToken = 'ya29.a0AfH6SMBx_test_oauth_refresh_token_987654321';
+
+    const encrypted = encryptSecretToken(rawToken, keyA);
+    assert.ok(encrypted.startsWith('enc:v1:'), 'Encrypted token must use enc:v1: envelope');
+    assert.equal(encrypted.includes(rawToken), false, 'Encrypted payload must never contain plaintext');
+    assert.equal(decryptSecretToken(encrypted, keyA), rawToken);
+
+    // Wrong key must fail authentication tag check
+    assert.throws(() => decryptSecretToken(encrypted, keyB));
+
+    // 1-byte tamper in ciphertext must fail GCM auth tag check
+    const parts = encrypted.split(':');
+    const lastChar = parts[4].slice(-1);
+    parts[4] = parts[4].slice(0, -1) + (lastChar === 'a' ? 'b' : 'a');
+    assert.throws(() => decryptSecretToken(parts.join(':'), keyA));
+
+    // Legacy plaintext token transparently passes through during rolling upgrades
+    assert.equal(decryptSecretToken('legacy_plaintext_token_abc', keyA), 'legacy_plaintext_token_abc');
+  });
+
+  // 9. Sliding-window rate limiter proof
+  await check('Rate limiter allows up to limit and returns HTTP 429 + Retry-After on burst overflow', () => {
+    const testKey = `proof-rate-limit-${Date.now()}`;
+    assert.equal(checkRateLimit({ key: testKey, limit: 2, windowMs: 30_000 }).allowed, true);
+    assert.equal(checkRateLimit({ key: testKey, limit: 2, windowMs: 30_000 }).allowed, true);
+    const blocked = enforceRateLimitResponse({ key: testKey, limit: 2, windowMs: 30_000 });
+    assert.ok(blocked, 'Expected 429 NextResponse once limit exceeded');
+    assert.equal(blocked.status, 429);
+    assert.ok(Number(blocked.headers.get('Retry-After')) >= 1);
+  });
+
+  // 10. Stripe webhook fallback user resolution proof (invoice.payment_failed without metadata.user_id)
+  await check('resolveUserIdFromStripeEventObject falls back to user_subscriptions by subscription & customer ID', async () => {
+    const mockAdmin = {
+      from: () => ({
+        select: () => ({
+          eq: (col: string, val: string) => ({
+            maybeSingle: async () => {
+              if (col === 'stripe_subscription_id' && val === 'sub_live_999') {
+                return { data: { user_id: 'user-from-sub-111' } };
+              }
+              if (col === 'stripe_customer_id' && val === 'cus_live_777') {
+                return { data: { user_id: 'user-from-cus-222' } };
+              }
+              return { data: null };
+            },
+          }),
+        }),
+      }),
+    } as any;
+
+    const directUser = await resolveUserIdFromStripeEventObject(mockAdmin, {
+      metadata: { user_id: 'user-direct-000' },
+    });
+    assert.equal(directUser, 'user-direct-000');
+
+    const viaSub = await resolveUserIdFromStripeEventObject(mockAdmin, {
+      subscription: 'sub_live_999',
+      customer: 'cus_unknown',
+    });
+    assert.equal(viaSub, 'user-from-sub-111');
+
+    const viaCustomer = await resolveUserIdFromStripeEventObject(mockAdmin, {
+      subscription: 'sub_unknown',
+      customer: 'cus_live_777',
+    });
+    assert.equal(viaCustomer, 'user-from-cus-222');
+  });
+
+  console.log(`\n🎉 ALL ${passed}/${passed} SPRINT 1–7 PROOF ASSERTIONS PASSED!`);
 }
 
 main().catch((err) => {

@@ -326,6 +326,25 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized or missing user_id' }, { status: 401 });
     }
 
+    if (!isCron) {
+      const { enforceRateLimitResponse } = await import('@/lib/server/rate-limit');
+      const limited = enforceRateLimitResponse({
+        key: `ingest:${user.id}`,
+        limit: 40,
+        windowMs: 60_000,
+      });
+      if (limited) return limited;
+
+      const { checkCloudNoteEntitlement } = await import('@/lib/server/billing');
+      const ent = await checkCloudNoteEntitlement(supabase, user.id);
+      if (!ent.allowed) {
+        return NextResponse.json(
+          { error: ent.reason, upgradeRequired: true, plan: ent.plan, limit: ent.limit },
+          { status: 402 }
+        );
+      }
+    }
+
     const { text, source } = await req.json();
 
     if (!text || typeof text !== 'string') {

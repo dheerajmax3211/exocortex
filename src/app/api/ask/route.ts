@@ -332,6 +332,14 @@ export async function POST(req: Request) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
 
+    const { enforceRateLimitResponse } = await import('@/lib/server/rate-limit');
+    const limited = enforceRateLimitResponse({
+      key: `ask:${user.id}`,
+      limit: 40,
+      windowMs: 60_000,
+    });
+    if (limited) return limited;
+
     const body = await req.json();
     const rawMessages =
       Array.isArray(body.messages) && body.messages.length > 0

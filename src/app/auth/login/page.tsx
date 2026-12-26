@@ -2,19 +2,17 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { setStorageMode } from '@/lib/local-runtime/local-brain-client';
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
 
   const handleContinueLocally = () => {
     setStorageMode('local');
-    router.push('/brief');
+    window.location.assign('/brief');
   };
 
   const handleMagicLink = async (e: React.FormEvent) => {

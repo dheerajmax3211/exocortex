@@ -6,6 +6,7 @@ import {
   getPlanEntitlements,
   getUserSubscription,
 } from '@/lib/server/billing';
+import { enforceRateLimitResponse } from '@/lib/server/rate-limit';
 
 export async function GET() {
   try {
@@ -46,6 +47,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const limited = enforceRateLimitResponse({
+      key: `billing:checkout:${user.id}`,
+      limit: 10,
+      windowMs: 60_000,
+    });
+    if (limited) return limited;
+
     const cfg = getBillingConfig();
     if (!cfg.configured) {
       return NextResponse.json(
@@ -58,10 +66,12 @@ export async function POST(req: Request) {
       );
     }
 
+    const existingSub = await getUserSubscription(supabase, user.id);
     const { origin } = new URL(req.url);
     const session = await createStripeCheckoutSession({
       userId: user.id,
       email: user.email,
+      existingCustomerId: existingSub.stripeCustomerId,
       successUrl: `${origin}/settings?billing=success`,
       cancelUrl: `${origin}/settings?billing=cancelled`,
     });

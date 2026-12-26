@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { upsertUserSubscription, verifyStripeWebhookSignature } from '@/lib/server/billing';
+import {
+  resolveUserIdFromStripeEventObject,
+  upsertUserSubscription,
+  verifyStripeWebhookSignature,
+} from '@/lib/server/billing';
 
 export const runtime = 'nodejs';
 
@@ -29,14 +33,10 @@ export async function POST(req: Request) {
 
   const type = String(event?.type || '');
   const obj = event?.data?.object || {};
-  const userId: string | null =
-    obj?.metadata?.user_id ||
-    obj?.subscription_details?.metadata?.user_id ||
-    obj?.client_reference_id ||
-    null;
+  const admin = createAdminClient();
+  const userId = await resolveUserIdFromStripeEventObject(admin, obj);
 
   if (userId) {
-    const admin = createAdminClient();
     const periodEndIso =
       typeof obj?.current_period_end === 'number'
         ? new Date(obj.current_period_end * 1000).toISOString()

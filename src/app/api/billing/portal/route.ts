@@ -5,6 +5,7 @@ import {
   getBillingConfig,
   getUserSubscription,
 } from '@/lib/server/billing';
+import { enforceRateLimitResponse } from '@/lib/server/rate-limit';
 
 export async function POST(req: Request) {
   try {
@@ -15,6 +16,13 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const limited = enforceRateLimitResponse({
+      key: `billing:portal:${user.id}`,
+      limit: 10,
+      windowMs: 60_000,
+    });
+    if (limited) return limited;
 
     const cfg = getBillingConfig();
     if (!cfg.configured) {

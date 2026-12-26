@@ -60,6 +60,8 @@ export async function GET() {
       props.manual_note_clients && typeof props.manual_note_clients === 'object'
         ? props.manual_note_clients
         : {};
+    const manualPromises = Array.isArray(props.manual_promises) ? props.manual_promises : [];
+    const hiddenClientNames: string[] = Array.isArray(props.hidden_clients) ? props.hidden_clients : [];
 
     const payload = buildClientMeetingBriefs({
       entries: allEntries,
@@ -68,6 +70,8 @@ export async function GET() {
       userName: me?.name || 'Me',
       resolvedPromiseIds: resolvedPromises,
       manualNoteClients,
+      manualPromises,
+      hiddenClientNames,
       calendarMeetings,
     });
 
@@ -100,8 +104,20 @@ export async function POST(req: Request) {
     if (action === 'create_client') {
       const name = String(body?.name || '').trim();
       const roleOrOrg = String(body?.roleOrOrg || '').trim();
+      const category =
+        body?.category === 'client' || body?.category === 'work' || body?.category === 'personal'
+          ? body.category
+          : 'client';
       if (name.length < 2) {
-        return NextResponse.json({ error: 'Client name must be at least 2 characters.' }, { status: 400 });
+        return NextResponse.json({ error: 'Name must be at least 2 characters.' }, { status: 400 });
+      }
+
+      // Unhide if previously hidden
+      if (Array.isArray(props.hidden_clients)) {
+        props.hidden_clients = props.hidden_clients.filter(
+          (n: string) => n.toLowerCase() !== name.toLowerCase()
+        );
+        await supabase.from('entities').update({ props }).eq('id', me.id).eq('user_id', user.id);
       }
 
       const { data: existing } = await supabase
@@ -117,6 +133,7 @@ export async function POST(req: Request) {
         const nextProps = {
           ...(existing.props || {}),
           is_client: true,
+          brief_category: category,
           ...(roleOrOrg ? { role_or_org: roleOrOrg } : {}),
         };
         await supabase
@@ -137,6 +154,7 @@ export async function POST(req: Request) {
           aliases: [],
           props: {
             is_client: true,
+            brief_category: category,
             ...(roleOrOrg ? { role_or_org: roleOrOrg } : {}),
           },
         })
@@ -147,6 +165,123 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
       return NextResponse.json({ ok: true, entityId: created.id, name: created.name });
+    }
+
+    if (action === 'update_client') {
+      const currentName = String(body?.currentName || '').trim();
+      const nextName = String(body?.name || currentName).trim();
+      const roleOrOrg = String(body?.roleOrOrg ?? '').trim();
+      const category =
+        body?.category === 'client' || body?.category === 'work' || body?.category === 'personal'
+          ? body.category
+          : undefined;
+      const entityId = typeof body?.entityId === 'string' ? body.entityId : null;
+
+      if (nextName.length < 2) {
+        return NextResponse.json({ error: 'Name must be at least 2 characters.' }, { status: 400 });
+      }
+
+      if (entityId) {
+        const { data: ex } = await supabase
+          .from('entities')
+          .select('id, props')
+          .eq('id', entityId)
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (ex) {
+          const nextProps = {
+            ...(ex.props || {}),
+            is_client: true,
+            role_or_org: roleOrOrg || null,
+            ...(category ? { brief_category: category } : {}),
+          };
+          await supabase
+            .from('entities')
+            .update({ name: nextName, summary: roleOrOrg || null, props: nextProps })
+            .eq('id', entityId)
+            .eq('user_id', user.id);
+        }
+      } else {
+        await supabase.from('entities').insert({
+          user_id: user.id,
+          name: nextName,
+          type: 'person',
+          summary: roleOrOrg || null,
+          aliases: currentName && currentName !== nextName ? [currentName] : [],
+          props: {
+            is_client: true,
+            role_or_org: roleOrOrg || null,
+            ...(category ? { brief_category: category } : {}),
+          },
+        });
+      }
+      return NextResponse.json({ ok: true, name: nextName });
+    }
+
+    if (action === 'hide_client') {
+      const name = String(body?.clientName || '').trim();
+      const entityId = typeof body?.entityId === 'string' ? body.entityId : null;
+      if (!name) return NextResponse.json({ error: 'clientName is required.' }, { status: 400 });
+      const hidden = new Set<string>(Array.isArray(props.hidden_clients) ? props.hidden_clients : []);
+      hidden.add(name);
+      props.hidden_clients = Array.from(hidden);
+      await supabase.from('entities').update({ props }).eq('id', me.id).eq('user_id', user.id);
+      if (entityId) {
+        await supabase
+          .from('entities')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', entityId)
+          .eq('user_id', user.id);
+      }
+      return NextResponse.json({ ok: true, hidden: name });
+    }
+
+    if (action === 'add_promise') {
+      const clientName = String(body?.clientName || '').trim();
+      const text = String(body?.text || '').trim();
+      const owner = body?.owner === 'client' ? 'client' : 'you';
+      if (!clientName || text.length < 3) {
+        return NextResponse.json({ error: 'clientName and promise text are required.' }, { status: 400 });
+      }
+      const list = Array.isArray(props.manual_promises) ? [...props.manual_promises] : [];
+      const created = {
+        id: `manual-promise:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+        clientName,
+        owner,
+        text: text.slice(0, 240),
+        date: new Date().toISOString().slice(0, 10),
+      };
+      list.push(created);
+      props.manual_promises = list;
+      await supabase.from('entities').update({ props }).eq('id', me.id).eq('user_id', user.id);
+      return NextResponse.json({ ok: true, promise: created });
+    }
+
+    if (action === 'edit_note') {
+      const entryId = String(body?.entryId || '').trim();
+      const rawText = String(body?.text || '').trim();
+      if (!entryId || rawText.length < 3) {
+        return NextResponse.json({ error: 'entryId and updated note text are required.' }, { status: 400 });
+      }
+      const { error } = await supabase
+        .from('entries')
+        .update({ raw_text: rawText })
+        .eq('id', entryId)
+        .eq('user_id', user.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, entryId });
+    }
+
+    if (action === 'archive_note' || action === 'restore_note') {
+      const entryId = String(body?.entryId || '').trim();
+      if (!entryId) return NextResponse.json({ error: 'entryId is required.' }, { status: 400 });
+      const { error } = await supabase
+        .from('entries')
+        .update({ status: action === 'archive_note' ? 'archived' : 'committed' })
+        .eq('id', entryId)
+        .eq('user_id', user.id);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true, entryId, status: action === 'archive_note' ? 'archived' : 'committed' });
     }
 
     if (action === 'resolve_promise' || action === 'unresolve_promise') {

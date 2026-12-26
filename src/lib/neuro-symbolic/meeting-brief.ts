@@ -18,6 +18,7 @@ export interface BriefPromise {
   text: string;
   quote: string;
   resolved?: boolean;
+  isManual?: boolean;
 }
 
 export interface BriefChange {
@@ -41,11 +42,28 @@ export interface CalendarMeetingSummary {
   matchedClientName?: string | null;
 }
 
+export interface ManualPromiseRecord {
+  id: string;
+  clientName: string;
+  owner: 'you' | 'client';
+  text: string;
+  date: string;
+}
+
+export interface AmbiguousNoteItem {
+  entryId: string;
+  date: string;
+  quote: string;
+  ambiguousTerm: string;
+  candidateClients: string[];
+}
+
 export interface ClientMeetingBrief {
   id: string;
   clientName: string;
   entityId?: string;
   roleOrOrg?: string;
+  category?: 'client' | 'work' | 'personal';
   totalNotes: number;
   firstSeenDate: string;
   lastSeenDate: string;
@@ -65,6 +83,7 @@ export interface ClientMeetingBrief {
 
 export interface ClientBriefsPayload {
   briefs: ClientMeetingBrief[];
+  ambiguousNotes: AmbiguousNoteItem[];
   upcomingMeetings: UpcomingPlanItem[];
   calendarMeetings?: CalendarMeetingSummary[];
   totalClients: number;
@@ -73,18 +92,20 @@ export interface ClientBriefsPayload {
 }
 
 const SKIP_CLIENT_NAMES = new Set([
-  'the', 'this', 'that', 'today', 'yesterday', 'tomorrow', 'monday', 'tuesday',
-  'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'january', 'february',
-  'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
-  'november', 'december', 'jan', 'feb', 'mar', 'apr', 'jun', 'jul', 'aug', 'sep',
-  'oct', 'nov', 'dec', 'me', 'myself', 'i', 'parents', 'family', 'friends',
-  'team', 'everyone', 'someone', 'anyone', 'client', 'clients', 'meeting', 'call',
-  'zoom', 'google', 'meet', 'slack', 'email', 'notes', 'note', 'update', 'review',
-  'morning', 'evening', 'night', 'afternoon', 'week', 'month', 'year', 'day',
-  'breakfast', 'lunch', 'dinner', 'coffee', 'gym', 'office', 'home', 'work',
-  'career', 'finance', 'health', 'fitness', 'travel', 'mindset', 'people',
-  'series', 'series a', 'series b', 'series c', 'seed', 'fund', 'fund i', 'fund ii',
+  'the', 'this', 'that', 'these', 'those', 'my', 'our', 'your', 'his', 'her', 'their', 'a', 'an',
+  'today', 'yesterday', 'tomorrow', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday',
+  'saturday', 'sunday', 'january', 'february', 'march', 'april', 'may', 'june', 'july',
+  'august', 'september', 'october', 'november', 'december', 'jan', 'feb', 'mar', 'apr', 'jun',
+  'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'me', 'myself', 'i', 'him', 'them', 'us', 'you',
+  'team', 'everyone', 'someone', 'anyone', 'nobody', 'client', 'clients', 'meeting', 'call',
+  'zoom', 'google', 'meet', 'slack', 'email', 'notes', 'note', 'update', 'review', 'person',
+  'morning', 'evening', 'night', 'afternoon', 'week', 'month', 'year', 'day', 'hr', 'legal',
+  'breakfast', 'lunch', 'dinner', 'coffee', 'gym', 'office', 'home', 'work', 'bank', 'support',
+  'vendor', 'recruiter', 'lawyer', 'accountant', 'doctor', 'dentist', 'boss', 'manager', 'friend',
+  'friends', 'family', 'parents', 'career', 'finance', 'health', 'fitness', 'travel', 'mindset',
+  'people', 'series', 'series a', 'series b', 'series c', 'seed', 'fund', 'fund i', 'fund ii',
   'q1', 'q2', 'q3', 'q4', 'board', 'board member', 'founder', 'ceo', 'cto', 'cfo', 'vp',
+  'dr', 'mr', 'mrs', 'ms', 'prof', 'new', 'old', 'big', 'small', 'good', 'great', 'quick',
   'new york', 'san francisco', 'los angeles', 'london', 'singapore', 'bangalore',
   'bengaluru', 'mumbai', 'delhi', 'hyderabad', 'austin', 'seattle', 'boston', 'chicago',
   'india', 'usa', 'uk', 'europe', 'california', 'texas', 'dubai', 'tokyo', 'paris',
@@ -93,14 +114,19 @@ const SKIP_CLIENT_NAMES = new Set([
 ]);
 
 const ROLE_TITLE_PREFIX_RE =
-  /^(?:(Board\s+Member|Managing\s+Partner|General\s+Partner|Co-?Founder|Founder|CEO|CTO|CFO|COO|CMO|CPO|VP\s+of\s+[A-Z][a-z]+|VP\s+[A-Z][a-z]+|VP|Director|Head\s+of\s+[A-Z][a-z]+|Partner|Recruiter|Advisor|Mentor|Investor|Client|Candidate|Coachee)\s+)+([A-Z][a-z]{1,18}(?:\s+[A-Z][a-z]{1,18})?)$/;
+  /^(?:(Board\s+Member|Managing\s+Partner|General\s+Partner|Co-?Founder|Founder|CEO|CTO|CFO|COO|CMO|CPO|VP\s+of\s+[A-Z][a-z]+|VP\s+[A-Z][a-z]+|VP|Director|Head\s+of\s+[A-Z][a-z]+|Partner|Recruiter|Advisor|Mentor|Investor|Client|Candidate|Coachee)\s+)+((?:(?:Dr|Mr|Mrs|Ms|Prof)\.\s+)?[A-Z][a-zA-Z'-]{1,18}(?:\s+[A-Z][a-zA-Z'-]{1,18})?)$/;
 
 const TRAILING_NOISE_WORDS = new Set([
-  'about', 'regarding', 'on', 'for', 'at', 'in', 'from', 'who', 'and', 'client', 'today', 'yesterday',
+  'about', 'regarding', 'on', 'for', 'at', 'in', 'from', 'who', 'and', 'client', 'today', 'yesterday', 'tomorrow',
 ]);
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function titleCaseWord(word: string): string {
+  if (!word) return word;
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 }
 
 function mentionsName(text: string, name: string): boolean {
@@ -111,8 +137,13 @@ function mentionsName(text: string, name: string): boolean {
 }
 
 function cleanCandidateName(raw: string): { name: string; inferredRole?: string } | null {
-  let trimmed = raw.trim().replace(/[.,:;!?]+$/, '').trim();
+  let trimmed = raw.trim().replace(/[,:;!?]+$/, '').trim();
   if (!trimmed) return null;
+
+  // Strip trailing non-honorific period
+  if (trimmed.endsWith('.') && !/\b(?:Dr|Mr|Mrs|Ms|Prof)\.$/i.test(trimmed)) {
+    trimmed = trimmed.slice(0, -1).trim();
+  }
 
   // Strip trailing noise words (e.g. "New York client" -> "New York" -> rejected as city)
   const parts = trimmed.split(/\s+/);
@@ -128,24 +159,47 @@ function cleanCandidateName(raw: string): { name: string; inferredRole?: string 
     trimmed = titleMatch[2].trim();
   }
 
+  // Reject bare honorific ("Dr", "Mr.") without a surname
+  if (/^(?:dr|mr|mrs|ms|prof)\.?$/i.test(trimmed)) {
+    return null;
+  }
+
+  // Normalize honorific capitalization ("dr. mehta" -> "Dr. Mehta")
+  const honorific = trimmed.match(/^(dr|mr|mrs|ms|prof)\.?\s+([a-zA-Z'-]{2,20}(?:\s+[a-zA-Z'-]{2,20})?)$/i);
+  if (honorific) {
+    const hon = `${titleCaseWord(honorific[1])}.`;
+    const rest = honorific[2]
+      .split(/\s+/)
+      .map((w) => titleCaseWord(w))
+      .join(' ');
+    return { name: `${hon} ${rest}`, inferredRole };
+  }
+
   const lower = trimmed.toLowerCase();
   const firstWord = lower.split(/\s+/)[0];
   if (
     trimmed.length < 2 ||
     SKIP_CLIENT_NAMES.has(lower) ||
     SKIP_CLIENT_NAMES.has(firstWord) ||
-    /^(New|San|Los|North|South|East|West)\s+[A-Z]/.test(trimmed)
+    /^(New|San|Los|North|South|East|West)\s+[A-Z]/i.test(trimmed)
   ) {
     return null;
   }
 
-  return { name: trimmed, inferredRole };
+  // Normalize lowercase single names (e.g. "rajesh" -> "Rajesh")
+  const normalized = trimmed
+    .split(/\s+/)
+    .map((w) => (w === w.toLowerCase() ? titleCaseWord(w) : w))
+    .join(' ');
+
+  return { name: normalized, inferredRole };
 }
 
 /**
- * Deterministically extracts client/person names from natural coaching & consulting notes
- * (zero LLM / zero API keys required). Handles titles ("Board Member David"), natural verbs
- * ("Spoke to Raj", "Had coffee with Elena"), explicit "[Client: Name]" tags, and org mentions.
+ * Deterministically extracts people/contacts from natural work & personal notes
+ * (zero LLM / zero API keys required). Handles honorifics ("Dr. Mehta"), titles
+ * ("Board Member David"), lowercase mobile typing ("call with rajesh"), natural verbs
+ * ("Spoke to Raj", "Had coffee with Elena"), and explicit "[Client: Name]" tags.
  */
 export function extractMentionedPeopleFromText(
   text: string,
@@ -169,13 +223,21 @@ export function extractMentionedPeopleFromText(
   };
 
   // 0. Explicit manual assignment marker `[Client: Name]`
-  for (const m of text.matchAll(/\[Client:\s*([^\]]{2,60})\]/gi)) {
+  for (const m of text.matchAll(/\[(?:Client|Person):\s*([^\]]{2,60})\]/gi)) {
     register(m[1]);
   }
 
-  const CAP_PHRASE = `([A-Z][a-zA-Z'-]{1,18}(?:\\s+[A-Z][a-zA-Z'-]{1,18}){0,3})`;
+  // 1. Honorifics anywhere after a contact/interaction verb ("Met with Dr. Mehta", "Saw Dr. Rao")
+  for (const m of text.matchAll(
+    /\b(?:with|to|saw|visited|called|emailed|texted|met)\s+((?:Dr|Mr|Mrs|Ms|Prof)\.?\s+[A-Za-z][a-zA-Z'-]{1,18}(?:\s+[A-Z][a-zA-Z'-]{1,18})?)/gi
+  )) {
+    register(m[1]);
+  }
 
-  const patterns: RegExp[] = [
+  // 2. Capitalized names after interaction phrases
+  const CAP_PHRASE = `((?:(?:Dr|Mr|Mrs|Ms|Prof)\\.?\\s+)?[A-Z][a-zA-Z'-]{1,18}(?:\\s+[A-Z][a-zA-Z'-]{1,18}){0,3})`;
+
+  const capPatterns: RegExp[] = [
     new RegExp(
       `\\b(?:call|sync|session|meeting|chat|check-?in|1:1|coaching|catch-?up|catchup|review|interview|intro|demo|coffee|lunch|dinner|breakfast|walk|zoom)\\s+with\\s+${CAP_PHRASE}`,
       'gi'
@@ -191,13 +253,12 @@ export function extractMentionedPeopleFromText(
     new RegExp(`^([A-Z][a-z]{1,18}(?:\\s+[A-Z][a-z]{1,18})?)\\s*(?:\\([^)]+\\))?\\s*[:\\-–—]\\s+`, 'gm'),
   ];
 
-  for (const re of patterns) {
+  for (const re of capPatterns) {
     for (const m of text.matchAll(re)) {
       const rawCandidate = (m[1] || '').trim();
-      // Keep only consecutive capitalized tokens (stop at lowercase words matched because of /i)
       const capWords: string[] = [];
       for (const tok of rawCandidate.split(/\s+/)) {
-        if (/^[A-Z][a-zA-Z'-]*$/.test(tok)) {
+        if (/^(?:(?:Dr|Mr|Mrs|Ms|Prof)\.?|[A-Z][a-zA-Z'-]*)$/.test(tok)) {
           capWords.push(tok);
         } else {
           break;
@@ -205,6 +266,20 @@ export function extractMentionedPeopleFromText(
       }
       if (capWords.length === 0) continue;
       register(capWords.join(' '));
+    }
+  }
+
+  // 3. Lowercase quick-typed names after explicit verbs ("call with rajesh about hiring", "spoke to priya")
+  const lowerPatterns: RegExp[] = [
+    /\b(?:call|sync|session|meeting|chat|check-?in|1:1|coaching|catch-?up|catchup|coffee|lunch|dinner|zoom)\s+with\s+([a-z]{3,16})(?=\s+(?:about|on|for|today|tomorrow|yesterday|who|and|regarding)\b|[.,!?\n]|$)/gi,
+    /\b(?:met|spoke|talked|chatted|emailed|messaged|texted|called|caught\s+up)\s+(?:with\s+|to\s+)([a-z]{3,16})(?=\s+(?:about|on|for|today|tomorrow|yesterday|who|and|regarding)\b|[.,!?\n]|$)/gi,
+  ];
+  for (const re of lowerPatterns) {
+    for (const m of text.matchAll(re)) {
+      const word = (m[1] || '').trim();
+      if (word && word === word.toLowerCase() && !SKIP_CLIENT_NAMES.has(word)) {
+        register(titleCaseWord(word));
+      }
     }
   }
 
@@ -235,7 +310,7 @@ function extractRoleOrOrg(text: string, clientName: string): string | undefined 
 }
 
 const PROMISE_YOU_RE =
-  /\b(?:i\s+(?:will|would|need\s+to|should|promised\s+to|agreed\s+to|committed\s+to|have\s+to|must|owe|'ll)|told\s+(?:him|her|them)\s+i(?:'d|\s+would|\s+will)|promised\s+to|follow\s+up\s+(?:with|on)|send\s+(?:her|him|them|[A-Z][a-z]+)|share\s+(?:the|my|a)|prepare\s+(?:the|a)|action\s+item\s*:)\b/i;
+  /\b(?:i\s+(?:will|would|need\s+to|should|promised\s+to|agreed\s+to|committed\s+to|have\s+to|must|owe|'ll)|will\s+(?:send|share|draft|prepare|review|follow\s+up|intro|introduce|email|call)|told\s+(?:him|her|them)\s+i(?:'d|\s+would|\s+will)|promised\s+to|follow\s+up\s+(?:with|on)|send\s+(?:her|him|them|[A-Z][a-z]+)|share\s+(?:the|my|a)|prepare\s+(?:the|a)|action\s+item\s*:)\b/i;
 
 const PROMISE_CLIENT_RE =
   /\b(?:(?:she|he|they|[A-Z][a-z]+)\s+(?:will|promised\s+to|agreed\s+to|committed\s+to|is\s+going\s+to|needs\s+to|asked\s+for)|waiting\s+on\s+(?:her|him|them|[A-Z][a-z]+))\b/i;
@@ -384,7 +459,6 @@ function extractClientChanges(
       const trimmed = s.trim();
       if (trimmed.length < 6) continue;
 
-      // Capture explicit in-sentence revenue transition: "Revenue went from 1.2M to 1.4M ARR"
       const revRange = trimmed.match(
         /\b(?:revenue|arr|mrr)\s+(?:went|grew|rose|dropped|fell|jumped|moved)\s+from\s+(\$?\d+(?:[.,]\d+)?\s*[kmb]?)\s+to\s+(\$?\d+(?:[.,]\d+)?\s*[kmb]?)(?:\s*(?:arr|mrr))?/i
       );
@@ -463,9 +537,23 @@ function extractClientChanges(
   return changes;
 }
 
+function getFirstToken(name: string): string {
+  const clean = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '').trim();
+  return clean.toLowerCase().split(/\s+/)[0] || '';
+}
+
+function isMultiWordPerson(name: string): boolean {
+  const clean = name.replace(/^(?:Dr|Mr|Mrs|Ms|Prof)\.\s+/i, '').trim();
+  return clean.includes(' ');
+}
+
 /**
- * Builds receipt-backed Confidential Pre-Call Client Briefs from raw entries, entities,
- * manual overrides, and optional synced calendar meetings.
+ * Builds confidential, receipt-backed Pre-Call & People Briefs with ZERO silent
+ * cross-client contamination:
+ * - If 2+ people share a first name (e.g. "Sarah Chen" & "Sarah Miller"), a note
+ *   mentioning only "Sarah" is NEVER merged into either person — it is surfaced in
+ *   `ambiguousNotes` for 1-click user assignment.
+ * - A note naming "Sarah Miller" NEVER leaks into "Sarah Chen".
  */
 export function buildClientMeetingBriefs(params: {
   entries: MemoryEntryRecord[];
@@ -475,6 +563,8 @@ export function buildClientMeetingBriefs(params: {
   referenceDate?: Date;
   resolvedPromiseIds?: Set<string> | string[];
   manualNoteClients?: Record<string, string>;
+  manualPromises?: ManualPromiseRecord[];
+  hiddenClientNames?: Set<string> | string[];
   calendarMeetings?: CalendarMeetingSummary[];
 }): ClientBriefsPayload {
   const refDate = params.referenceDate || new Date();
@@ -484,7 +574,14 @@ export function buildClientMeetingBriefs(params: {
       ? params.resolvedPromiseIds
       : Array.from(params.resolvedPromiseIds || [])
   );
+  const hiddenClientSet = new Set<string>(
+    (Array.isArray(params.hiddenClientNames)
+      ? params.hiddenClientNames
+      : Array.from(params.hiddenClientNames || [])
+    ).map((n) => n.toLowerCase())
+  );
   const manualNoteClients = params.manualNoteClients || {};
+  const manualPromises = params.manualPromises || [];
 
   const { canonicalEntries } = deduplicateEntries(
     (params.entries || []).filter((e) => e && e.status !== 'archived')
@@ -500,58 +597,52 @@ export function buildClientMeetingBriefs(params: {
     .filter((e) => e.raw_text.length > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  // 1. Collect candidate client/person names from graph entities + deterministic text patterns
-  const clientPool = new Map<
-    string,
-    {
-      name: string;
-      entityId?: string;
-      roleOrOrg?: string;
-      aliases: string[];
-      isManualClient?: boolean;
-    }
-  >();
-
-  const upsertClientCandidate = (cand: {
+  // PASS 1: Gather ALL distinct raw candidate names BEFORE merging so we know which first names are ambiguous!
+  interface RawCandidate {
     name: string;
     entityId?: string;
     roleOrOrg?: string;
+    category?: 'client' | 'work' | 'personal';
+    aliases: string[];
+    isManualClient?: boolean;
+  }
+
+  const rawByExactLower = new Map<string, RawCandidate>();
+
+  const addRawCandidate = (cand: {
+    name: string;
+    entityId?: string;
+    roleOrOrg?: string;
+    category?: 'client' | 'work' | 'personal';
     aliases?: string[];
     isManualClient?: boolean;
   }) => {
     const cleanName = cand.name.trim();
     const lower = cleanName.toLowerCase();
-    if (!cleanName || cleanName.length < 2 || lower === userNameLower || SKIP_CLIENT_NAMES.has(lower)) {
+    if (
+      !cleanName ||
+      cleanName.length < 2 ||
+      lower === userNameLower ||
+      SKIP_CLIENT_NAMES.has(lower)
+    ) {
       return;
     }
 
-    // Merge first-name ("Raj") and full-name ("Raj Patel") into a single record seamlessly
-    const matchingKey = Array.from(clientPool.keys()).find((k) => {
-      if (k === lower) return true;
-      const existing = clientPool.get(k)!;
-      const existingFirst = existing.name.toLowerCase().split(/\s+/)[0];
-      const candFirst = lower.split(/\s+/)[0];
-      // Merge only when one is a single first name matching the other's first name
-      const oneIsSingleWord = !existing.name.includes(' ') || !cleanName.includes(' ');
-      return oneIsSingleWord && existingFirst === candFirst && existingFirst.length >= 3;
-    });
-
-    if (matchingKey) {
-      const existing = clientPool.get(matchingKey)!;
-      if (cleanName.length > existing.name.length) {
-        existing.aliases = Array.from(new Set([...existing.aliases, existing.name, ...(cand.aliases || [])]));
-        existing.name = cleanName;
-      } else if (cleanName.toLowerCase() !== existing.name.toLowerCase()) {
-        existing.aliases = Array.from(new Set([...existing.aliases, cleanName, ...(cand.aliases || [])]));
-      }
+    const existing = rawByExactLower.get(lower);
+    if (existing) {
       if (!existing.entityId && cand.entityId) existing.entityId = cand.entityId;
       if (!existing.roleOrOrg && cand.roleOrOrg) existing.roleOrOrg = cand.roleOrOrg;
+      if (!existing.category && cand.category) existing.category = cand.category;
       if (cand.isManualClient) existing.isManualClient = true;
+      for (const al of cand.aliases || []) {
+        if (al && !existing.aliases.includes(al)) existing.aliases.push(al);
+      }
     } else {
-      clientPool.set(lower, {
+      rawByExactLower.set(lower, {
         name: cleanName,
         entityId: cand.entityId,
         roleOrOrg: cand.roleOrOrg,
+        category: cand.category,
         aliases: Array.from(new Set(cand.aliases || [])),
         isManualClient: cand.isManualClient,
       });
@@ -563,29 +654,175 @@ export function buildClientMeetingBriefs(params: {
     if (ent.props?.is_user || ent.props?.is_domain_hub || ent.props?.is_category) continue;
     const typeLower = String(ent.type || '').toLowerCase();
     if (!['person', 'org', 'organization', 'client', 'company'].includes(typeLower)) continue;
-    upsertClientCandidate({
+    const rawCat = ent.props?.brief_category;
+    const category: 'client' | 'work' | 'personal' | undefined =
+      rawCat === 'client' || rawCat === 'work' || rawCat === 'personal' ? rawCat : undefined;
+    addRawCandidate({
       name: ent.name,
       entityId: ent.id,
       roleOrOrg:
         (typeof ent.props?.role_or_org === 'string' && ent.props.role_or_org) ||
         (ent.summary ? ent.summary.slice(0, 72) : undefined),
+      category,
       aliases: Array.isArray(ent.aliases) ? ent.aliases.filter(Boolean) : [],
       isManualClient: Boolean(ent.props?.is_client),
     });
   }
 
   for (const clientName of Object.values(manualNoteClients)) {
-    if (clientName) upsertClientCandidate({ name: clientName, isManualClient: true });
+    if (clientName) addRawCandidate({ name: clientName, isManualClient: true });
+  }
+  for (const mp of manualPromises) {
+    if (mp.clientName) addRawCandidate({ name: mp.clientName, isManualClient: true });
   }
 
   for (const entry of normalizedEntries) {
     const extracted = extractMentionedPeopleFromText(entry.raw_text, userNameLower);
     for (const person of extracted) {
-      upsertClientCandidate({
+      addRawCandidate({
         name: person.name,
         roleOrOrg: person.inferredRole,
       });
     }
+  }
+
+  // PASS 2: Count multi-word full names per first name to detect ambiguity ("Sarah Chen" + "Sarah Miller")!
+  const fullNamesByFirst = new Map<string, string[]>();
+  for (const cand of rawByExactLower.values()) {
+    if (!isMultiWordPerson(cand.name)) continue;
+    const first = getFirstToken(cand.name);
+    if (first.length < 3) continue;
+    const list = fullNamesByFirst.get(first) || [];
+    if (!list.includes(cand.name)) list.push(cand.name);
+    fullNamesByFirst.set(first, list);
+  }
+
+  // Build final clientPool:
+  // - Multi-word full names ALWAYS remain distinct records.
+  // - Single-word names ("Raj") merge ONLY when there is EXACTLY ONE multi-word full name ("Raj Patel").
+  // - When 2+ multi-word names share that first name ("Sarah Chen", "Sarah Miller"), single-word "Sarah"
+  //   is DROPPED from clientPool and recorded as an ambiguous first name for `ambiguousNotes`!
+  const ambiguousFirstNames = new Map<string, string[]>();
+  for (const [first, fullList] of fullNamesByFirst.entries()) {
+    if (fullList.length >= 2) {
+      ambiguousFirstNames.set(first, fullList.sort());
+    }
+  }
+
+  const clientPool = new Map<string, RawCandidate>();
+
+  // First insert all multi-word names
+  for (const [lower, cand] of rawByExactLower.entries()) {
+    if (isMultiWordPerson(cand.name)) {
+      clientPool.set(lower, { ...cand, aliases: [...cand.aliases] });
+    }
+  }
+
+  // Next handle single-word names carefully
+  for (const [lower, cand] of rawByExactLower.entries()) {
+    if (isMultiWordPerson(cand.name)) continue;
+    const first = getFirstToken(cand.name);
+
+    // If 2+ distinct full-name people share this first name, NEVER silently merge or guess!
+    if (ambiguousFirstNames.has(first) && !cand.isManualClient) {
+      continue;
+    }
+
+    const uniqueFullNames = fullNamesByFirst.get(first);
+    if (uniqueFullNames && uniqueFullNames.length === 1) {
+      const targetKey = uniqueFullNames[0].toLowerCase();
+      const target = clientPool.get(targetKey);
+      if (target) {
+        if (!target.aliases.includes(cand.name)) target.aliases.push(cand.name);
+        if (!target.entityId && cand.entityId) target.entityId = cand.entityId;
+        if (!target.roleOrOrg && cand.roleOrOrg) target.roleOrOrg = cand.roleOrOrg;
+        if (cand.isManualClient) target.isManualClient = true;
+        continue;
+      }
+    }
+
+    clientPool.set(lower, { ...cand, aliases: [...cand.aliases] });
+  }
+
+  // Helper: determine which clients an entry belongs to WITHOUT cross-contaminating same-first-name people!
+  const allFullNames = Array.from(clientPool.values())
+    .filter((c) => isMultiWordPerson(c.name))
+    .map((c) => c.name);
+
+  const entryToClients = new Map<string, Set<string>>();
+  const ambiguousNotes: AmbiguousNoteItem[] = [];
+
+  for (const entry of normalizedEntries) {
+    const assigned = new Set<string>();
+    const manualTarget = manualNoteClients[entry.id];
+
+    if (manualTarget) {
+      const targetMatch = Array.from(clientPool.values()).find(
+        (c) => c.name.toLowerCase() === manualTarget.toLowerCase()
+      );
+      if (targetMatch) {
+        assigned.add(targetMatch.name);
+        entryToClients.set(entry.id, assigned);
+        continue;
+      }
+    }
+
+    // Step A: Match exact multi-word full names FIRST (e.g. "Sarah Miller" or "Sarah Chen")
+    const matchedFullNames: string[] = [];
+    for (const fullName of allFullNames) {
+      if (mentionsName(entry.raw_text, fullName)) {
+        assigned.add(fullName);
+        matchedFullNames.push(fullName);
+      }
+    }
+
+    // Step B: Mask matched full names before checking single-word names or aliases
+    // so "Sarah Miller" can NEVER trigger alias "Sarah" on "Sarah Chen"!
+    let residualText = entry.raw_text;
+    for (const fullName of matchedFullNames) {
+      residualText = residualText.replace(
+        new RegExp(`(?:^|[^a-zA-Z0-9])${escapeRegExp(fullName)}(?=$|[^a-zA-Z0-9])`, 'gi'),
+        ' '
+      );
+    }
+
+    // Step C: Check ambiguous first names on the residual text!
+    let flaggedAmbiguous = false;
+    for (const [ambigFirst, candidates] of ambiguousFirstNames.entries()) {
+      if (mentionsName(residualText, ambigFirst)) {
+        ambiguousNotes.push({
+          entryId: entry.id,
+          date: entry.date,
+          quote: entry.raw_text,
+          ambiguousTerm: titleCaseWord(ambigFirst),
+          candidateClients: candidates,
+        });
+        flaggedAmbiguous = true;
+        break;
+      }
+    }
+
+    // Step D: Match unambiguous single-word names & unambiguous aliases on residual text
+    if (!flaggedAmbiguous) {
+      for (const client of clientPool.values()) {
+        if (assigned.has(client.name)) continue;
+        // Never allow an ambiguous first-name alias to auto-match
+        const safeNames = Array.from(new Set([client.name, ...client.aliases])).filter((n) => {
+          const clean = n.trim();
+          if (clean.length < 2) return false;
+          if (!isMultiWordPerson(clean) && ambiguousFirstNames.has(getFirstToken(clean))) {
+            return false;
+          }
+          return true;
+        });
+
+        if (safeNames.some((n) => mentionsName(residualText, n))) {
+          assigned.add(client.name);
+        }
+      }
+    }
+
+    entryToClients.set(entry.id, assigned);
   }
 
   // 2. Upcoming meetings & deadlines across all notes
@@ -599,57 +836,68 @@ export function buildClientMeetingBriefs(params: {
 
   const calendarMeetings = params.calendarMeetings || [];
 
-  // 3. Assemble each client's receipt-backed brief
+  // 3. Assemble each person's receipt-backed brief
   const briefs: ClientMeetingBrief[] = [];
 
   for (const [, info] of clientPool.entries()) {
-    const namesToMatch = Array.from(new Set([info.name, ...info.aliases])).filter((n) => n.length >= 2);
-    const matched = normalizedEntries.filter((e) => {
-      const manualTarget = manualNoteClients[e.id];
-      if (manualTarget) {
-        return namesToMatch.some((n) => n.toLowerCase() === manualTarget.toLowerCase());
-      }
-      return namesToMatch.some((n) => mentionsName(e.raw_text, n));
-    });
+    if (hiddenClientSet.has(info.name.toLowerCase())) continue;
+    const matched = normalizedEntries.filter((e) => entryToClients.get(e.id)?.has(info.name));
+    const clientManualPromises = manualPromises.filter(
+      (mp) => mp.clientName.toLowerCase() === info.name.toLowerCase()
+    );
 
-    if (matched.length === 0 && !info.isManualClient) continue;
+    if (matched.length === 0 && !info.isManualClient && clientManualPromises.length === 0) continue;
 
     let roleOrOrg = info.roleOrOrg;
     for (let i = matched.length - 1; i >= 0 && !roleOrOrg; i--) {
-      for (const n of namesToMatch) {
-        const foundRole = extractRoleOrOrg(matched[i].raw_text, n);
-        if (foundRole) {
-          roleOrOrg = foundRole;
-          break;
-        }
+      const foundRole = extractRoleOrOrg(matched[i].raw_text, info.name);
+      if (foundRole) {
+        roleOrOrg = foundRole;
+        break;
       }
     }
 
     const matchedEntryIds = new Set(matched.map((m) => m.id));
     const latest = matched.length > 0 ? matched[matched.length - 1] : null;
 
-    // Match upcoming plans either by client name in the sentence OR by originating from this client's notes!
     const nextMeeting =
       upcomingPlans.find(
         (p) =>
           matchedEntryIds.has(p.entryId) ||
-          namesToMatch.some((n) => mentionsName(`${p.title} ${p.exactQuote}`, n))
+          mentionsName(`${p.title} ${p.exactQuote}`, info.name)
       ) || null;
 
     const nextCalendarMeeting =
       calendarMeetings.find((ev) => {
-        if (ev.matchedClientName && namesToMatch.some((n) => n.toLowerCase() === ev.matchedClientName!.toLowerCase())) {
+        if (ev.matchedClientName && ev.matchedClientName.toLowerCase() === info.name.toLowerCase()) {
           return true;
         }
         const hay = `${ev.title} ${(ev.attendees || []).map((a) => `${a.name || ''} ${a.email || ''}`).join(' ')}`;
-        return namesToMatch.some((n) => mentionsName(hay, n));
+        return mentionsName(hay, info.name);
       }) || null;
 
-    // Extract open & resolved promises with fulfillment + manual check-off filtering
     const openPromises: BriefPromise[] = [];
     const resolvedPromises: BriefPromise[] = [];
     const seenPromises = new Set<string>();
 
+    // Manual promises added directly by user on /brief
+    for (const mp of clientManualPromises) {
+      const resolved = resolvedPromiseSet.has(mp.id);
+      const item: BriefPromise = {
+        id: mp.id,
+        entryId: 'manual',
+        date: mp.date,
+        owner: mp.owner,
+        text: mp.text,
+        quote: mp.text,
+        resolved,
+        isManual: true,
+      };
+      if (resolved) resolvedPromises.push(item);
+      else openPromises.push(item);
+    }
+
+    // Automatically extracted promises from receipts
     for (let idx = 0; idx < matched.length; idx++) {
       const entry = matched[idx];
       const laterEntries = matched.slice(idx + 1);
@@ -704,11 +952,22 @@ export function buildClientMeetingBriefs(params: {
 
     const firstSentence = latest ? latest.raw_text.split(/(?<=[.!?])\s+|\n+/)[0] || latest.raw_text : '';
 
+    // Infer universal category ('client' | 'work' | 'personal') when not manually set
+    const combinedText = `${roleOrOrg || ''} ${matched.map((m) => m.raw_text).join(' ')}`.toLowerCase();
+    const inferredCategory: 'client' | 'work' | 'personal' =
+      info.category ||
+      (/\b(mom|dad|sister|brother|family|birthday|doctor|dr\.|dentist|gym|trip|vacation|friend)\b/.test(combinedText)
+        ? 'personal'
+        : /\b(arr|mrr|retainer|client|coaching|board|investor|runway|churn|deal|budget)\b/.test(combinedText)
+          ? 'client'
+          : 'work');
+
     briefs.push({
       id: info.entityId || `client:${info.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       clientName: info.name,
       entityId: info.entityId,
       roleOrOrg,
+      category: inferredCategory,
       totalNotes: matched.length,
       firstSeenDate: matched[0]?.date || refDate.toISOString().slice(0, 10),
       lastSeenDate: latest?.date || refDate.toISOString().slice(0, 10),
@@ -722,14 +981,13 @@ export function buildClientMeetingBriefs(params: {
             entryId: latest.id,
           }
         : null,
-      openPromises: openPromises.slice(-8).reverse(),
-      resolvedPromises: resolvedPromises.slice(-8).reverse(),
+      openPromises: openPromises.slice(-10).reverse(),
+      resolvedPromises: resolvedPromises.slice(-10).reverse(),
       whatChanged,
       receipts,
     });
   }
 
-  // Sort: Upcoming calendar/note meeting soonest first, then most recently discussed
   briefs.sort((a, b) => {
     const aHasCal = Boolean(a.nextCalendarMeeting);
     const bHasCal = Boolean(b.nextCalendarMeeting);
@@ -750,6 +1008,7 @@ export function buildClientMeetingBriefs(params: {
 
   return {
     briefs,
+    ambiguousNotes,
     upcomingMeetings: upcomingPlans,
     calendarMeetings,
     totalClients: briefs.length,
@@ -760,11 +1019,11 @@ export function buildClientMeetingBriefs(params: {
 
 export function formatClientBriefAsMarkdown(brief: ClientMeetingBrief): string {
   const lines: string[] = [];
-  lines.push(`# Pre-Call Brief — ${brief.clientName}${brief.roleOrOrg ? ` (${brief.roleOrOrg})` : ''}`);
+  lines.push(`# Brief — ${brief.clientName}${brief.roleOrOrg ? ` (${brief.roleOrOrg})` : ''}`);
   if (brief.nextCalendarMeeting) {
-    lines.push(`**Calendar Call:** ${brief.nextCalendarMeeting.title} (${brief.nextCalendarMeeting.startAt})`);
+    lines.push(`**Calendar Event:** ${brief.nextCalendarMeeting.title} (${brief.nextCalendarMeeting.startAt})`);
   } else if (brief.nextMeeting) {
-    lines.push(`**Next Call:** ${brief.nextMeeting.countdownLabel} (${brief.nextMeeting.dueDate})`);
+    lines.push(`**Next Scheduled:** ${brief.nextMeeting.countdownLabel} (${brief.nextMeeting.dueDate})`);
   }
   lines.push(`**Notes on File:** ${brief.totalNotes} (${brief.firstSeenDate} → ${brief.lastSeenDate})`);
   lines.push('');

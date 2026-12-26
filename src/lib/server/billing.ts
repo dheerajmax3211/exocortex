@@ -324,9 +324,51 @@ export function verifyStripeWebhookSignature(
   return { valid: false, reason: 'HMAC signature mismatch' };
 }
 
+/**
+ * Resolves a Supabase user_id from a Stripe webhook event object — checking metadata,
+ * client_reference_id, AND falling back to `user_subscriptions` lookup by stripe_customer_id
+ * or stripe_subscription_id so events like `invoice.payment_failed` are NEVER silently dropped!
+ */
+export async function resolveUserIdFromStripeEventObject(
+  admin: SupabaseClient,
+  obj: Record<string, any>
+): Promise<string | null> {
+  const direct =
+    obj?.metadata?.user_id ||
+    obj?.subscription_details?.metadata?.user_id ||
+    obj?.parent?.subscription_details?.metadata?.user_id ||
+    obj?.client_reference_id;
+  if (typeof direct === 'string' && direct.length > 0) {
+    return direct;
+  }
+
+  const subId = typeof obj?.subscription === 'string' ? obj.subscription : typeof obj?.id === 'string' && obj.id.startsWith('sub_') ? obj.id : null;
+  if (subId) {
+    const { data } = await admin
+      .from('user_subscriptions')
+      .select('user_id')
+      .eq('stripe_subscription_id', subId)
+      .maybeSingle();
+    if (data?.user_id) return String(data.user_id);
+  }
+
+  const custId = typeof obj?.customer === 'string' ? obj.customer : null;
+  if (custId) {
+    const { data } = await admin
+      .from('user_subscriptions')
+      .select('user_id')
+      .eq('stripe_customer_id', custId)
+      .maybeSingle();
+    if (data?.user_id) return String(data.user_id);
+  }
+
+  return null;
+}
+
 export async function createStripeCheckoutSession(params: {
   userId: string;
   email?: string | null;
+  existingCustomerId?: string | null;
   successUrl: string;
   cancelUrl: string;
 }): Promise<{ id: string; url: string }> {
@@ -345,7 +387,9 @@ export async function createStripeCheckoutSession(params: {
   form.set('client_reference_id', params.userId);
   form.set('metadata[user_id]', params.userId);
   form.set('subscription_data[metadata][user_id]', params.userId);
-  if (params.email) {
+  if (params.existingCustomerId) {
+    form.set('customer', params.existingCustomerId);
+  } else if (params.email) {
     form.set('customer_email', params.email);
   }
 

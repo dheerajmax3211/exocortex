@@ -1,5 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CalendarMeetingSummary, ClientMeetingBrief } from '@/lib/neuro-symbolic/meeting-brief';
+import { buildClientMeetingBriefs } from '@/lib/neuro-symbolic/meeting-brief';
+import { getOrCreateMeEntity } from '@/lib/db';
+import {
+  fetchAllActiveEntities,
+  fetchAllActiveEntries,
+  fetchAllActiveFacts,
+} from '@/lib/server/supabase-pagination';
+import { decryptSecretToken, encryptSecretToken } from '@/lib/server/token-crypto';
 
 export interface GoogleCalendarConfig {
   configured: boolean;
@@ -249,13 +257,16 @@ export async function saveCalendarConnection(
   }
 ): Promise<void> {
   const nowIso = new Date().toISOString();
+  const encryptedAccess = encryptSecretToken(payload.accessToken);
+  const encryptedRefresh = payload.refreshToken ? encryptSecretToken(payload.refreshToken) : undefined;
+
   const { error } = await supabase.from('calendar_connections').upsert(
     {
       user_id: userId,
       provider: 'google',
       email: payload.email || null,
-      access_token: payload.accessToken,
-      ...(payload.refreshToken ? { refresh_token: payload.refreshToken } : {}),
+      access_token: encryptedAccess,
+      ...(encryptedRefresh ? { refresh_token: encryptedRefresh } : {}),
       token_expires_at: payload.expiresAtIso,
       digest_email: payload.digestEmail || payload.email || null,
       pre_call_alerts: payload.preCallAlerts ?? true,
@@ -267,6 +278,110 @@ export async function saveCalendarConnection(
   if (error) {
     throw new Error(`Calendar connection save failed (ensure Migration 029 is applied): ${error.message}`);
   }
+}
+
+/**
+ * Refreshes OAuth token if expiring, pulls fresh 14-day events from Google Calendar,
+ * matches against the user's People/Client Briefs, upserts active events, AND prunes
+ * canceled or removed events so stale pre-call emails are never sent.
+ */
+export async function syncUserGoogleCalendar(params: {
+  supabase: SupabaseClient;
+  userId: string;
+  connection: {
+    access_token: string;
+    refresh_token?: string | null;
+    token_expires_at?: string | null;
+  };
+  fetchImpl?: typeof fetch;
+}): Promise<{ syncedEvents: number; matchedClients: number; prunedCanceled: number }> {
+  const { supabase, userId, connection, fetchImpl = fetch } = params;
+
+  let accessToken = decryptSecretToken(connection.access_token);
+  const refreshToken = connection.refresh_token ? decryptSecretToken(connection.refresh_token) : null;
+  const expiresMs = connection.token_expires_at ? Date.parse(connection.token_expires_at) : 0;
+
+  if (refreshToken && (!expiresMs || expiresMs - Date.now() < 120_000)) {
+    const refreshed = await refreshGoogleAccessToken(refreshToken, fetchImpl);
+    accessToken = refreshed.accessToken;
+    await supabase
+      .from('calendar_connections')
+      .update({
+        access_token: encryptSecretToken(refreshed.accessToken),
+        token_expires_at: refreshed.expiresAtIso,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId);
+  }
+
+  const [rawEvents, me, entries, entities, facts] = await Promise.all([
+    fetchUpcomingGoogleCalendarEvents(accessToken, 14, fetchImpl),
+    getOrCreateMeEntity(supabase, userId).catch(() => null),
+    fetchAllActiveEntries(supabase, userId, 10000),
+    fetchAllActiveEntities(supabase, userId, 10000),
+    fetchAllActiveFacts(supabase, userId, 15000),
+  ]);
+
+  const briefsPayload = buildClientMeetingBriefs({
+    entries,
+    entities,
+    facts,
+    userName: me?.name || 'Me',
+  });
+
+  const matched = matchCalendarEventsToBriefs(rawEvents, briefsPayload.briefs);
+  const activeExternalIds = new Set(matched.map((ev) => ev.externalId));
+  const nowIso = new Date().toISOString();
+
+  if (matched.length > 0) {
+    await supabase.from('calendar_events').upsert(
+      matched.map((ev) => ({
+        user_id: userId,
+        external_id: ev.externalId,
+        title: ev.title,
+        start_at: ev.startAt,
+        end_at: ev.endAt,
+        attendees: ev.attendees,
+        description: ev.description,
+        matched_client_name: ev.matchedClientName,
+        updated_at: nowIso,
+      })),
+      { onConflict: 'user_id,external_id' }
+    );
+  }
+
+  // Prune canceled/deleted upcoming meetings that disappeared from Google Calendar!
+  let prunedCanceled = 0;
+  const { data: existingUpcoming } = await supabase
+    .from('calendar_events')
+    .select('id, external_id')
+    .eq('user_id', userId)
+    .gte('start_at', nowIso)
+    .limit(200);
+
+  const staleIds = (existingUpcoming || [])
+    .filter((row: any) => !activeExternalIds.has(row.external_id))
+    .map((row: any) => row.id);
+
+  if (staleIds.length > 0) {
+    await supabase
+      .from('calendar_events')
+      .delete()
+      .eq('user_id', userId)
+      .in('id', staleIds);
+    prunedCanceled = staleIds.length;
+  }
+
+  await supabase
+    .from('calendar_connections')
+    .update({ last_synced_at: nowIso })
+    .eq('user_id', userId);
+
+  return {
+    syncedEvents: matched.length,
+    matchedClients: matched.filter((m) => m.matchedClientName).length,
+    prunedCanceled,
+  };
 }
 
 export async function getCalendarStatusForUser(

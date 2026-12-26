@@ -14,6 +14,7 @@ import {
   isEmailDeliveryConfigured,
   sendPreCallEmailViaResend,
 } from '@/lib/server/pre-call-email';
+import { getGoogleCalendarConfig, syncUserGoogleCalendar } from '@/lib/server/google-calendar';
 
 export async function GET(req: Request) {
   const { origin, searchParams } = new URL(req.url);
@@ -65,6 +66,33 @@ export async function GET(req: Request) {
   try {
     const admin = createAdminClient();
     const now = new Date();
+
+    // 1. LIVE REFRESH: Pull fresh upcoming meetings & prune canceled calls from Google Calendar
+    //    for any connected account whose last_synced_at is > 10 minutes old!
+    let refreshedConnections = 0;
+    if (getGoogleCalendarConfig().configured) {
+      const staleCutoff = new Date(now.getTime() - 10 * 60 * 1000).toISOString();
+      const { data: connections } = await admin
+        .from('calendar_connections')
+        .select('user_id, access_token, refresh_token, token_expires_at, last_synced_at')
+        .eq('pre_call_alerts', true)
+        .limit(50);
+
+      for (const conn of connections || []) {
+        if (conn.last_synced_at && conn.last_synced_at > staleCutoff) continue;
+        try {
+          await syncUserGoogleCalendar({
+            supabase: admin,
+            userId: conn.user_id,
+            connection: conn,
+          });
+          refreshedConnections++;
+        } catch (syncErr) {
+          console.warn('[pre-call-digest] Calendar refresh failed for user:', conn.user_id, syncErr);
+        }
+      }
+    }
+
     const windowEnd = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
 
     const { data: upcomingEvents, error } = await admin
@@ -154,6 +182,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ok: true,
       emailConfigured: isEmailDeliveryConfigured(),
+      refreshedConnections,
       checkedEvents: (upcomingEvents || []).length,
       sent: sentCount,
       skipped: skippedCount,

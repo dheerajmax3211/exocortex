@@ -451,15 +451,27 @@ export default function AskChat() {
   };
 
   const samplePrompts = [
-    { title: "📸 Person / Dating Evaluation", text: "How's this girl? Would I like her based on her vibe, image, and info?" },
-    { title: "🎬 Movie Taste Simulation", text: "Would I like Dune: Part Two based on everything you know about my taste?" },
-    { title: "🧠 Honest Gut Check", text: "Be my inner voice: what would I honestly think about this situation?" },
-    { title: "🍻 Favorite Spot Recall", text: "Where would I genuinely want to hang out tonight knowing my past favorites?" }
+    {
+      title: 'Open Promises',
+      text: 'What open promises or follow-ups do I still owe people?',
+    },
+    {
+      title: 'Numbers & Changes',
+      text: 'What metrics, weights, or numbers changed across my recent notes?',
+    },
+    {
+      title: 'Upcoming Schedule',
+      text: 'What upcoming calls, birthdays, or deadlines are coming up next?',
+    },
+    {
+      title: 'Recent Highlights',
+      text: 'Summarize my recent notes, key people, and top priorities with dates.',
+    },
   ];
 
   return (
     <div className="flex flex-col h-full w-full max-w-3xl mx-auto p-4 pb-safe relative">
-      {/* Consciousness Command Deck Header */}
+      {/* Ask Your Notes Header */}
       <div className="flex items-center justify-between py-2.5 px-4 mb-3 rounded-2xl bg-[#0c0d18]/85 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] text-xs font-mono shrink-0">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-2.5 w-2.5">
@@ -472,50 +484,40 @@ export default function AskChat() {
             </span>
             <span className="text-white/20">&middot;</span>
             <span className="text-[11px] text-white/80 font-medium">
-              {speakAsMe ? 'Virtual Twin (1st Person)' : 'Analyst Persona (3rd Person)'}
+              {speakAsMe ? '1st Person (My Notes)' : '3rd Person (Summary)'}
             </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/neocortex"
-            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-              neocortexLive?.running && neocortexLive?.enabled
-                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.2)]'
-                : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/60 hover:text-white'
-            }`}
-            title={
-              neocortexLive?.snapshotId
-                ? `Active local MLX weights: ${neocortexLive.snapshotId}`
-                : 'Manage local MLX Self-LoRA neural weights'
-            }
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                neocortexLive?.running && neocortexLive?.enabled
-                  ? 'bg-emerald-400 animate-pulse'
-                  : 'bg-white/30'
-              }`}
-            />
-            <span className="hidden md:inline">
-              {neocortexLive?.running && neocortexLive?.enabled
-                ? `Local ${neocortexLive.snapshotId?.match(/v\d+/i)?.[0] || 'MLX'}`
-                : 'Neocortex'}
-            </span>
-          </Link>
+          {neocortexLive?.running && neocortexLive?.enabled && (
+            <Link
+              href="/neocortex"
+              className="text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-emerald-500/15 border-emerald-400/45 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+              title={
+                neocortexLive?.snapshotId
+                  ? `Active local on-device model: ${neocortexLive.snapshotId}`
+                  : 'Local on-device model active'
+              }
+            >
+              <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-emerald-400 animate-pulse" />
+              <span className="hidden md:inline">
+                Local {neocortexLive.snapshotId?.match(/v\d+/i)?.[0] || 'On-Device'}
+              </span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={toggleFingerprintDrawer}
-            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1 ${
+            className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
               showFingerprint
                 ? 'bg-violet-500/20 border-violet-400/45 text-violet-200'
                 : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/75 hover:text-white'
             }`}
-            title="Inspect the Cognitive Fingerprint your Virtual Twin thinks with"
+            title="Inspect recurring themes, values, and patterns extracted from your notes"
           >
-            <span>🧬</span>
-            <span className="hidden sm:inline">Mind Fingerprint</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shrink-0" />
+            <span className="hidden sm:inline">Profile Summary</span>
           </button>
           {messages.length > 0 && (
             <button
@@ -536,12 +538,12 @@ export default function AskChat() {
         </div>
       </div>
 
-      {/* Collapsible Living Self-Model / Cognitive Fingerprint Panel */}
+      {/* Collapsible Profile Summary Panel */}
       {showFingerprint && (
         <div className="mb-3 rounded-2xl bg-[#0b0d18]/92 backdrop-blur-2xl border border-violet-400/25 p-4 text-xs shadow-[0_12px_40px_rgba(0,0,0,0.6)] shrink-0 space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300">
-              Living Self-Model · Cognitive Fingerprint
+              Profile Summary · Patterns from Your Notes
             </span>
             <button
               type="button"
@@ -554,7 +556,7 @@ export default function AskChat() {
           </div>
 
           {!fingerprint ? (
-            <p className="text-white/50 font-mono text-[11px]">Synthesizing your self-model…</p>
+            <p className="text-white/50 font-mono text-[11px]">Analyzing your notes…</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
@@ -608,16 +610,16 @@ export default function AskChat() {
                   <path d="M14 18v3"/>
                 </svg>
               </div>
-              <h2 className="text-2xl font-serif text-white font-medium tracking-tight">Cognitive Sparring Deck</h2>
-              <p className="text-xs font-mono text-white/50 max-w-md mt-1.5 leading-relaxed">
-                Direct neural interface with your episodic memory graph, subconscious life vectors, and mental models.{' '}
+              <h2 className="text-2xl font-serif text-white font-medium tracking-tight">Ask Your Notes</h2>
+              <p className="text-xs font-mono text-white/55 max-w-md mt-1.5 leading-relaxed">
+                Search every person, conversation, promise, and number — grounded strictly in your verbatim notes.{' '}
                 {micVerified && ttsVerified
-                  ? 'Speak, upload images, or listen to thoughts out loud.'
+                  ? 'Speak, type, attach screenshots, or listen to answers aloud.'
                   : micVerified
-                    ? 'Speak, type, or upload images to spar.'
+                    ? 'Speak, type, or attach screenshots.'
                     : ttsVerified
-                      ? 'Upload images or listen to thoughts out loud.'
-                      : 'Type a prompt or upload images to spar.'}
+                      ? 'Type a question, attach screenshots, or listen aloud.'
+                      : 'Type a question or attach a screenshot.'}
               </p>
             </div>
 
@@ -625,12 +627,7 @@ export default function AskChat() {
               {samplePrompts.map((p, idx) => (
                 <button
                   key={idx}
-                  onClick={() => {
-                    setInput(p.text);
-                    if (p.title.includes('📸')) {
-                      fileInputRef.current?.click();
-                    }
-                  }}
+                  onClick={() => setInput(p.text)}
                   className="p-3.5 text-left rounded-2xl bg-[#0c0d18]/60 hover:bg-[#121424]/80 border border-white/10 hover:border-cyan-500/40 transition-all duration-200 group shadow-lg hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] flex flex-col justify-between"
                 >
                   <div className="text-xs font-medium text-cyan-300 group-hover:text-cyan-200 transition-colors flex items-center justify-between">
@@ -691,12 +688,12 @@ export default function AskChat() {
                       >
                         <span>
                           {msg.verification.source === 'abstained'
-                            ? '○ Honest Abstention'
+                            ? '○ Not in Notes'
                             : msg.verification.source === 'repaired_by_shield'
-                              ? '🛡 Shield Repaired'
+                              ? '✓ Source-Checked'
                               : msg.verification.source === 'symbolic'
-                                ? '✓ Exact Symbolic Recall'
-                                : '✓ Fact-Verified'}
+                                ? '✓ Exact Note Match'
+                                : '✓ Source-Verified'}
                         </span>
                         {msg.verification.receiptCount > 0 && (
                           <span className="text-white/60">
@@ -709,7 +706,7 @@ export default function AskChat() {
                     {msg.neocortex?.active && (
                       <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                        <span>Local Neocortex Weights · {msg.neocortex.snapshotId}</span>
+                        <span>Local On-Device Model · {msg.neocortex.snapshotId}</span>
                       </div>
                     )}
                   </div>
@@ -734,11 +731,11 @@ export default function AskChat() {
                     </div>
                   )}
 
-                {/* Clickable 3D Entity Citations */}
+                {/* Clickable Linked Entity Citations */}
                 {msg.role === 'assistant' && msg.entityCitations && msg.entityCitations.length > 0 && (
                   <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
                     <span className="text-[10px] font-mono text-white/35 uppercase tracking-widest mr-0.5">
-                      3D Brain Nodes:
+                      Linked Profiles:
                     </span>
                     {msg.entityCitations.map((cit, i) => {
                       const lobeColor = cit.lobe ? BRAIN_LOBES[cit.lobe]?.color : undefined;
@@ -746,14 +743,14 @@ export default function AskChat() {
                       return (
                         <Link
                           key={cit.id || `${cit.name}-${i}`}
-                          href={`/?focus=${focusParam}`}
+                          href={`/explore?focus=${focusParam}`}
                           style={lobeColor ? { borderColor: `${lobeColor}55` } : undefined}
                           className="text-[11px] font-mono bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-200 hover:text-white px-2.5 py-1 rounded-full border border-indigo-400/30 transition-all inline-flex items-center gap-1.5"
-                          title={`Fly 3D camera to ${cit.name}`}
+                          title={`Open ${cit.name} on the memory map`}
                         >
-                          <span>🧠</span>
+                          <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
                           <span>{cit.name}</span>
-                          <span className="text-cyan-300 text-[10px]">&rarr; View in 3D</span>
+                          <span className="text-cyan-300 text-[10px]">&rarr; View on Map</span>
                         </Link>
                       );
                     })}
@@ -771,7 +768,7 @@ export default function AskChat() {
                             ? 'bg-cyan-500 text-black font-semibold shadow-[0_0_15px_#22d3ee] animate-pulse' 
                             : 'bg-white/5 hover:bg-white/10 text-white/70 hover:text-white border border-white/10'
                         }`}
-                        title={activeSpeechId === msg.id ? 'Stop voice playback' : 'Listen to Virtual Me speak'}
+                        title={activeSpeechId === msg.id ? 'Stop voice playback' : 'Read answer aloud'}
                       >
                         {activeSpeechId === msg.id ? (
                           <>
@@ -784,7 +781,7 @@ export default function AskChat() {
                               <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                               <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
                             </svg>
-                            <span>Listen to Twin</span>
+                            <span>Read Aloud</span>
                           </>
                         )}
                       </button>
@@ -819,7 +816,7 @@ export default function AskChat() {
                 <span className="w-1.5 h-6 rounded-full bg-indigo-400 animate-pulse delay-100"></span>
                 <span className="w-1.5 h-3 rounded-full bg-cyan-400 animate-pulse delay-200"></span>
               </div>
-              <span className="text-xs font-mono text-cyan-300/80">Simulating neural pathways &amp; episodic memories...</span>
+              <span className="text-xs font-mono text-cyan-300/80">Searching your notes &amp; checking sources...</span>
             </div>
           </div>
         )}
@@ -869,7 +866,7 @@ export default function AskChat() {
                 ? 'bg-cyan-500/20 border-cyan-500 text-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.3)]' 
                 : 'bg-white/5 border-white/10 text-white/60 hover:text-white hover:bg-white/10'
             }`}
-            title="Attach image or photo for visual evaluation"
+            title="Attach an image or screenshot"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
@@ -897,10 +894,10 @@ export default function AskChat() {
             onChange={(e) => setInput(e.target.value)}
             placeholder={
               attachedImage
-                ? "How's this person / would I like them?"
+                ? 'Ask a question about this image...'
                 : micVerified
-                  ? 'Spar with your digital twin or speak...'
-                  : 'Spar with your digital twin...'
+                  ? 'Ask about any person, promise, number, or past note — or speak...'
+                  : 'Ask about any person, promise, number, or past note...'
             }
             className="flex-1 bg-transparent px-3 py-2 text-white placeholder-white/30 focus:outline-none text-sm font-sans"
           />

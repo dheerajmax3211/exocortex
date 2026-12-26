@@ -984,15 +984,20 @@ export async function getLocalEntityDetail(entityId: string): Promise<{
 export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
-  const [entries, entities, facts, resolvedRaw, assignmentsRaw] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listFacts({ limit: 8000 }),
-    store.getMeta('resolved_promises'),
-    store.getMeta('manual_note_clients'),
-  ]);
+  const [entries, entities, facts, resolvedRaw, assignmentsRaw, manualPromisesRaw, hiddenRaw] =
+    await Promise.all([
+      store.listEntries({ limit: 5000 }),
+      store.listEntities({ limit: 5000 }),
+      store.listFacts({ limit: 8000 }),
+      store.getMeta('resolved_promises'),
+      store.getMeta('manual_note_clients'),
+      store.getMeta('manual_promises'),
+      store.getMeta('hidden_clients'),
+    ]);
   const resolvedPromiseIds: string[] = resolvedRaw ? JSON.parse(resolvedRaw) : [];
   const manualNoteClients: Record<string, string> = assignmentsRaw ? JSON.parse(assignmentsRaw) : {};
+  const manualPromises = manualPromisesRaw ? JSON.parse(manualPromisesRaw) : [];
+  const hiddenClientNames: string[] = hiddenRaw ? JSON.parse(hiddenRaw) : [];
 
   return buildClientMeetingBriefs({
     entries,
@@ -1001,14 +1006,28 @@ export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
     userName: me.name,
     resolvedPromiseIds,
     manualNoteClients,
+    manualPromises,
+    hiddenClientNames,
   });
 }
 
-export async function createLocalClient(name: string, roleOrOrg?: string): Promise<MemoryEntityRecord> {
+export async function createLocalClient(
+  name: string,
+  roleOrOrg?: string,
+  category: 'client' | 'work' | 'personal' = 'client'
+): Promise<MemoryEntityRecord> {
   const cleanName = name.trim();
-  if (cleanName.length < 2) throw new Error('Client name must be at least 2 characters.');
+  if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
+
+  // Unhide if previously hidden
+  const hiddenRaw = (await store.getMeta('hidden_clients')) || '[]';
+  const hiddenList: string[] = JSON.parse(hiddenRaw).filter(
+    (n: string) => n.toLowerCase() !== cleanName.toLowerCase()
+  );
+  await store.setMeta('hidden_clients', JSON.stringify(hiddenList));
+
   const ent: MemoryEntityRecord = {
     id: makeDeterministicUuid('local:ent', cleanName),
     name: cleanName,
@@ -1017,6 +1036,7 @@ export async function createLocalClient(name: string, roleOrOrg?: string): Promi
     aliases: [],
     props: {
       is_client: true,
+      brief_category: category,
       ...(roleOrOrg?.trim() ? { role_or_org: roleOrOrg.trim() } : {}),
       created_at: new Date().toISOString(),
     },
@@ -1033,6 +1053,88 @@ export async function createLocalClient(name: string, roleOrOrg?: string): Promi
     { recordSync: true }
   );
   return ent;
+}
+
+export async function updateLocalClient(params: {
+  entityId?: string;
+  currentName: string;
+  name: string;
+  roleOrOrg?: string;
+  category?: 'client' | 'work' | 'personal';
+}): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const cleanName = params.name.trim();
+  if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
+  const entities = await store.listEntities({ limit: 5000 });
+  const existing = entities.find(
+    (e) =>
+      (params.entityId && e.id === params.entityId) ||
+      e.name.toLowerCase() === params.currentName.toLowerCase()
+  );
+  const ent: MemoryEntityRecord = {
+    id: existing?.id || makeDeterministicUuid('local:ent', cleanName),
+    name: cleanName,
+    type: existing?.type || 'person',
+    summary: params.roleOrOrg?.trim() || undefined,
+    aliases: Array.from(
+      new Set([
+        ...(existing?.aliases || []),
+        ...(params.currentName && params.currentName !== cleanName ? [params.currentName] : []),
+      ])
+    ),
+    props: {
+      ...(existing?.props || {}),
+      is_client: true,
+      role_or_org: params.roleOrOrg?.trim() || null,
+      ...(params.category ? { brief_category: params.category } : {}),
+    },
+  };
+  await store.upsertEntity(ent, { recordSync: true });
+}
+
+export async function hideLocalClient(clientName: string): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const raw = (await store.getMeta('hidden_clients')) || '[]';
+  const set = new Set<string>(JSON.parse(raw));
+  set.add(clientName.trim());
+  await store.setMeta('hidden_clients', JSON.stringify(Array.from(set)));
+}
+
+export async function addLocalManualPromise(params: {
+  clientName: string;
+  text: string;
+  owner: 'you' | 'client';
+}): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const raw = (await store.getMeta('manual_promises')) || '[]';
+  const list = JSON.parse(raw);
+  list.push({
+    id: `manual-promise:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`,
+    clientName: params.clientName.trim(),
+    owner: params.owner,
+    text: params.text.trim().slice(0, 240),
+    date: new Date().toISOString().slice(0, 10),
+  });
+  await store.setMeta('manual_promises', JSON.stringify(list));
+}
+
+export async function editLocalNote(entryId: string, newText: string): Promise<void> {
+  const clean = newText.trim();
+  if (clean.length < 3) throw new Error('Note text cannot be empty.');
+  const store = await getBrowserBrainStore();
+  const entries = await store.listEntries({ limit: 5000 });
+  const target = entries.find((e) => e.id === entryId);
+  if (!target) throw new Error('Note not found.');
+  await store.upsertEntry({ ...target, raw_text: clean }, { recordSync: true });
+  await store.saveEmbedding(target.id, computeCompactLocalEmbedding(clean));
+}
+
+export async function archiveLocalNote(entryId: string, archive: boolean): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const entries = await store.listEntries({ limit: 5000 });
+  const target = entries.find((e) => e.id === entryId);
+  if (!target) return;
+  await store.upsertEntry({ ...target, status: archive ? 'archived' : 'committed' }, { recordSync: true });
 }
 
 export async function toggleLocalPromiseResolved(promiseId: string, resolved: boolean): Promise<void> {

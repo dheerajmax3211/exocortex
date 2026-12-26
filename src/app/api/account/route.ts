@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { cancelStripeSubscription, getUserSubscription } from '@/lib/server/billing';
+import { enforceRateLimitResponse } from '@/lib/server/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -68,6 +69,13 @@ export async function DELETE(req: Request) {
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const limited = enforceRateLimitResponse({
+      key: `account:delete:${user.id}`,
+      limit: 5,
+      windowMs: 60_000,
+    });
+    if (limited) return limited;
 
     const body = await req.json().catch(() => ({}));
     if (body?.confirm !== 'DELETE_MY_ACCOUNT') {
