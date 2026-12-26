@@ -35,12 +35,12 @@ export async function POST(req: Request) {
     }
 
     const snapshotId = String(body.snapshotId || '');
-    const snap = getSnapshotById(snapshotId);
+    const snap = getSnapshotById(snapshotId, user.id);
     if (!snap) {
-      return NextResponse.json({ error: 'Valid snapshotId is required.' }, { status: 400 });
+      return NextResponse.json({ error: 'Valid snapshotId owned by this account is required.' }, { status: 400 });
     }
 
-    const server = await startOrSwitchNeocortexServer(snapshotId);
+    const server = await startOrSwitchNeocortexServer(snapshotId, user.id);
     const prefs = await saveNeocortexPrefs(supabase, user.id, {
       enabled: true,
       activeSnapshotId: snapshotId,

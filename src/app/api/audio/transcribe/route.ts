@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+
+const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // Whisper upload limit
 
 export async function GET() {
   return NextResponse.json({
@@ -8,6 +11,12 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const formData = await req.formData();
     const file = formData.get("file") as Blob | null;
 
@@ -15,6 +24,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "No audio file provided" },
         { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_AUDIO_BYTES) {
+      return NextResponse.json(
+        { error: "Recording is too large (25 MB maximum)" },
+        { status: 413 }
       );
     }
 
@@ -66,11 +82,10 @@ export async function POST(req: NextRequest) {
       console.error("Groq transcription error:", errorText);
     }
 
-    // Fallback if no keys or API failed
-    return NextResponse.json({
-      text: "[Transcription unavailable - No API key or API failed. Audio received successfully.]",
-    });
-
+    return NextResponse.json(
+      { error: "Transcription is unavailable" },
+      { status: 503 }
+    );
   } catch (error) {
     console.error("Error processing audio:", error);
     return NextResponse.json(

@@ -99,8 +99,9 @@ export async function pullSupabaseSnapshotToLocal(
       .from('entries')
       .select('id, raw_text, event_date, entered_at, source, status')
       .eq('user_id', userId)
+      .neq('status', 'archived')
       .order('entered_at', { ascending: true })
-      .limit(2000),
+      .limit(5000),
     supabase
       .from('entities')
       .select('id, name, type, summary, aliases, props')

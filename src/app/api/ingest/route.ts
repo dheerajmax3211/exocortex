@@ -5,6 +5,7 @@ import { chatJSON } from '@/lib/llm';
 import { stringSimilarity } from '@/lib/entity-resolution';
 import { applySaliencePromotionGate } from '@/lib/cognitive-memory';
 import { z } from 'zod';
+import { isCronRequest } from '@/lib/server/cron-auth';
 import { enqueueExtraction, completeJob } from '@/lib/server/extraction-queue';
 import { ServerTiming } from '@/lib/server/timing';
 
@@ -307,7 +308,7 @@ export async function POST(req: Request) {
     const supabase = await createClient();
     let { data: { user } } = await supabase.auth.getUser();
 
-    const isCron = req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+    const isCron = isCronRequest(req);
 
     if (!user && !isCron) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -353,7 +354,7 @@ export async function POST(req: Request) {
 
     if (isAsync) {
       await enqueueExtraction(supabase, entry.id, user.id);
-      cacheSet(entry.id, { status: 'extracting' });
+      cacheSet(entry.id, { user_id: user.id, status: 'extracting' });
     }
 
     const extractionTask = async () => {
@@ -674,6 +675,7 @@ EXTRACTION RULES:
           }).eq('id', entry.id);
 
           cacheSet(entry.id, {
+            user_id: user.id,
             status: newStatus,
             extraction: finalExtraction,
             candidates,
@@ -691,6 +693,7 @@ EXTRACTION RULES:
           }).eq('id', entry.id);
 
           cacheSet(entry.id, {
+            user_id: user.id,
             status: 'error',
             error: String(err)
           });

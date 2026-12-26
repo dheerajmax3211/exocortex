@@ -25,28 +25,56 @@ export const NEOCORTEX_DEFAULT_URL = `http://127.0.0.1:${NEOCORTEX_DEFAULT_PORT}
 
 const SNAPSHOT_ID_RE = /^[a-zA-Z0-9_-]{3,64}$/;
 
-export function getNeocortexPaths() {
+export function sanitizeNeocortexUserScope(userId: string): string {
+  const safe = String(userId || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  if (safe.length < 4) {
+    throw new Error('Valid userId is required for Neocortex isolation.');
+  }
+  return safe;
+}
+
+export function isLocalNeocortexRuntimeAllowed(): boolean {
+  return process.env.NODE_ENV === 'development' || process.env.EXOCORTEX_ENABLE_LOCAL_MLX === '1';
+}
+
+export function getNeocortexPaths(userId?: string) {
   const root = path.join(process.cwd(), '.neocortex');
+  const sharedJobsDir = path.join(root, 'jobs');
+  const userBase = userId ? path.join(root, 'users', sanitizeNeocortexUserScope(userId)) : root;
   return {
     root,
+    userBase,
     venvPython: path.join(root, 'venv', 'bin', 'python'),
-    datasetsDir: path.join(root, 'datasets'),
-    snapshotsDir: path.join(root, 'snapshots'),
-    jobsDir: path.join(root, 'jobs'),
-    statusPath: path.join(root, 'jobs', 'current-status.json'),
-    serverPidPath: path.join(root, 'jobs', 'server.pid'),
-    serverLogPath: path.join(root, 'jobs', 'server.log'),
+    datasetsDir: path.join(userBase, 'datasets'),
+    snapshotsDir: path.join(userBase, 'snapshots'),
+    jobsDir: path.join(userBase, 'jobs'),
+    statusPath: path.join(userBase, 'jobs', 'current-status.json'),
+    serverPidPath: path.join(sharedJobsDir, 'server.pid'),
+    serverOwnerPath: path.join(sharedJobsDir, 'server-owner.json'),
+    serverLogPath: path.join(sharedJobsDir, 'server.log'),
     trainScript: path.join(process.cwd(), 'scripts', 'neocortex', 'train.py'),
     serveScript: path.join(process.cwd(), 'scripts', 'neocortex', 'serve.py'),
     setupScript: path.join(process.cwd(), 'scripts', 'neocortex', 'setup.sh'),
   };
 }
 
-export function ensureNeocortexDirs() {
-  const p = getNeocortexPaths();
+export function ensureNeocortexDirs(userId?: string) {
+  const p = getNeocortexPaths(userId);
   fs.mkdirSync(p.datasetsDir, { recursive: true });
   fs.mkdirSync(p.snapshotsDir, { recursive: true });
   fs.mkdirSync(p.jobsDir, { recursive: true });
+  fs.mkdirSync(path.dirname(p.serverPidPath), { recursive: true });
+}
+
+export function getNeocortexServerOwner(): string | null {
+  const { serverOwnerPath } = getNeocortexPaths();
+  if (!fs.existsSync(serverOwnerPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(serverOwnerPath, 'utf8'));
+    return typeof parsed?.ownerUserId === 'string' && parsed.ownerUserId ? parsed.ownerUserId : null;
+  } catch {
+    return null;
+  }
 }
 
 export function isValidSnapshotId(id: string): boolean {
@@ -132,8 +160,9 @@ export function detectHardwareInfo(forceRefresh = false): NeocortexHardwareInfo 
   return info;
 }
 
-export function listSnapshots(): NeocortexSnapshotManifest[] {
-  const { snapshotsDir } = getNeocortexPaths();
+export function listSnapshots(userId: string): NeocortexSnapshotManifest[] {
+  if (!userId) return [];
+  const { snapshotsDir } = getNeocortexPaths(userId);
   if (!fs.existsSync(snapshotsDir)) return [];
 
   const manifests: NeocortexSnapshotManifest[] = [];
@@ -143,6 +172,8 @@ export function listSnapshots(): NeocortexSnapshotManifest[] {
     if (!fs.existsSync(manifestPath)) continue;
     try {
       const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as NeocortexSnapshotManifest;
+      // Enforce strict owner verification: reject if manifest belongs to another user
+      if (parsed.ownerUserId && parsed.ownerUserId !== userId) continue;
       manifests.push(parsed);
     } catch {
       // skip malformed manifest
@@ -156,27 +187,34 @@ export function listSnapshots(): NeocortexSnapshotManifest[] {
   );
 }
 
-export function getSnapshotById(snapshotId: string): {
+export function getSnapshotById(
+  snapshotId: string,
+  userId: string
+): {
   manifest: NeocortexSnapshotManifest;
   dir: string;
   adapterFilePath: string;
 } | null {
-  if (!isValidSnapshotId(snapshotId)) return null;
-  const { snapshotsDir } = getNeocortexPaths();
+  if (!userId || !isValidSnapshotId(snapshotId)) return null;
+  const { snapshotsDir } = getNeocortexPaths(userId);
   const dir = path.join(snapshotsDir, snapshotId);
   const manifestPath = path.join(dir, 'manifest.json');
   const adapterFilePath = path.join(dir, 'adapters.safetensors');
   if (!fs.existsSync(manifestPath) || !fs.existsSync(adapterFilePath)) return null;
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as NeocortexSnapshotManifest;
+    if (manifest.ownerUserId && manifest.ownerUserId !== userId) {
+      return null;
+    }
     return { manifest, dir, adapterFilePath };
   } catch {
     return null;
   }
 }
 
-export function getCurrentJobStatus(): NeocortexJobStatus | null {
-  const { statusPath } = getNeocortexPaths();
+export function getCurrentJobStatus(userId: string): NeocortexJobStatus | null {
+  if (!userId) return null;
+  const { statusPath } = getNeocortexPaths(userId);
   if (!fs.existsSync(statusPath)) return null;
   try {
     const status = JSON.parse(fs.readFileSync(statusPath, 'utf8')) as NeocortexJobStatus;
@@ -194,8 +232,8 @@ export function getCurrentJobStatus(): NeocortexJobStatus | null {
   }
 }
 
-export function cancelCurrentTrainingJob(): { cancelled: boolean; message: string } {
-  const status = getCurrentJobStatus();
+export function cancelCurrentTrainingJob(userId: string): { cancelled: boolean; message: string } {
+  const status = getCurrentJobStatus(userId);
   if (!status || !['preparing', 'downloading', 'training', 'evaluating'].includes(status.state)) {
     return { cancelled: false, message: 'No active training job running.' };
   }
@@ -206,7 +244,7 @@ export function cancelCurrentTrainingJob(): { cancelled: boolean; message: strin
       // ignore
     }
   }
-  const { statusPath, snapshotsDir } = getNeocortexPaths();
+  const { statusPath, snapshotsDir } = getNeocortexPaths(userId);
   if (status.snapshotId && isValidSnapshotId(status.snapshotId)) {
     const partialDir = path.join(snapshotsDir, status.snapshotId);
     const manifestPath = path.join(partialDir, 'manifest.json');
@@ -333,6 +371,10 @@ export async function startTrainingJob(
     label?: string;
   }
 ): Promise<{ job: NeocortexJobStatus; dataset: CompiledNeocortexDataset }> {
+  if (!isLocalNeocortexRuntimeAllowed()) {
+    throw new Error('Local MLX Neocortex training is disabled on shared hosted deployments.');
+  }
+
   const hw = detectHardwareInfo(true);
   if (!hw.mlxInstalled || !hw.pythonPath) {
     throw new Error(
@@ -340,13 +382,13 @@ export async function startTrainingJob(
     );
   }
 
-  const active = getCurrentJobStatus();
+  const active = getCurrentJobStatus(userId);
   if (active && ['preparing', 'downloading', 'training', 'evaluating'].includes(active.state)) {
     throw new Error(`A sleep consolidation job (${active.snapshotId}) is already running.`);
   }
 
-  ensureNeocortexDirs();
-  const paths = getNeocortexPaths();
+  ensureNeocortexDirs(userId);
+  const paths = getNeocortexPaths(userId);
 
   const baseModel = params.baseModel || NEOCORTEX_BASE_MODELS[0].hfRepo;
   const loraRank = Math.max(4, Math.min(32, Number(params.loraRank || 8)));
@@ -364,7 +406,7 @@ export async function startTrainingJob(
     throw new Error('Add at least 5 memories to your graph before training Neocortex weights.');
   }
 
-  const existing = listSnapshots();
+  const existing = listSnapshots(userId);
   const nextVersion = existing.reduce((max, s) => Math.max(max, s.version || 0), 0) + 1;
   const dateSlug = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const snapshotId = `neocortex-v${nextVersion}-${dateSlug}`;
@@ -395,6 +437,7 @@ export async function startTrainingJob(
       {
         jobId,
         snapshotId,
+        ownerUserId: userId,
         version: nextVersion,
         label: params.label?.trim() || `Neocortex v${nextVersion}`,
         userName: dataset.userName,
@@ -491,10 +534,17 @@ export async function getServerStatus(serverUrl = NEOCORTEX_DEFAULT_URL): Promis
   }
 }
 
-export async function startOrSwitchNeocortexServer(snapshotId: string): Promise<NeocortexServerStatus> {
-  const snap = getSnapshotById(snapshotId);
+export async function startOrSwitchNeocortexServer(
+  snapshotId: string,
+  userId: string
+): Promise<NeocortexServerStatus> {
+  if (!isLocalNeocortexRuntimeAllowed()) {
+    throw new Error('Local MLX Neocortex inference server is disabled on shared hosted deployments.');
+  }
+
+  const snap = getSnapshotById(snapshotId, userId);
   if (!snap) {
-    throw new Error(`Snapshot "${snapshotId}" not found.`);
+    throw new Error(`Snapshot "${snapshotId}" not found for this account.`);
   }
 
   const hw = detectHardwareInfo();
@@ -502,9 +552,13 @@ export async function startOrSwitchNeocortexServer(snapshotId: string): Promise<
     throw new Error('MLX runtime is not installed.');
   }
 
+  ensureNeocortexDirs(userId);
+  const paths = getNeocortexPaths(userId);
+
   const current = await getServerStatus(NEOCORTEX_DEFAULT_URL);
   if (current.running) {
     if (
+      getNeocortexServerOwner() === userId &&
       current.activeSnapshotId === snap.manifest.id &&
       current.baseModel === snap.manifest.baseModel &&
       current.adapterLoaded
@@ -525,11 +579,13 @@ export async function startOrSwitchNeocortexServer(snapshotId: string): Promise<
       const errBody = await res.text();
       throw new Error(`Failed to switch adapter: ${errBody}`);
     }
+    fs.writeFileSync(
+      paths.serverOwnerPath,
+      JSON.stringify({ ownerUserId: userId, snapshotId: snap.manifest.id, updatedAt: new Date().toISOString() })
+    );
     return await getServerStatus(NEOCORTEX_DEFAULT_URL);
   }
 
-  ensureNeocortexDirs();
-  const paths = getNeocortexPaths();
   const outFd = fs.openSync(paths.serverLogPath, 'a');
 
   const child = spawn(
@@ -559,6 +615,10 @@ export async function startOrSwitchNeocortexServer(snapshotId: string): Promise<
   if (child.pid) {
     fs.writeFileSync(paths.serverPidPath, String(child.pid));
   }
+  fs.writeFileSync(
+    paths.serverOwnerPath,
+    JSON.stringify({ ownerUserId: userId, snapshotId: snap.manifest.id, updatedAt: new Date().toISOString() })
+  );
 
   // Wait up to 35 seconds for MLX model & safetensors adapter to finish loading onto GPU
   const deadline = Date.now() + 35_000;
@@ -581,7 +641,7 @@ export async function startOrSwitchNeocortexServer(snapshotId: string): Promise<
 
 export async function stopNeocortexServer(): Promise<{ stopped: boolean }> {
   const current = await getServerStatus(NEOCORTEX_DEFAULT_URL);
-  const { serverPidPath } = getNeocortexPaths();
+  const { serverPidPath, serverOwnerPath } = getNeocortexPaths();
 
   const pids = new Set<number>();
   if (current.pid) pids.add(current.pid);
@@ -590,6 +650,13 @@ export async function stopNeocortexServer(): Promise<{ stopped: boolean }> {
     if (Number.isInteger(raw) && raw > 0) pids.add(raw);
     try {
       fs.unlinkSync(serverPidPath);
+    } catch {
+      // ignore
+    }
+  }
+  if (fs.existsSync(serverOwnerPath)) {
+    try {
+      fs.unlinkSync(serverOwnerPath);
     } catch {
       // ignore
     }

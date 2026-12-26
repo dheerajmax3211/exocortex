@@ -3,8 +3,10 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
   callNeocortexChat,
+  getNeocortexServerOwner,
   getServerStatus,
   getSnapshotById,
+  isLocalNeocortexRuntimeAllowed,
   NEOCORTEX_DEFAULT_URL,
 } from '@/lib/server/neocortex-manager';
 import { getOrCreateMeEntity } from '@/lib/db';
@@ -21,7 +23,7 @@ export async function GET(req: Request) {
 
     const url = new URL(req.url);
     const snapshotId = url.searchParams.get('snapshotId') || '';
-    const snap = getSnapshotById(snapshotId);
+    const snap = getSnapshotById(snapshotId, user.id);
     if (!snap) {
       return NextResponse.json({ error: 'Snapshot not found' }, { status: 404 });
     }
@@ -41,6 +43,13 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    if (!isLocalNeocortexRuntimeAllowed()) {
+      return NextResponse.json(
+        { error: 'Local MLX Neocortex runtime is disabled on shared hosted deployments.' },
+        { status: 403 }
+      );
+    }
+
     const supabase = await createClient();
     const {
       data: { user },
@@ -56,9 +65,9 @@ export async function POST(req: Request) {
     }
 
     const server = await getServerStatus(NEOCORTEX_DEFAULT_URL);
-    if (!server.running) {
+    if (!server.running || getNeocortexServerOwner() !== user.id) {
       return NextResponse.json(
-        { error: 'Local Neocortex server is asleep. Click "Wake Weights" on a snapshot first.' },
+        { error: 'Your personal Neocortex server is asleep. Wake your own snapshot first.' },
         { status: 503 }
       );
     }

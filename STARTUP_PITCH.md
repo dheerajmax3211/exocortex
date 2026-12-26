@@ -55,19 +55,17 @@ Exocortex starts as a beloved **prosumer developer/founder product** (open-core 
 
 ---
 
-## 4. Technical Moat (What Already Works Today)
+## 4. Technical Foundation (What Already Works Today)
 
-Unlike slideware applications, **Exocortex is already built and running end-to-end**:
+> **Honest Note on Scope:** Today, Exocortex is a working **Web App + PWA** (with Local-First Offline IndexedDB mode and optional Supabase cloud sync). Multi-tenant hosting requires applying [`supabase/migrations/028_close_cross_account_access.sql`](supabase/migrations/028_close_cross_account_access.sql) in Supabase. Native iOS/Android wrappers in `native/` are early unbuilt prototypes (see [`NATIVE_BUILD.md`](NATIVE_BUILD.md)), and deterministic verification checks numbers/dates against source receipts to minimize fabrication rather than claiming absolute zero hallucination on open-ended prose.
 
-- **Live Dual-Brain Architecture**: Next.js 16 + React 19 + Supabase/Postgres (Row-Level Security, multi-tenant cloud-ready) + Three.js 3D WebGL Neural Atlas + Apple Silicon **MLX QLoRA Neocortex** (`scripts/neocortex/train.py` & `serve.py`).
-- **Local Self-LoRA Neocortex (`/neocortex`)**: Compiles a 6-axis ChatML corpus from the Hippocampus and fine-tunes versioned portable **`adapters.safetensors`** weights (~10 MB) locally on Apple Silicon GPU with live loss curves, post-sleep autobiographical probes, Ollama `Modelfile` export, and direct streaming inference inside `/ask` with zero cloud calls.
-- **60-Second Life Bootstrap (`/bootstrap`)**: Parses ChatGPT (`.zip` / `conversations.json`) and Claude (`conversations.json`) archives through a **Biological Salience Firewall** that filters out code/trivia noise, redacts API keys/JWTs/emails/phones, and reconstructs multi-year life eras onto exact historical dates.
-- **Anatomical 6-Lobe 3D Brain (`src/lib/graph/neural-atlas.ts`)**: Frontal, Temporal, Parietal, Occipital, Limbic, and Cerebellum lobes with white-matter tracts, hover-deceleration orbit, 2-hop live spreading activation, Amygdala emotional lenses, and Inside 360° flight.
-- **Biologically Grounded Memory Engine (`src/lib/cognitive-memory.ts`)**: Salience Promotion Gate, Ebbinghaus retention curves, Hebbian co-occurrence synaptic weights, Amygdala flashbulb permanence, Recall LTP + "Looking Back" perspective reconsolidation, Predictive Absence detection, 1-tap Sleep Consolidation Proposals, and a living **Cognitive Fingerprint**.
-- **Miller's Law Cognitive Dashboard (`/today`)**: Calm 4-card daily surface uniting Open Loops, Chronesthesia Memory Echoes, Active Cognitive Tension & Quiet Shifts, and 1-tap Sleep Consolidation.
-- **Omnimodal Capture & Portability**: `⌘K` Brain Omnibar, ChatGPT/Claude Life Bootstrap, Obsidian `.md` vaults, `.ics` calendars, Web Clipper (`/api/clip`), and Voice Capture.
-- **Native MCP Server (`src/mcp/server.ts`)**: Exposes `search_memories`, `get_entity_profile`, `get_life_vectors`, `get_cognitive_fingerprint`, `get_neocortex_status`, `list_recent_memories`, and `add_memory` directly to Claude Desktop and Claude Code.
-- **Zero-Lock-In Resilience**: Runs 100% locally via trained MLX `.safetensors` weights or keyless deterministic GraphRAG fallback, and upgrades seamlessly when Claude / OpenAI / DeepSeek / Ollama is connected.
+- **Web App + Offline PWA Architecture**: Next.js 16 + React 19 + Supabase/Postgres (Row-Level Security + Migration `028` RPC hardening) + Browser IndexedDB offline engine + Three.js 3D WebGL Neural Atlas + optional local Apple Silicon **MLX QLoRA Neocortex** (`scripts/neocortex/train.py` & `serve.py`, strictly disabled on shared hosted servers).
+- **Confidential Pre-Call Client Briefs (`/brief`)**: Zero-bot meeting preparation for solo coaches, fractional executives, and independent consultants — groups client notes into *Last Discussed*, *Open Promises*, *What Changed*, and *Verbatim Source Receipts*.
+- **Receipt-Backed Recall (`/ask`)**: Deterministic numeric/date/count solver + abstention gate + post-generation fact verifier with clickable source receipts.
+- **Local Self-LoRA Neocortex (Desktop Lab · `/neocortex`)**: Compiles a 6-axis ChatML corpus and fine-tunes versioned per-user **`adapters.safetensors`** weights locally on Apple Silicon GPU with loss curves and Ollama `Modelfile` export.
+- **60-Second Life Bootstrap (`/bootstrap`)**: Parses ChatGPT (`.zip` / `conversations.json`) and Claude (`conversations.json`) archives, filtering trivia/code noise and redacting API keys/JWTs/emails/phones.
+- **Anatomical 6-Lobe 3D Brain (`/`)**: Interactive 3D exploration with hover-deceleration orbit, 2-hop spreading activation, emotional lenses, and Inside 360° view.
+- **Native MCP Server (`src/mcp/server.ts`)**: Exposes memory search, entity profiles, life vectors, fingerprint, and capture tools to Claude Desktop and Cursor.
 
 ---
 

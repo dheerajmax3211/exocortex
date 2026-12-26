@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getEnvConfig, chatWithTools } from '@/lib/llm';
+import { chatWithTools } from '@/lib/llm';
+import { getLlmConfig } from '@/lib/server/llm-settings';
 
 export async function GET() {
   try {
@@ -10,7 +11,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const cfg = getEnvConfig();
+    const cfg = await getLlmConfig();
     const hasKey = Boolean(cfg.apiKey && cfg.apiKey.trim());
 
     if (!hasKey && cfg.provider !== 'ollama' && cfg.provider !== 'local' && cfg.provider !== 'lmstudio') {

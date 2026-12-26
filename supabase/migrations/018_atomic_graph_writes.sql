@@ -109,7 +109,7 @@ BEGIN
       WHERE e.id = linked_id AND e.user_id = v_user_id AND e.deleted_at IS NULL
     )
   ) THEN
-    RAISE EXCEPTION 'Entry link contains an entity outside the current user's active graph' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Entry link contains an entity outside the current user''s active graph' USING ERRCODE = '42501';
   END IF;
 
   INSERT INTO entry_entities(entry_id, entity_id)

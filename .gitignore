@@ -67,5 +67,6 @@ brag-output/composition/assets/clips/
 
 # Native build artifacts (Rust Tauri / Capacitor)
 /src-tauri/target/
+/src-tauri/gen/
 /ios/
 /android/

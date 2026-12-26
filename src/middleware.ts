@@ -1,12 +1,21 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+const PUBLIC_PATHS = new Set(['/welcome', '/privacy', '/terms', '/api/keepalive', '/api/billing/webhook'])
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+function isLoopbackHostHeader(request: NextRequest): boolean {
+  const host = (request.headers.get('host') || request.nextUrl.hostname || '').toLowerCase()
+  const bare = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]
+  return LOOPBACK_HOSTS.has(bare)
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
-  
-  // Allow public routes or explicit client-side Local-First Offline Mode
+
+  // Allow public marketing/legal/webhook routes or explicit client-side Local-First Offline Mode
   const isLocalModeCookie = request.cookies.get('exocortex_mode')?.value === 'local'
-  if (pathname.startsWith('/auth') || pathname === '/api/keepalive') {
+  if (pathname.startsWith('/auth') || PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next()
   }
   if (isLocalModeCookie && !pathname.startsWith('/api/')) {
@@ -49,8 +58,8 @@ export async function middleware(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (!user && !pathname.startsWith('/api/')) {
-    // In local development, automatically authenticate via dev-login
-    if (process.env.NODE_ENV === 'development' && pathname !== '/auth/login') {
+    // In local loopback development only, automatically authenticate via dev-login
+    if (process.env.NODE_ENV === 'development' && pathname !== '/auth/login' && isLoopbackHostHeader(request)) {
       const url = request.nextUrl.clone()
       url.pathname = '/api/auth/dev-login'
       return NextResponse.redirect(url)

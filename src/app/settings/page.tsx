@@ -63,6 +63,18 @@ export default function SettingsPage() {
   const [cfgModel, setCfgModel] = useState('gpt-4o-mini')
   const [cfgApiKey, setCfgApiKey] = useState('')
   const [isSavingLlm, setIsSavingLlm] = useState(false)
+  const [showLabs, setShowLabs] = useState(false)
+  const [billingInfo, setBillingInfo] = useState<{
+    configured: boolean
+    plan: 'free' | 'pro'
+    status: string
+    priceLabel: string
+  } | null>(null)
+  const [billingBusy, setBillingBusy] = useState(false)
+  const [billingMessage, setBillingMessage] = useState<string | null>(null)
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('')
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false)
+  const [deleteAccountError, setDeleteAccountError] = useState<string | null>(null)
 
   useEffect(() => {
     setSpeakAsMe(localStorage.getItem('speakAsMe') === 'true')
@@ -84,6 +96,11 @@ export default function SettingsPage() {
       fetch('/api/local-vault')
         .then(res => (res.ok ? res.json() : null))
         .then(data => { if (data) setVaultStatus(data) })
+        .catch(() => {})
+
+      fetch('/api/billing/checkout')
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => { if (data) setBillingInfo(data) })
         .catch(() => {})
     }
 
@@ -220,9 +237,11 @@ export default function SettingsPage() {
       const st = await getLocalBrowserStats()
       setBrowserStats(st)
       setVaultMessage(
-        res.pushed > 0
-          ? `Pushed ${res.pushed} offline delta(s) to cloud vault (${res.remaining} pending).`
-          : 'No pending offline deltas to sync.'
+        res.failed > 0
+          ? `Synced ${res.pushed} item(s), ${res.failed} failed and kept safely in queue (${res.remaining} pending).`
+          : res.pushed > 0
+            ? `Pushed ${res.pushed} offline delta(s) to cloud vault (${res.remaining} pending).`
+            : 'No pending offline deltas to sync.'
       )
     } catch (err: any) {
       setVaultMessage('Delta sync failed: ' + (err?.message || 'Offline'))
@@ -331,6 +350,21 @@ export default function SettingsPage() {
   }
 
   const handleConsolidationDedupe = async () => {
+    const groups = consolidationReport?.report?.duplicateGroups || []
+    const dupCount = consolidationReport?.report?.duplicateCount || 0
+    if (dupCount === 0) return
+
+    const previewLines = groups
+      .slice(0, 5)
+      .map((g: any, idx: number) => `${idx + 1}. [${g.canonicalDate}] "${g.snippet}" (${g.duplicateEntryIds.length} duplicate)`)
+      .join('\n')
+
+    const confirmed = window.confirm(
+      `Soft-archive ${dupCount} duplicate note(s) across ${groups.length} group(s)?\n\n` +
+        `Nothing is permanently deleted — you can restore archived notes anytime.\n\nPreview:\n${previewLines}`
+    )
+    if (!confirmed) return
+
     setIsDeduplicating(true)
     try {
       const res = await fetch('/api/consolidate', {
@@ -340,7 +374,27 @@ export default function SettingsPage() {
       })
       const data = await res.json()
       if (res.ok && data.success) {
-        setVaultMessage(`Merged ${data.duplicateGroupsMerged} duplicate group(s) (${data.removedEntries} redundant entries removed cleanly).`)
+        setVaultMessage(
+          `Soft-archived ${data.archivedEntries ?? data.removedEntries} duplicate note(s) across ${data.duplicateGroupsMerged} group(s). Click "Restore Archived" anytime to undo.`
+        )
+        await handleConsolidationDryRun()
+      }
+    } finally {
+      setIsDeduplicating(false)
+    }
+  }
+
+  const handleRestoreArchivedDuplicates = async () => {
+    setIsDeduplicating(true)
+    try {
+      const res = await fetch('/api/consolidate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'restore_archived' }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        setVaultMessage(`Restored ${data.restoredEntries} archived note(s) back into your active vault.`)
         await handleConsolidationDryRun()
       }
     } finally {
@@ -531,75 +585,232 @@ export default function SettingsPage() {
     }
   }
 
+  const handleUpgradeBilling = async () => {
+    setBillingBusy(true)
+    setBillingMessage(null)
+    try {
+      const res = await fetch('/api/billing/checkout', { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.url) {
+        window.location.href = data.url
+        return
+      }
+      setBillingMessage(data.error || 'Stripe checkout is not yet configured on this server.')
+    } catch (err: any) {
+      setBillingMessage(err?.message || 'Unable to start checkout.')
+    } finally {
+      setBillingBusy(false)
+    }
+  }
+
+  const handleDeleteAccountPermanently = async () => {
+    if (deleteConfirmInput.trim() !== 'DELETE_MY_ACCOUNT') {
+      setDeleteAccountError('Type DELETE_MY_ACCOUNT exactly to confirm permanent deletion.')
+      return
+    }
+    setIsDeletingAccount(true)
+    setDeleteAccountError(null)
+    try {
+      const res = await fetch('/api/account', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: 'DELETE_MY_ACCOUNT' }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.deleted) {
+        setDeleteAccountError(data.error || `Deletion failed (HTTP ${res.status})`)
+        return
+      }
+      await resetLocalBrowserBrain().catch(() => {})
+      window.location.href = '/welcome'
+    } catch (err: any) {
+      setDeleteAccountError(err?.message || 'Account deletion failed.')
+    } finally {
+      setIsDeletingAccount(false)
+    }
+  }
+
   return (
     <main className="flex min-h-screen flex-col bg-[#0a0a0f] text-white p-4 pb-32 overflow-y-auto">
       <div className="max-w-xl mx-auto w-full">
-        <h1 className="text-3xl font-serif font-bold mb-6 text-white">Settings & Facilities</h1>
+        <div className="flex items-center justify-between gap-3 mb-6">
+          <h1 className="text-3xl font-serif font-bold text-white">Settings</h1>
+          <Link
+            href="/brief"
+            className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-xs font-mono text-cyan-200"
+          >
+            Pre-Call Briefs &rarr;
+          </Link>
+        </div>
 
         <div className="space-y-6">
-          {/* Quick Access to Specialized Facilities */}
+          {/* Plan & Billing */}
+          <section className="bg-[#12121c] border border-cyan-500/25 rounded-2xl p-6 shadow-lg space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-cyan-300 font-semibold">
+                Plan &amp; Billing
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono bg-white/10 text-white border border-white/15 uppercase">
+                {storageMode === 'local'
+                  ? 'Free Local Vault'
+                  : billingInfo?.plan === 'pro'
+                    ? 'Pro Active'
+                    : 'Free Tier'}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <div>
+                <div className="text-white font-medium">
+                  {billingInfo?.plan === 'pro'
+                    ? 'Exocortex Pro · Cloud Sync Active'
+                    : 'Exocortex Pro ($29/mo)'}
+                </div>
+                <p className="text-xs text-white/55 mt-0.5">
+                  Multi-device cloud sync, unlimited Pre-Call Briefs, Obsidian export &amp; priority recall. Local-First mode is always free.
+                </p>
+              </div>
+              {storageMode !== 'local' && billingInfo?.plan !== 'pro' && (
+                <button
+                  type="button"
+                  onClick={handleUpgradeBilling}
+                  disabled={billingBusy}
+                  className="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-black font-semibold text-xs transition-colors disabled:opacity-50"
+                >
+                  {billingBusy
+                    ? 'Opening Checkout…'
+                    : billingInfo?.configured
+                      ? 'Upgrade to Pro'
+                      : 'Stripe Billing Ready'}
+                </button>
+              )}
+            </div>
+
+            {billingMessage && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-xs font-mono text-amber-200">
+                {billingMessage}
+              </div>
+            )}
+          </section>
+
+          {/* Collapsible Labs & Advanced Tools (keeps core settings focused) */}
           <section className="bg-[#12121c] border border-white/10 rounded-2xl p-6 shadow-lg space-y-4">
-            <h2 className="text-xs font-mono uppercase tracking-wider text-indigo-400 font-semibold">
-              AI Memory Facilities
-            </h2>
+            <button
+              type="button"
+              onClick={() => setShowLabs((v) => !v)}
+              className="w-full flex items-center justify-between text-left"
+              aria-expanded={showLabs}
+            >
+              <div>
+                <h2 className="text-xs font-mono uppercase tracking-wider text-indigo-400 font-semibold">
+                  Labs &amp; Advanced Tools
+                </h2>
+                <p className="text-xs text-white/50 mt-0.5">
+                  3D Map tools, ChatGPT archive importer, Quiz, Backfill &amp; experimental desktop MLX trainer
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-[11px] font-mono text-white/70">
+                {showLabs ? 'Hide' : 'Expand'}
+              </span>
+            </button>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Link
-                href="/neocortex"
-                className="p-4 rounded-xl bg-gradient-to-br from-violet-500/15 via-cyan-500/10 to-transparent hover:from-violet-500/25 hover:via-cyan-500/15 border border-violet-400/35 transition-all flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-white">Neocortex Self-LoRA</div>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    MLX LOCAL
-                  </span>
+            {showLabs && (
+              <div className="space-y-4 pt-3 border-t border-white/10">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Link
+                    href="/neocortex"
+                    className="p-4 rounded-xl bg-gradient-to-br from-violet-500/15 via-cyan-500/10 to-transparent hover:from-violet-500/25 hover:via-cyan-500/15 border border-violet-400/35 transition-all flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-semibold text-white">Local MLX Fine-Tuning</div>
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        DESKTOP LAB
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-white/60 mt-1">
+                      Train per-user local .safetensors adapters on Apple Silicon
+                    </div>
+                  </Link>
+
+                  <Link
+                    href="/bootstrap"
+                    className="p-4 rounded-xl bg-gradient-to-br from-cyan-500/15 via-indigo-500/10 to-transparent hover:from-cyan-500/25 hover:via-indigo-500/15 border border-cyan-400/35 transition-all flex flex-col justify-between"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-semibold text-white">ChatGPT / Claude Import</div>
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-500/30">
+                        ARCHIVE
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-white/60 mt-1">
+                      Import ChatGPT or Claude exports with secret redaction
+                    </div>
+                  </Link>
                 </div>
-                <div className="text-[11px] text-white/60 mt-1">
-                  Train local .safetensors neural weights from your memories
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Link 
+                    href="/import"
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">Bulk Import</div>
+                    <div className="text-[11px] text-white/50 mt-1">Markdown &amp; pasted lists</div>
+                  </Link>
+
+                  <Link 
+                    href="/backfill"
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">Backfill Prompts</div>
+                    <div className="text-[11px] text-white/50 mt-1">Guided past-period notes</div>
+                  </Link>
+
+                  <Link 
+                    href="/quiz"
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">Recall Quiz</div>
+                    <div className="text-[11px] text-white/50 mt-1">Spaced-repetition review</div>
+                  </Link>
                 </div>
-              </Link>
 
-              <Link
-                href="/bootstrap"
-                className="p-4 rounded-xl bg-gradient-to-br from-cyan-500/15 via-indigo-500/10 to-transparent hover:from-cyan-500/25 hover:via-indigo-500/15 border border-cyan-400/35 transition-all flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-white">ChatGPT Life Bootstrap</div>
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-cyan-500/20 text-cyan-200 border border-cyan-500/30">
-                    60s IMPORT
-                  </span>
+                <div className="space-y-2.5 pt-2 border-t border-white/10">
+                  <button
+                    onClick={handleReprocess}
+                    disabled={isReprocessing}
+                    className="w-full flex items-center justify-between p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors"
+                  >
+                    <div>
+                      <div className="text-white font-medium text-xs text-left">Reprocess Graph Entities</div>
+                      <div className="text-[11px] text-white/50 text-left mt-0.5">Rebuild links from raw entries</div>
+                    </div>
+                    <span className="text-xs font-mono text-indigo-400">{isReprocessing ? 'Processing...' : 'Run'}</span>
+                  </button>
+                  {reprocessStatus && (
+                    <div className="p-3 bg-white/5 border border-white/10 rounded-xl text-xs text-white/80 font-mono">
+                      {reprocessStatus}
+                    </div>
+                  )}
+
+                  <button
+                    onClick={handleDream}
+                    disabled={isDreaming}
+                    className="w-full flex items-center justify-between p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors"
+                  >
+                    <div>
+                      <div className="text-white font-medium text-xs text-left">Run Cross-Period Pattern Synthesis</div>
+                      <div className="text-[11px] text-white/50 text-left mt-0.5">Experimental theme summary across entries</div>
+                    </div>
+                    <span className="text-xs font-mono text-indigo-400">{isDreaming ? 'Running...' : 'Run'}</span>
+                  </button>
+                  {dreamStatus && (
+                    <div className="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-xs text-indigo-200 font-mono">
+                      {dreamStatus}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[11px] text-white/60 mt-1">
-                  Import ChatGPT/Claude exports with Salience Firewall
-                </div>
-              </Link>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Link 
-                href="/import"
-                className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
-              >
-                <div className="text-sm font-medium text-white">Bulk Import</div>
-                <div className="text-[11px] text-white/50 mt-1">Paste movie/food lists</div>
-              </Link>
-
-              <Link 
-                href="/backfill"
-                className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
-              >
-                <div className="text-sm font-medium text-white">Backfill Mode</div>
-                <div className="text-[11px] text-white/50 mt-1">Prompted life periods</div>
-              </Link>
-
-              <Link 
-                href="/quiz"
-                className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors flex flex-col justify-between"
-              >
-                <div className="text-sm font-medium text-white">Recall Quiz</div>
-                <div className="text-[11px] text-white/50 mt-1">SM-2 memory recall</div>
-              </Link>
-            </div>
+              </div>
+            )}
           </section>
 
           {/* Model & System Info */}
@@ -916,18 +1127,30 @@ export default function SettingsPage() {
                     </strong>{' '}
                     atomic claims
                   </span>
-                  {consolidationReport.report.duplicateCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleConsolidationDedupe}
-                      disabled={isDeduplicating}
-                      className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 text-[10px] font-mono disabled:opacity-50"
-                    >
-                      {isDeduplicating
-                        ? 'Merging…'
-                        : `Merge ${consolidationReport.report.duplicateCount} Duplicate(s)`}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {consolidationReport.report.duplicateCount > 0 && !isLocalFirstMode() && (
+                      <button
+                        type="button"
+                        onClick={handleConsolidationDedupe}
+                        disabled={isDeduplicating}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-amber-200 text-[10px] font-mono disabled:opacity-50"
+                      >
+                        {isDeduplicating
+                          ? 'Archiving…'
+                          : `Archive ${consolidationReport.report.duplicateCount} Duplicate(s)`}
+                      </button>
+                    )}
+                    {Number(consolidationReport.archivedCount || 0) > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleRestoreArchivedDuplicates}
+                        disabled={isDeduplicating}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[10px] font-mono disabled:opacity-50"
+                      >
+                        Undo · Restore {consolidationReport.archivedCount} Archived
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {(consolidationReport.report.episodes || []).slice(0, 3).map((ep: any) => (
                   <div
@@ -1131,57 +1354,61 @@ export default function SettingsPage() {
                 </div>
                 <span className="text-xs font-mono text-indigo-400">{isExporting ? 'Exporting...' : 'Download'}</span>
               </button>
-              
-              <button 
-                onClick={handleReprocess} 
-                disabled={isReprocessing}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors"
-              >
-                <div>
-                  <div className="text-white font-medium text-sm text-left">Reprocess Memories</div>
-                  <div className="text-xs text-white/50 text-left mt-0.5">Rebuild graph from raw entries</div>
-                </div>
-                <span className="text-xs font-mono text-indigo-400">{isReprocessing ? 'Processing...' : 'Run'}</span>
-              </button>
-
-              {reprocessStatus && (
-                <div className="p-3 bg-white/5 border border-white/10 rounded-xl text-xs text-white/80 font-mono">
-                  {reprocessStatus}
-                </div>
-              )}
-
-              <button 
-                onClick={handleDream} 
-                disabled={isDreaming}
-                className="w-full flex items-center justify-between p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 transition-colors"
-              >
-                <div>
-                  <div className="text-white font-medium text-sm text-left">Trigger Dream Consolidation</div>
-                  <div className="text-xs text-white/50 text-left mt-0.5">Subconscious pattern synthesis across years</div>
-                </div>
-                <span className="text-xs font-mono text-indigo-400">{isDreaming ? 'Consolidating...' : 'Dream'}</span>
-              </button>
-
-              {dreamStatus && (
-                <div className="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl text-xs text-indigo-200 font-mono">
-                  {dreamStatus}
-                </div>
-              )}
             </div>
           </section>
 
-          {/* Account */}
-          <section className="bg-[#12121c] border border-white/10 rounded-2xl p-6 shadow-lg">
-            <h2 className="text-xs font-mono uppercase tracking-wider text-white/60 font-semibold mb-4">
-              Account
+          {/* Account & Danger Zone */}
+          <section className="bg-[#12121c] border border-white/10 rounded-2xl p-6 shadow-lg space-y-5">
+            <h2 className="text-xs font-mono uppercase tracking-wider text-white/60 font-semibold">
+              Account &amp; Legal
             </h2>
-            
+
             <button 
               onClick={handleSignOut} 
-              className="w-full py-3 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-medium transition-colors border border-red-500/20 text-sm"
+              className="w-full py-3 rounded-xl bg-white/8 hover:bg-white/15 text-white font-medium transition-colors border border-white/15 text-sm"
             >
               Sign Out
             </button>
+
+            {storageMode !== 'local' && (
+              <div className="rounded-xl bg-rose-500/[0.06] border border-rose-500/25 p-4 space-y-3">
+                <div>
+                  <h3 className="text-xs font-mono uppercase tracking-wider text-rose-300 font-semibold">
+                    Danger Zone · Delete Account &amp; All Data
+                  </h3>
+                  <p className="text-xs text-white/60 mt-1">
+                    Permanently deletes your cloud entries, entities, facts, edges, local mirrors, and authentication account. Export your JSON or Obsidian vault above first — this cannot be undone.
+                  </p>
+                </div>
+                <input
+                  type="text"
+                  value={deleteConfirmInput}
+                  onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                  placeholder="Type DELETE_MY_ACCOUNT to confirm"
+                  className="w-full rounded-xl bg-black/50 border border-rose-500/30 px-3 py-2 text-xs font-mono text-white placeholder:text-white/30"
+                />
+                {deleteAccountError && (
+                  <p className="text-xs font-mono text-rose-300">{deleteAccountError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleDeleteAccountPermanently}
+                  disabled={isDeletingAccount || deleteConfirmInput.trim() !== 'DELETE_MY_ACCOUNT'}
+                  className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition-colors disabled:opacity-40"
+                >
+                  {isDeletingAccount ? 'Deleting Permanently…' : 'Permanently Delete My Account & All Data'}
+                </button>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-white/8 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-white/45">
+              <span>Exocortex Web + PWA</span>
+              <div className="flex items-center gap-4">
+                <Link href="/welcome" className="hover:text-white">Overview</Link>
+                <Link href="/privacy" className="hover:text-white">Privacy</Link>
+                <Link href="/terms" className="hover:text-white">Terms</Link>
+              </div>
+            </div>
           </section>
         </div>
       </div>

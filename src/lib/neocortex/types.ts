@@ -100,6 +100,7 @@ export interface NeocortexEvalProbe {
 
 export interface NeocortexSnapshotManifest {
   id: string;
+  ownerUserId?: string;
   version: number;
   label: string;
   createdAt: string;

@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getOrCreateMeEntity } from '@/lib/db';
 import { placeNewEntity } from '@/lib/graph/layout';
+import { MAX_NOTES_PER_REQUEST } from '@/lib/import-markdown';
 
 interface MarkdownNoteInput {
   filename: string;
@@ -85,18 +86,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'No markdown notes provided' }, { status: 400 });
     }
 
+    if (notes.length > MAX_NOTES_PER_REQUEST) {
+      return NextResponse.json({ error: `Send at most ${MAX_NOTES_PER_REQUEST} notes per request` }, { status: 413 });
+    }
+
     const me = await getOrCreateMeEntity(supabase, user.id);
 
     // Preload existing entities to avoid duplicates
-    const { data: existingEntities } = await supabase
-      .from('entities')
-      .select('id, name, type')
-      .eq('user_id', user.id)
-      .is('deleted_at', null);
-
+    // (read in pages: the database returns at most 1000 rows at a time)
     const entityByName = new Map<string, string>();
-    for (const e of existingEntities || []) {
-      entityByName.set(e.name.toLowerCase().trim(), e.id);
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data: page, error: pageError } = await supabase
+        .from('entities')
+        .select('id, name')
+        .eq('user_id', user.id)
+        .is('deleted_at', null)
+        .order('id')
+        .range(from, from + PAGE - 1);
+      if (pageError) throw pageError;
+      for (const e of page) {
+        entityByName.set(e.name.toLowerCase().trim(), e.id);
+      }
+      if (page.length < PAGE) break;
     }
 
     const newlyCreatedIds: string[] = [];
@@ -142,8 +154,9 @@ export async function POST(req: Request) {
 
     let importedNotes = 0;
     let createdLinks = 0;
+    const failedNotes: string[] = [];
 
-    for (const note of notes.slice(0, 50)) {
+    for (const note of notes) {
       if (!note.content?.trim()) continue;
       const parsed = parseMarkdownNote(note.filename || 'Note.md', note.content);
 
@@ -159,7 +172,11 @@ export async function POST(req: Request) {
         .select('id')
         .single();
 
-      if (entryErr || !entry) continue;
+      if (entryErr || !entry) {
+        console.error('Markdown note could not be saved:', entryErr);
+        failedNotes.push(note.filename || 'Note.md');
+        continue;
+      }
       importedNotes++;
 
       const noteEntityId = await ensureEntity(parsed.title, 'other', parsed.summary, entry.id);
@@ -218,6 +235,7 @@ export async function POST(req: Request) {
       success: true,
       importedNotes,
       createdLinks,
+      failedNotes,
       createdEntities,
       message: `Imported ${importedNotes} Markdown notes and ${createdLinks} [[wikilink]] synapses!`,
     });

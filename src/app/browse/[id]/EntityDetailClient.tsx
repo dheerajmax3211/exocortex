@@ -1,20 +1,83 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import EntityEditModal from '@/components/entity/EntityEditModal'
 import EntityMergeModal from '@/components/entity/EntityMergeModal'
+import { getLocalEntityDetail } from '@/lib/local-runtime/local-brain-client'
 
 interface EntityDetailClientProps {
+  localEntityId?: string
   entity: any
   facts: any[]
   edges: any[]
   entries: any[]
 }
 
-export default function EntityDetailClient({ entity, facts, edges, entries }: EntityDetailClientProps) {
+export default function EntityDetailClient({
+  localEntityId,
+  entity: initialEntity,
+  facts: initialFacts,
+  edges: initialEdges,
+  entries: initialEntries,
+}: EntityDetailClientProps) {
+  const [entity, setEntity] = useState<any>(initialEntity)
+  const [facts, setFacts] = useState<any[]>(initialFacts || [])
+  const [edges, setEdges] = useState<any[]>(initialEdges || [])
+  const [entries, setEntries] = useState<any[]>(initialEntries || [])
+  const [isLocalLoaded, setIsLocalLoaded] = useState(false)
+  const [loadingLocal, setLoadingLocal] = useState(!initialEntity && Boolean(localEntityId))
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isMergeOpen, setIsMergeOpen] = useState(false)
+
+  useEffect(() => {
+    if (initialEntity || !localEntityId) return
+    let cancelled = false
+    setLoadingLocal(true)
+    getLocalEntityDetail(localEntityId)
+      .then((res) => {
+        if (cancelled) return
+        if (res) {
+          setEntity(res.entity)
+          setFacts(res.facts)
+          setEdges(res.edges)
+          setEntries(res.entries)
+          setIsLocalLoaded(true)
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingLocal(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [initialEntity, localEntityId])
+
+  if (loadingLocal) {
+    return (
+      <div className="max-w-3xl mx-auto w-full py-20 text-center text-white/50 text-sm">
+        Loading record from on-device vault...
+      </div>
+    )
+  }
+
+  if (!entity) {
+    return (
+      <div className="max-w-3xl mx-auto w-full py-20 text-center space-y-4">
+        <h1 className="text-xl font-serif text-white">Record not found</h1>
+        <p className="text-sm text-white/50">
+          This record does not exist in your current vault or was deleted.
+        </p>
+        <Link
+          href="/browse"
+          className="inline-flex px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs text-white"
+        >
+          &larr; Back to Browse
+        </Link>
+      </div>
+    )
+  }
 
   // Group edges by relation
   const edgesByRelation: Record<string, any[]> = {}
@@ -46,18 +109,27 @@ export default function EntityDetailClient({ entity, facts, edges, entries }: En
             </svg>
             Focus in Explore
           </Link>
-          <button 
-            onClick={() => setIsEditOpen(true)}
-            className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-medium text-white transition-colors"
-          >
-            Edit
-          </button>
-          <button 
-            onClick={() => setIsMergeOpen(true)}
-            className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-medium text-amber-400 transition-colors"
-          >
-            Merge
-          </button>
+          {!isLocalLoaded && (
+            <>
+              <button 
+                onClick={() => setIsEditOpen(true)}
+                className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-medium text-white transition-colors"
+              >
+                Edit
+              </button>
+              <button 
+                onClick={() => setIsMergeOpen(true)}
+                className="px-3.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-medium text-amber-400 transition-colors"
+              >
+                Merge
+              </button>
+            </>
+          )}
+          {isLocalLoaded && (
+            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+              On-Device Vault
+            </span>
+          )}
         </div>
       </div>
 

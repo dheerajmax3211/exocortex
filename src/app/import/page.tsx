@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Navigation from '@/components/ui/Navigation';
 import WebClipperCard from '@/components/import/WebClipperCard';
 import Link from 'next/link';
+import { importMarkdownNotes } from '@/lib/import-markdown';
 
 export default function ImportPage() {
   const [mode, setMode] = useState<'list' | 'markdown' | 'ics'>('list');
@@ -14,7 +15,8 @@ export default function ImportPage() {
   const [loading, setLoading] = useState(false);
   const [isCommitting, setIsCommitting] = useState(false);
   const [mdNotes, setMdNotes] = useState<Array<{ filename: string; content: string }>>([]);
-  const [mdResult, setMdResult] = useState<string | null>(null);
+  const [mdResult, setMdResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [mdProgress, setMdProgress] = useState<string | null>(null);
   const [icsText, setIcsText] = useState<string>('');
   const [icsFilename, setIcsFilename] = useState<string | null>(null);
   const [icsResult, setIcsResult] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export default function ImportPage() {
     if (files.length === 0) return;
 
     const loaded = await Promise.all(
-      files.slice(0, 50).map(async f => ({
+      files.map(async f => ({
         filename: f.name,
         content: await f.text(),
       }))
@@ -102,23 +104,20 @@ export default function ImportPage() {
     if (mdNotes.length === 0) return;
     setIsCommitting(true);
     setMdResult(null);
+    setMdProgress(null);
     try {
-      const res = await fetch('/api/import/markdown', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: mdNotes }),
+      const result = await importMarkdownNotes(mdNotes, undefined, (done, total) => setMdProgress(`${done} of ${total}`));
+      const failed = new Set(result.failedNotes);
+      setMdResult({
+        ok: failed.size === 0,
+        text: failed.size === 0
+          ? `Imported ${result.importedNotes} notes and ${result.createdLinks} links.`
+          : `Imported ${result.importedNotes} notes. ${failed.size} did not import and are still listed above, so you can try them again.`,
       });
-      const data = await res.json();
-      if (data.success) {
-        setMdResult(data.message);
-      } else {
-        alert(data.error || 'Markdown import failed.');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('Markdown import failed.');
+      setMdNotes(mdNotes.filter(n => failed.has(n.filename)));
     } finally {
       setIsCommitting(false);
+      setMdProgress(null);
     }
   };
 
@@ -272,7 +271,7 @@ export default function ImportPage() {
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-mono uppercase text-white/60 mb-2">
-                  Select Markdown (.md) Notes (up to 50 files)
+                  Select Markdown (.md) Notes
                 </label>
                 <input
                   type="file"
@@ -297,8 +296,13 @@ export default function ImportPage() {
               )}
 
               {mdResult && (
-                <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 p-3 rounded-xl text-xs font-mono">
-                  {mdResult}
+                <div
+                  role="status"
+                  className={`border p-3 rounded-xl text-xs font-mono ${mdResult.ok
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    : 'bg-amber-500/15 border-amber-500/30 text-amber-300'}`}
+                >
+                  {mdResult.text}
                 </div>
               )}
 
@@ -308,7 +312,7 @@ export default function ImportPage() {
                 disabled={isCommitting || mdNotes.length === 0}
                 className="w-full bg-cyan-600 hover:bg-cyan-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
               >
-                {isCommitting ? 'Importing Markdown Graph...' : `Import ${mdNotes.length} Notes & [[Wikilinks]]`}
+                {isCommitting ? `Importing${mdProgress ? ` ${mdProgress}` : ''}...` : `Import ${mdNotes.length} Notes & [[Wikilinks]]`}
               </button>
             </div>
           ) : (

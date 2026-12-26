@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { authorizeCronRequest } from '@/lib/server/cron-auth';
 
 async function commitFileToGitHub(
   token: string,
@@ -52,8 +53,23 @@ async function commitFileToGitHub(
 }
 
 export async function GET(req: Request) {
+  const denied = authorizeCronRequest(req);
+  if (denied) return denied;
+
   // Triggered weekly by Vercel Cron or manual request
   try {
+    const ownerUserId = (process.env.BACKUP_OWNER_USER_ID || '').trim();
+    if (!ownerUserId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerUserId)) {
+      return NextResponse.json(
+        {
+          status: 'disabled',
+          error:
+            'BACKUP_OWNER_USER_ID (single-account UUID) must be configured so multi-tenant accounts are never combined into one GitHub repository.',
+        },
+        { status: 503 }
+      );
+    }
+
     const supabase = createAdminClient();
     const token = process.env.GITHUB_TOKEN;
     const repo = process.env.GITHUB_BACKUP_REPO;
@@ -65,13 +81,13 @@ export async function GET(req: Request) {
       });
     }
 
-    // 1. Fetch all data across tables
+    // 1. Fetch data strictly scoped to the configured single owner account
     const [entriesRes, entitiesRes, edgesRes, factsRes, layoutRes] = await Promise.all([
-      supabase.from('entries').select('*').order('entered_at', { ascending: false }),
-      supabase.from('entities').select('*').is('deleted_at', null),
-      supabase.from('edges').select('*').is('deleted_at', null),
-      supabase.from('facts').select('*'),
-      supabase.from('graph_layout').select('*')
+      supabase.from('entries').select('*').eq('user_id', ownerUserId).order('entered_at', { ascending: false }),
+      supabase.from('entities').select('*').eq('user_id', ownerUserId).is('deleted_at', null),
+      supabase.from('edges').select('*').eq('user_id', ownerUserId).is('deleted_at', null),
+      supabase.from('facts').select('*').eq('user_id', ownerUserId),
+      supabase.from('graph_layout').select('*').eq('user_id', ownerUserId)
     ]);
 
     const entries = entriesRes.data || [];

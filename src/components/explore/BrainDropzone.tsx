@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { importMarkdownNotes } from '@/lib/import-markdown';
 
 export interface BrainDropzoneProps {
   onIngestStart?: () => void;
@@ -145,41 +146,20 @@ export default function BrainDropzone({
       let importedFileCount = 0;
 
       try {
-        // 1. Markdown files (batch up to 50)
+        // 1. Markdown files
         if (mdFiles.length > 0) {
-          const loadedNotes = await Promise.all(
-            mdFiles.slice(0, 50).map(async (f) => ({
-              filename: f.name,
-              content: await f.text(),
-            }))
+          const notes = await Promise.all(
+            mdFiles.map(async (f) => ({ filename: f.name, content: await f.text() }))
           );
-          const nonEmptyNotes = loadedNotes.filter((n) => n.content.trim().length > 0);
-
-          if (nonEmptyNotes.length === 0) {
+          if (notes.every((n) => n.content.trim().length === 0)) {
             errors.push('Markdown file is empty.');
           } else {
-            try {
-              const res = await fetch('/api/import/markdown', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ notes: nonEmptyNotes }),
-              });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok || !data?.success) {
-                errors.push(data?.error || 'Markdown import failed.');
-              } else {
-                const count =
-                  typeof data.importedNotes === 'number' && data.importedNotes > 0
-                    ? data.importedNotes
-                    : nonEmptyNotes.length;
-                importedFileCount += count;
-                if (Array.isArray(data.createdEntities)) {
-                  collectedEntityIds.push(...data.createdEntities);
-                }
-              }
-            } catch (err) {
+            const result = await importMarkdownNotes(notes);
+            importedFileCount += result.importedNotes;
+            collectedEntityIds.push(...result.createdEntities);
+            if (result.failedNotes.length > 0) {
               errors.push(
-                err instanceof Error ? err.message : 'Markdown import request failed.'
+                `${result.failedNotes.length} note${result.failedNotes.length === 1 ? '' : 's'} did not import: ${result.failedNotes.slice(0, 3).join(', ')}${result.failedNotes.length > 3 ? '…' : ''}`
               );
             }
           }
@@ -306,7 +286,11 @@ export default function BrainDropzone({
               : '';
           const summary = `${baseSummary}${suffix}`;
 
-          showToast('success', summary);
+          if (errors.length > 0) {
+            showToast('error', `${summary}. ${errors[0]}${errors.length > 1 ? ` (+${errors.length - 1} more)` : ''}`);
+          } else {
+            showToast('success', summary);
+          }
           onIngestCompleteRef.current?.({ createdEntities, summary });
         } else {
           const errorSummary =

@@ -9,10 +9,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'Entry ID is required' }, { status: 400 });
     }
 
-    // 1. Check in-memory extraction cache first (fast path, zero network overhead)
-    const cache = (globalThis as any).__extractionCache;
-    const cached = cache ? (typeof cache.get === 'function' ? cache.get(entryId) : cache[entryId]) : null;
-    if (cached) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // 1. In-memory extraction cache, only for the person who wrote the entry
+    const cached = (globalThis as any).__extractionCache?.get(entryId);
+    if (cached && cached.user_id === user.id) {
       return NextResponse.json({
         status: cached.status,
         extraction: cached.extraction || null,
@@ -20,13 +26,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         timings: cached.timings || null,
         error: cached.error || null
       });
-    }
-
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     // 2. Query entries table without selecting non-existent props

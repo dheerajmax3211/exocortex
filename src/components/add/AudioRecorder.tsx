@@ -170,7 +170,7 @@ export function AudioRecorder({ onTranscription, isProcessing = false, onUnavail
 
       if (response.ok) {
         const data = await response.json();
-        if (data.text && !data.text.includes("[Transcription unavailable")) {
+        if (data.text) {
           onTranscription(data.text);
           return;
         }

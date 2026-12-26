@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { isStrictLoopbackRequest } from '@/lib/server/local-host';
 
+/** Signs the developer in without an email. Must never exist on a deployed site or LAN host. */
 export async function GET(request: Request) {
-  const origin = new URL(request.url).origin;
+  const { origin } = new URL(request.url);
+  if (process.env.NODE_ENV !== 'development' || !isStrictLoopbackRequest(request)) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
   
   try {
     const admin = createAdminClient(
@@ -11,9 +16,11 @@ export async function GET(request: Request) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
     
-    // Find the user (or default to Dheeraj's email)
     const { data: users } = await admin.auth.admin.listUsers();
-    const targetEmail = users?.users?.[0]?.email || 'dheerajdheeru3211@gmail.com';
+    const targetEmail = process.env.DEV_LOGIN_EMAIL || users?.users?.[0]?.email;
+    if (!targetEmail) {
+      return NextResponse.redirect(`${origin}/auth/login?error=no_dev_user`);
+    }
     
     const { data, error } = await admin.auth.admin.generateLink({
       type: 'magiclink',

@@ -361,6 +361,7 @@ def main() -> int:
 
         manifest = {
             "id": cfg["snapshotId"],
+            "ownerUserId": cfg.get("ownerUserId"),
             "version": int(cfg.get("version", 1)),
             "label": cfg.get("label", f"Neocortex v{cfg.get('version', 1)}"),
             "createdAt": utc_now(),

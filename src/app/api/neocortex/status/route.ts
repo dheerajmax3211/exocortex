@@ -4,7 +4,9 @@ import {
   detectHardwareInfo,
   getCurrentJobStatus,
   getNeocortexPrefs,
+  getNeocortexServerOwner,
   getServerStatus,
+  isLocalNeocortexRuntimeAllowed,
   listSnapshots,
   loadAndCompileUserDataset,
 } from '@/lib/server/neocortex-manager';
@@ -25,13 +27,27 @@ export async function GET(req: Request) {
     const includeDataset = url.searchParams.get('dataset') !== '0';
 
     const hardware = detectHardwareInfo();
-    const snapshots = listSnapshots();
-    const job = getCurrentJobStatus();
-    const [prefs, server, dataset] = await Promise.all([
+    const snapshots = listSnapshots(user.id);
+    const job = getCurrentJobStatus(user.id);
+    const [prefs, rawServer, dataset] = await Promise.all([
       getNeocortexPrefs(supabase, user.id),
-      getServerStatus(),
+      isLocalNeocortexRuntimeAllowed() ? getServerStatus() : Promise.resolve(null),
       includeDataset ? loadAndCompileUserDataset(supabase, user.id).catch(() => null) : Promise.resolve(null),
     ]);
+
+    const serverOwner = getNeocortexServerOwner();
+    const server =
+      rawServer && (!rawServer.running || serverOwner === user.id)
+        ? rawServer
+        : {
+            running: false,
+            url: rawServer?.url || '',
+            pid: null,
+            baseModel: null,
+            activeSnapshotId: null,
+            adapterLoaded: false,
+            startedAt: null,
+          };
 
     return NextResponse.json({
       hardware,

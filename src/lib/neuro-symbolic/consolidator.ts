@@ -20,12 +20,37 @@ function stripLeadingDateNoise(raw: string): string {
     .trim();
 }
 
+const SHORT_MEANINGFUL_TOKENS = new Set([
+  'kg', 'km', 'lb', 'mi', 'hr', 'am', 'pm', 'rs', 'no', 'ok', 'go', 'bp', 'pr', 'ai', 'ml', 'ui', 'ux',
+]);
+
+/**
+ * Extracts a normalized sorted signature of all numbers/measurements in a note
+ * (e.g., "66 kg" -> "66", "5.5 km" -> "5.5"). Two entries with distinct numbers
+ * (like "My weight is 66 kg" vs "My weight is 68 kg", or "Ran 5 km" vs "Ran 9 km")
+ * MUST NEVER be collapsed as duplicates.
+ */
+export function extractNumericSignature(text: string): string {
+  const cleaned = stripLeadingDateNoise(text).toLowerCase();
+  const matches = cleaned.match(/\d+(?:[.,]\d+)?/g);
+  if (!matches || matches.length === 0) return '';
+  return matches
+    .map((m) => m.replace(/,/g, ''))
+    .map((m) => {
+      const n = Number(m);
+      return Number.isFinite(n) ? String(n) : m;
+    })
+    .sort()
+    .join('|');
+}
+
 function tokenizeForSimilarity(text: string): Set<string> {
   const words = stripLeadingDateNoise(text)
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/[^a-z0-9.\s]/g, ' ')
     .split(/\s+/)
-    .filter((w) => w.length >= 3);
+    .map((w) => w.replace(/^\.+|\.+$/g, ''))
+    .filter((w) => w.length >= 3 || /\d/.test(w) || SHORT_MEANINGFUL_TOKENS.has(w));
   return new Set(words);
 }
 
@@ -56,7 +81,7 @@ export function deduplicateEntries(entries: MemoryEntryRecord[]): {
   duplicateEntryIds: Set<string>;
 } {
   const sorted = [...(entries || [])]
-    .filter((e) => e && String(e.raw_text || '').trim().length > 0)
+    .filter((e) => e && e.status !== 'archived' && String(e.raw_text || '').trim().length > 0)
     .sort((a, b) => {
       // Keep the most detailed (longest) version, preferring earlier original date on tie
       const lenDiff = String(b.raw_text || '').length - String(a.raw_text || '').length;
@@ -70,7 +95,10 @@ export function deduplicateEntries(entries: MemoryEntryRecord[]): {
     entry: MemoryEntryRecord;
     date: string;
     tokens: Set<string>;
+    numericSig: string;
+    normFull: string;
     normPrefix: string;
+    cleanedLen: number;
     dups: string[];
     maxSim: number;
   }> = [];
@@ -81,19 +109,35 @@ export function deduplicateEntries(entries: MemoryEntryRecord[]): {
     const date = normalizeDateIso(entry.event_date || entry.entered_at);
     const cleaned = stripLeadingDateNoise(entry.raw_text);
     const tokens = tokenizeForSimilarity(entry.raw_text);
-    const normPrefix = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 120);
+    const numericSig = extractNumericSignature(entry.raw_text);
+    const normFull = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const normPrefix = normFull.slice(0, 120);
 
     let matchedBucket: (typeof kept)[number] | null = null;
     let matchedSim = 0;
 
     for (const bucket of kept) {
+      // Safety rule: entries carrying different numeric values (e.g. "66 kg" vs "68 kg",
+      // "Ran 5 km" vs "Ran 9 km", "$120" vs "$150") are distinct measurements, NEVER duplicates.
+      if (numericSig !== bucket.numericSig) {
+        continue;
+      }
+
       const dayGap = daysBetween(date, bucket.date);
       const sameMonthDay = date.slice(5) === bucket.date.slice(5);
-      // Exact duplicate retry save: either within ±2 days, OR long verbatim multi-sentence
-      // text (>= 160 chars) re-submitted on the same calendar month-day (e.g., 2025 vs 2026 typo).
+
+      // Exact verbatim retry save within ±2 days (even for short entries)
+      if (normFull.length >= 8 && normFull === bucket.normFull && dayGap <= 2) {
+        matchedBucket = bucket;
+        matchedSim = 1.0;
+        break;
+      }
+
+      // Exact long multi-sentence retry save (either within ±2 days, or same calendar month-day typo)
       const exactPrefix =
         normPrefix.length >= 90 &&
         normPrefix === bucket.normPrefix &&
+        Math.abs(cleaned.length - bucket.cleanedLen) <= 45 &&
         (dayGap <= 2 || (cleaned.length >= 160 && sameMonthDay));
 
       if (exactPrefix) {
@@ -102,11 +146,11 @@ export function deduplicateEntries(entries: MemoryEntryRecord[]): {
         break;
       }
 
-      // Near-duplicate retry saves only collapse within ±2 days so legitimate recurring
-      // daily routine logs weeks apart are never falsely merged.
+      // Near-duplicate retry saves only collapse within ±2 days, with identical numeric
+      // signature and high lexical overlap (>= 0.88), so legitimate recurring logs are preserved.
       if (dayGap <= 2) {
         const sim = jaccardSimilarity(tokens, bucket.tokens);
-        if (sim >= 0.78) {
+        if (sim >= 0.88) {
           matchedBucket = bucket;
           matchedSim = sim;
           break;
@@ -119,7 +163,17 @@ export function deduplicateEntries(entries: MemoryEntryRecord[]): {
       matchedBucket.maxSim = Math.max(matchedBucket.maxSim, matchedSim);
       duplicateEntryIds.add(entry.id);
     } else {
-      kept.push({ entry, date, tokens, normPrefix, dups: [], maxSim: 1 });
+      kept.push({
+        entry,
+        date,
+        tokens,
+        numericSig,
+        normFull,
+        normPrefix,
+        cleanedLen: cleaned.length,
+        dups: [],
+        maxSim: 1,
+      });
     }
   }
 

@@ -14,7 +14,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  return NextResponse.json({ job: getCurrentJobStatus() });
+  return NextResponse.json({ job: getCurrentJobStatus(user.id) });
 }
 
 export async function POST(req: Request) {
@@ -65,6 +65,6 @@ export async function DELETE() {
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const result = cancelCurrentTrainingJob();
+  const result = cancelCurrentTrainingJob(user.id);
   return NextResponse.json(result);
 }

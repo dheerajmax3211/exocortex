@@ -1,10 +1,10 @@
 import type { NextConfig } from "next";
 import withPWA from 'next-pwa';
 
-const isStaticExport = process.env.EXOCORTEX_STATIC_EXPORT === '1';
-
+// Exocortex ships as a Web App + PWA (with Local-First Offline IndexedDB mode).
+// Static export (`output: 'export'`) is intentionally NOT enabled while Next.js API routes
+// live in this same application; see NATIVE_BUILD.md for future standalone mobile packaging.
 const nextConfig: NextConfig = {
-  ...(isStaticExport ? { output: 'export', images: { unoptimized: true } } : {}),
   serverExternalPackages: ['@xenova/transformers', 'onnxruntime-node'],
   webpack: (config, { isServer }) => {
     if (!isServer) {

@@ -39,7 +39,7 @@ AS $$
          e2.id,
          e1.name,
          e2.name,
-         (1 - (e1.embedding <=> e2.embedding))::double precision
+         (1 - (e1.embedding <=> e2.embedding))::double precision AS similarity
   FROM entities e1
   JOIN entities e2
     ON e1.user_id = e2.user_id

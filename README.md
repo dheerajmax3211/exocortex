@@ -161,9 +161,11 @@ cd exocortex
 npm install
 ```
 
-### 2. Set Up Supabase
+### 2. Set Up Supabase (Optional — Or Use 100% Local-First Offline Mode)
+You can use Exocortex **without creating an account** by selecting **Local-First Offline Mode** (stored in browser IndexedDB). For cloud sync across devices:
+
 1. Create a free project at [supabase.com](https://supabase.com).
-2. Run the SQL migrations in [`supabase/migrations/`](supabase/migrations) inside the Supabase SQL Editor (start with `001_init.sql` through `003_advanced_memory_graph.sql`, and optionally up through `027_ml_inspection_tables.sql` for full vector/RPC features — the app gracefully adapts to whichever migrations are applied).
+2. Run the SQL migrations in [`supabase/migrations/`](supabase/migrations) inside the Supabase SQL Editor (`001_init.sql` through `027_ml_inspection_tables.sql`, **and ALWAYS run `028_close_cross_account_access.sql`** so RPC functions enforce `SECURITY INVOKER` and block unauthenticated `anon` access).
 3. Copy your Project URL, `anon` key, and `service_role` key into `.env.local`:
 
 ```bash
@@ -175,12 +177,24 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 
-# Optional — configure in .env.local, inside /settings, or run 100% locally via /neocortex
+# Required for scheduled cron routes (/api/cron/*, /api/backup)
+CRON_SECRET=replace-with-random-secret
+# Required only for single-owner GitHub backup (/api/backup refuses multi-tenant dumps without this)
+BACKUP_OWNER_USER_ID=
+
+# Optional — configure in .env.local, inside /settings, or run without any LLM API key
 LLM_PROVIDER=openai
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_API_KEY=your-api-key
 LLM_MODEL=gpt-4o-mini
+
+# Optional — Stripe Billing (/api/billing/checkout & /api/billing/webhook)
+STRIPE_SECRET_KEY=
+STRIPE_PRO_PRICE_ID=
+STRIPE_WEBHOOK_SECRET=
 ```
+
+> **Platform Scope:** Exocortex ships today as a **Web App + Installable PWA** with Local-First Offline IndexedDB mode. Native iOS/Android/Tauri files in `native/` and `src-tauri/` are early prototypes (not standalone App Store packages yet) — see [`NATIVE_BUILD.md`](NATIVE_BUILD.md) and [`CURRENT_STATE.md`](CURRENT_STATE.md) for exact current status.
 
 ### 3. Enable Local Apple Silicon Neocortex (Optional · M1/M2/M3/M4 Macs)
 ```bash

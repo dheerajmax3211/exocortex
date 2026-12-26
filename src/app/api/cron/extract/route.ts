@@ -1,25 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { claimNextJob, completeJob } from '@/lib/server/extraction-queue'
-import { headers } from 'next/headers'
+import { authorizeCronRequest } from '@/lib/server/cron-auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
-  try {
-    const headersList = await headers()
-    
-    const cronSecret = process.env.CRON_SECRET
-    if (cronSecret) {
-      const authHeader = headersList.get('authorization')
-      if (authHeader !== `Bearer ${cronSecret}`) {
-        const url = new URL(request.url)
-        if (url.searchParams.get('secret') !== cronSecret) {
-          return new NextResponse('Unauthorized', { status: 401 })
-        }
-      }
-    }
+  const denied = authorizeCronRequest(request)
+  if (denied) return denied
 
+  try {
     const supabase = await createClient()
 
     const maxJobs = 3

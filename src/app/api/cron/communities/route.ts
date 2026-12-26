@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { isCronRequest } from '@/lib/server/cron-auth';
 import Graph from 'graphology';
 import louvain from 'graphology-communities-louvain';
 
@@ -8,7 +9,7 @@ export async function GET(req: Request) {
     const supabase = await createClient();
     let { data: { user } } = await supabase.auth.getUser();
 
-    const isCron = req.headers.get('authorization') === `Bearer ${process.env.CRON_SECRET}`;
+    const isCron = isCronRequest(req);
 
     if (!user && isCron) {
       const url = new URL(req.url);

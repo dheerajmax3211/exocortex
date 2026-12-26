@@ -1,4 +1,6 @@
 import type { ZodSchema } from 'zod';
+import type { LlmConfig } from './llm-config';
+import { getLlmConfig } from './server/llm-settings';
 
 export interface ContentPart {
   type: 'text' | 'image_url';
@@ -41,6 +43,8 @@ interface ChatWithToolsOptions {
   tools: ToolDef[];
   maxSteps?: number;
   executeTool?: (name: string, args: Record<string, any>) => Promise<string>;
+  /** Use this configuration instead of the caller's saved one (connection tests). */
+  config?: LlmConfig;
 }
 
 interface ChatStreamOptions {
@@ -65,49 +69,6 @@ export function getAuthHeaders(apiKey: string): Record<string, string> {
     headers['Authorization'] = `Bearer ${apiKey.trim()}`;
   }
   return headers;
-}
-
-export interface RuntimeLlmConfig {
-  provider: string;
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-}
-
-export function setRuntimeLlmConfig(cfg: RuntimeLlmConfig | null) {
-  (globalThis as any).__vbLlmOverride = cfg;
-}
-
-export function getRuntimeLlmConfig(): RuntimeLlmConfig | null {
-  return (globalThis as any).__vbLlmOverride || null;
-}
-
-export function getEnvConfig() {
-  const override = getRuntimeLlmConfig();
-  const rawProvider = (override?.provider || process.env.LLM_PROVIDER || 'openai').toLowerCase();
-  let provider = rawProvider;
-  let baseUrl = override?.baseUrl || process.env.LLM_BASE_URL || '';
-  let apiKey = override?.apiKey || process.env.LLM_API_KEY || '';
-  let model = override?.model || process.env.LLM_MODEL || '';
-
-  if (provider === 'ollama') {
-    baseUrl = baseUrl || 'http://localhost:11434';
-    apiKey = apiKey || 'ollama';
-    model = model || 'llama3.2';
-  } else if (provider === 'local' || provider === 'lmstudio') {
-    baseUrl = baseUrl || 'http://localhost:1234';
-    apiKey = apiKey || 'local';
-    model = model || 'local-model';
-  } else if (provider === 'commandcode') {
-    baseUrl = baseUrl || 'https://api.commandcode.ai';
-    model = model || 'deepseek/deepseek-v4-flash';
-  } else {
-    // default openai-compatible (e.g. DeepSeek or OpenAI)
-    baseUrl = baseUrl || 'https://api.deepseek.com';
-    model = model || 'deepseek-flash';
-  }
-
-  return { provider, baseUrl, apiKey, model };
 }
 
 function cleanJSON(text: string): string {
@@ -368,7 +329,7 @@ export function zodToCleanShape(val: any): any {
 }
 
 export async function chatJSON<T>({ system, prompt, schema, schemaDescription, temperature = 0 }: ChatJSONOptions<T>): Promise<T> {
-  const { provider, baseUrl, apiKey, model } = getEnvConfig();
+  const { provider, baseUrl, apiKey, model } = await getLlmConfig();
 
   const schemaShape = schemaDescription || JSON.stringify(zodToCleanShape(schema), null, 2);
   const systemPrompt = `${system}\n\nYou must output a valid JSON object matching this schema:\n${schemaShape}\nDo not include markdown blocks, just the raw JSON string.`;
@@ -491,8 +452,8 @@ export async function chatJSON<T>({ system, prompt, schema, schemaDescription, t
   throw new Error("Failed to get valid JSON after 2 attempts");
 }
 
-export async function chatWithTools({ system, messages, tools, maxSteps = 6, executeTool }: ChatWithToolsOptions): Promise<{ content: string; toolCalls: ToolCallResult[] }> {
-  const { provider, baseUrl, apiKey, model } = getEnvConfig();
+export async function chatWithTools({ system, messages, tools, maxSteps = 6, executeTool, config }: ChatWithToolsOptions): Promise<{ content: string; toolCalls: ToolCallResult[] }> {
+  const { provider, baseUrl, apiKey, model } = config ?? await getLlmConfig();
 
   let currentMessages: Message[] = [...messages];
   const allToolCalls: ToolCallResult[] = [];
@@ -676,7 +637,7 @@ export async function chatWithTools({ system, messages, tools, maxSteps = 6, exe
 }
 
 export async function* chatStream({ system, messages, tools }: ChatStreamOptions): AsyncGenerator<string> {
-  const { provider, baseUrl, apiKey, model } = getEnvConfig();
+  const { provider, baseUrl, apiKey, model } = await getLlmConfig();
 
   if (provider === 'commandcode') {
     const controller = new AbortController();

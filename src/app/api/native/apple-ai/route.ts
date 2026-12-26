@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@/lib/supabase/server';
+import { isStrictLoopbackRequest } from '@/lib/server/local-host';
 import {
   callAppleFoundationModels,
   getAppleIntelligenceStatus,
@@ -6,12 +8,39 @@ import {
 
 export const runtime = 'nodejs';
 
-export async function GET() {
+async function requireLocalAuthenticatedUser(req: Request): Promise<NextResponse | null> {
+  const isLocalEnabled =
+    process.env.NODE_ENV === 'development' || process.env.EXOCORTEX_ENABLE_APPLE_AI === '1';
+  if (!isLocalEnabled || !isStrictLoopbackRequest(req)) {
+    return NextResponse.json(
+      { error: 'Apple FoundationModels bridge is only available on a local desktop host.' },
+      { status: 403 }
+    );
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  return null;
+}
+
+export async function GET(req: Request) {
+  const denied = await requireLocalAuthenticatedUser(req);
+  if (denied) return denied;
+
   const status = await getAppleIntelligenceStatus();
   return NextResponse.json(status);
 }
 
 export async function POST(req: Request) {
+  const denied = await requireLocalAuthenticatedUser(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json().catch(() => ({}));
     const systemPrompt = String(body?.systemPrompt || 'You are Exocortex. Answer concisely.');

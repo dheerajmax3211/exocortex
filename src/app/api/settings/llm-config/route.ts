@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { setRuntimeLlmConfig, chatWithTools, getEnvConfig } from '@/lib/llm';
+import { chatWithTools } from '@/lib/llm';
+import { resolveLlmConfig } from '@/lib/llm-config';
+import { LLM_COOKIE, assertCustomerLlmUrl } from '@/lib/server/llm-settings';
 
 export async function POST(req: Request) {
   try {
@@ -23,12 +25,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'API key is required for cloud providers' }, { status: 400 });
     }
 
-    const previous = getEnvConfig();
-    setRuntimeLlmConfig({ provider, baseUrl, apiKey, model });
+    const config = resolveLlmConfig({ provider, baseUrl, apiKey, model });
 
     const start = Date.now();
     try {
+      await assertCustomerLlmUrl(config);
       await chatWithTools({
+        config,
         system: 'Reply with OK.',
         messages: [{ role: 'user', content: 'ping' }],
         tools: [],
@@ -40,22 +43,19 @@ export async function POST(req: Request) {
         ok: true,
         provider,
         model,
-        baseUrl: getEnvConfig().baseUrl,
+        baseUrl: config.baseUrl,
         latencyMs,
         message: `Connected & saved! Using ${provider} (${model}) — ${latencyMs}ms`,
       });
-      res.cookies.set('vb_llm_cfg', JSON.stringify({ provider, baseUrl, apiKey, model }), {
+      res.cookies.set(LLM_COOKIE, JSON.stringify({ provider, baseUrl, apiKey, model }), {
         httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',
         maxAge: 60 * 60 * 24 * 30,
       });
       return res;
     } catch (err: any) {
-      // Revert runtime override if validation failed
-      setRuntimeLlmConfig(
-        previous.apiKey ? { provider: previous.provider, baseUrl: previous.baseUrl, apiKey: previous.apiKey, model: previous.model } : null
-      );
       return NextResponse.json(
         {
           ok: false,
@@ -70,8 +70,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE() {
-  setRuntimeLlmConfig(null);
   const res = NextResponse.json({ ok: true, message: 'Reset to environment defaults.' });
-  res.cookies.delete('vb_llm_cfg');
+  res.cookies.delete(LLM_COOKIE);
   return res;
 }

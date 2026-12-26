@@ -270,7 +270,7 @@ async function handleToolCall(name: string, args: Record<string, any>) {
 
   if (name === 'get_neocortex_status') {
     const hardware = detectHardwareInfo();
-    const snapshots = listSnapshots();
+    const snapshots = listSnapshots(userId);
     const server = await getServerStatus();
     return {
       hardware: {

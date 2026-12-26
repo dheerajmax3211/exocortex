@@ -6,6 +6,7 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
+    "test": "tsx --test tests/*.test.ts && tsx scripts/test-cognitive-memory.ts && tsx scripts/test-neural-atlas.ts && tsx scripts/test-m2-flows.ts",
     "test:llm": "tsx scripts/test-llm.ts",
     "test:engine": "tsx scripts/test-twin-engine.ts",
     "mcp": "tsx --env-file=.env.local src/mcp/server.ts",
@@ -29,6 +30,8 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgvector": "^0.2.0",
     "@tailwindcss/postcss": "^4",
     "@types/d3-force": "^3.0.10",
     "@types/jszip": "^3.4.0",

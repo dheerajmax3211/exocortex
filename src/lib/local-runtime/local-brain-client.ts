@@ -4,6 +4,7 @@ import { BrowserIndexedDbStore } from '@/lib/storage/browser-local-store';
 import { computeCompactLocalEmbedding } from '@/lib/storage/local-embeddings';
 import type { LocalStoreStats, PortableBrainSnapshot } from '@/lib/storage/memory-store';
 import {
+  buildClientMeetingBriefs,
   deduplicateEntries,
   extractAtomicClaims,
   extractUpcomingPlans,
@@ -11,6 +12,7 @@ import {
   resolveFutureDateFromSentence,
   runConsolidationAnalysis,
   solveQuerySymbolically,
+  type ClientBriefsPayload,
   type MemoryEntityRecord,
   type MemoryEntryRecord,
   type MemoryFactRecord,
@@ -103,13 +105,46 @@ export function setLocalUserName(name: string): void {
   localStorage.setItem(LOCAL_USER_NAME_KEY, name.trim() || 'Me');
 }
 
+function generateLocalUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Deterministic RFC 4122 v4-formatted UUID from a stable namespace+key seed.
+ * Ensures idempotent upserts across Browser IndexedDB, local SQLite, and Supabase Postgres.
+ */
+export function makeDeterministicUuid(prefix: string, name: string): string {
+  const input = `${prefix}:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64) || 'item'}`;
+  // 4 independent 32-bit FNV-1a passes -> 128 deterministic bits (works synchronously in browser & Node)
+  const seeds = [0x811c9dc5, 0x9e3779b1, 0x85ebca77, 0xc2b2ae3d];
+  const hexParts: string[] = [];
+  for (let pass = 0; pass < 4; pass++) {
+    let h = seeds[pass] >>> 0;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i) + pass * 31;
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    hexParts.push(h.toString(16).padStart(8, '0'));
+  }
+  const hex = hexParts.join('');
+  const variant = ((parseInt(hex.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(18, 20)}-${hex.slice(20, 32)}`;
+}
+
 function makeSlugId(prefix: string, name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 40);
-  return `${prefix}:${slug || 'item'}`;
+  return makeDeterministicUuid(prefix, name);
 }
 
 async function ensureRootMeEntity(store: BrowserIndexedDbStore): Promise<MemoryEntityRecord> {
@@ -118,14 +153,14 @@ async function ensureRootMeEntity(store: BrowserIndexedDbStore): Promise<MemoryE
   if (existing) return existing;
 
   const me: MemoryEntityRecord = {
-    id: 'local:me',
+    id: makeDeterministicUuid('local:me', 'root'),
     name: getLocalUserName(),
     type: 'person',
     summary: 'Your local-first on-device personal brain core.',
     aliases: ['Me', 'I'],
     props: { is_user: true, domain: 'Identity' },
   };
-  await store.upsertEntity(me);
+  await store.upsertEntity(me, { recordSync: true });
   return me;
 }
 
@@ -301,7 +336,7 @@ export async function ingestMemoryLocally(
   const eventDate = (opts?.eventDate && opts.eventDate.trim()) || inferHistoricalEventDate(text);
 
   const entry: MemoryEntryRecord = {
-    id: `local-entry-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: generateLocalUuid(),
     raw_text: text,
     event_date: eventDate,
     entered_at: nowIso,
@@ -336,7 +371,7 @@ export async function ingestMemoryLocally(
     await store.upsertEntity(hub, { recordSync: true });
     await store.upsertEdge(
       {
-        id: `edge:${me.id}:has_domain:${hub.id}`,
+        id: makeDeterministicUuid('edge', `${me.id}:has_domain:${hub.id}`),
         src: me.id,
         dst: hub.id,
         relation: 'has_domain',
@@ -391,7 +426,7 @@ export async function ingestMemoryLocally(
       await store.upsertEntity(ent, { recordSync: true });
       await store.upsertEdge(
         {
-          id: `edge:${hub.id}:contains:${ent.id}`,
+          id: makeDeterministicUuid('edge', `${hub.id}:contains:${ent.id}`),
           src: hub.id,
           dst: ent.id,
           relation: 'contains',
@@ -407,7 +442,7 @@ export async function ingestMemoryLocally(
     linkedEntityIds.push(ent.id);
     await store.upsertEdge(
       {
-        id: `edge:${me.id}:logged:${ent.id}`,
+        id: makeDeterministicUuid('edge', `${me.id}:logged:${ent.id}`),
         src: me.id,
         dst: ent.id,
         relation: cand.type === 'person' ? 'connected_with' : 'experienced',
@@ -423,7 +458,7 @@ export async function ingestMemoryLocally(
     for (let j = i + 1; j < linkedEntityIds.length && j < 4; j++) {
       await store.upsertEdge(
         {
-          id: `edge:${linkedEntityIds[i]}:co_occurred:${linkedEntityIds[j]}`,
+          id: makeDeterministicUuid('edge', `${linkedEntityIds[i]}:co_occurred:${linkedEntityIds[j]}`),
           src: linkedEntityIds[i],
           dst: linkedEntityIds[j],
           relation: 'co_occurred',
@@ -440,7 +475,7 @@ export async function ingestMemoryLocally(
     const targetEnt =
       entityByLower.get(c.subject.toLowerCase()) || me;
     const fact: MemoryFactRecord = {
-      id: `local-fact-${c.id}`,
+      id: makeDeterministicUuid('fact', `${entry.id}:${targetEnt.id}:${c.predicate}:${c.value}`),
       entity_id: targetEnt.id,
       key: c.predicate,
       value: c.value,
@@ -893,6 +928,75 @@ export async function getLocalEntitiesPayload(type?: string, search?: string) {
     }));
 }
 
+export async function getLocalEntityDetail(entityId: string): Promise<{
+  entity: MemoryEntityRecord;
+  facts: MemoryFactRecord[];
+  edges: any[];
+  entries: MemoryEntryRecord[];
+} | null> {
+  const store = await getBrowserBrainStore();
+  const decodedId = decodeURIComponent(entityId);
+  const [entities, facts, edges, entries] = await Promise.all([
+    store.listEntities({ limit: 5000 }),
+    store.listFacts({ limit: 8000 }),
+    store.listEdges({ limit: 10000 }),
+    store.listEntries({ limit: 5000 }),
+  ]);
+
+  const entity = entities.find((e) => e.id === decodedId || e.id === entityId);
+  if (!entity) return null;
+
+  const entityMap = new Map(entities.map((e) => [e.id, e]));
+  const entityFacts = facts.filter((f) => f.entity_id === entity.id);
+  const entityEdges = edges
+    .filter((ed) => ed.src === entity.id || ed.dst === entity.id)
+    .map((ed) => ({
+      id: ed.id || `${ed.src}-${ed.relation}-${ed.dst}`,
+      relation: ed.relation,
+      src_id: ed.src,
+      dst_id: ed.dst,
+      src: entityMap.get(ed.src) || { id: ed.src, name: 'Unknown' },
+      dst: entityMap.get(ed.dst) || { id: ed.dst, name: 'Unknown' },
+      occurred_on: ed.occurred_on || ed.valid_from || null,
+      props: ed.props || {},
+    }));
+
+  const linkedEntryIds = new Set(entityFacts.map((f) => f.entry_id).filter(Boolean));
+  const lowerName = entity.name.toLowerCase();
+  const matchedEntries = entries
+    .filter((en) => {
+      if (en.status === 'archived') return false;
+      if (linkedEntryIds.has(en.id)) return true;
+      return lowerName.length >= 3 && String(en.raw_text || '').toLowerCase().includes(lowerName);
+    })
+    .sort((a, b) =>
+      String(b.event_date || b.entered_at || '').localeCompare(String(a.event_date || a.entered_at || ''))
+    );
+
+  return {
+    entity,
+    facts: entityFacts,
+    edges: entityEdges,
+    entries: matchedEntries,
+  };
+}
+
+export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
+  const store = await getBrowserBrainStore();
+  const me = await ensureRootMeEntity(store);
+  const [entries, entities, facts] = await Promise.all([
+    store.listEntries({ limit: 5000 }),
+    store.listEntities({ limit: 5000 }),
+    store.listFacts({ limit: 8000 }),
+  ]);
+  return buildClientMeetingBriefs({
+    entries,
+    entities,
+    facts,
+    userName: me.name,
+  });
+}
+
 export async function getLocalBrowserStats(): Promise<LocalStoreStats> {
   const store = await getBrowserBrainStore();
   return store.getStats();
@@ -964,27 +1068,31 @@ export async function hydrateBrowserFromCloudVault(): Promise<{
 /**
  * Pushes any locally captured offline deltas from Browser IndexedDB up to Supabase/Server vault.
  */
-export async function syncBrowserDeltasToCloud(): Promise<{ pushed: number; remaining: number }> {
+export async function syncBrowserDeltasToCloud(): Promise<{
+  pushed: number;
+  failed: number;
+  remaining: number;
+}> {
   const store = await getBrowserBrainStore();
   const pending = await store.listPendingDeltas(200);
-  if (pending.length === 0) return { pushed: 0, remaining: 0 };
+  if (pending.length === 0) return { pushed: 0, failed: 0, remaining: 0 };
 
   const res = await fetch('/api/local-vault', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'ingest_deltas', deltas: pending }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || `Delta sync failed (${res.status})`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && !(Array.isArray(data.syncedIds) && data.syncedIds.length > 0)) {
+    throw new Error(data.error || `Delta sync failed (${res.status})`);
   }
-  const data = await res.json();
   const syncedIds: string[] = Array.isArray(data.syncedIds) ? data.syncedIds : [];
+  const failedCount = Number(data.failedCount || 0);
   if (syncedIds.length > 0) {
     await store.markDeltasSynced(syncedIds);
   }
   const left = await store.listPendingDeltas(200);
-  return { pushed: syncedIds.length, remaining: left.length };
+  return { pushed: syncedIds.length, failed: failedCount, remaining: left.length };
 }
 
 /**

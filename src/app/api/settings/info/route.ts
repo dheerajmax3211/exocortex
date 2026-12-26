@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getEnvConfig } from '@/lib/llm';
+import { getLlmConfig } from '@/lib/server/llm-settings';
 
 export async function GET() {
   try {
@@ -11,7 +11,7 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { provider, model, baseUrl } = getEnvConfig();
+    const { provider, model, baseUrl } = await getLlmConfig();
 
     return NextResponse.json({
       email: user.email,

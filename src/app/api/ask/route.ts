@@ -323,6 +323,29 @@ function streamTextInChunks(text: string, emit: (payload: Record<string, any>) =
   }
 }
 
+async function fetchAllActiveEntriesForRecall(
+  supabase: SupabaseClient,
+  userId: string,
+  maxEntries = 5000
+): Promise<Array<{ id: string; raw_text: string; event_date: string | null; entered_at: string | null; status?: string | null }>> {
+  const pageSize = 1000;
+  const collected: Array<{ id: string; raw_text: string; event_date: string | null; entered_at: string | null; status?: string | null }> = [];
+  for (let offset = 0; offset < maxEntries; offset += pageSize) {
+    const { data, error } = await supabase
+      .from('entries')
+      .select('id, raw_text, event_date, entered_at, status')
+      .eq('user_id', userId)
+      .neq('status', 'archived')
+      .order('entered_at', { ascending: false })
+      .range(offset, offset + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    collected.push(...data);
+    if (data.length < pageSize) break;
+  }
+  // Return in chronological order while always prioritizing newest memories if > maxEntries
+  return collected.reverse();
+}
+
 export async function POST(req: Request) {
   try {
     const supabase = await createClient();
@@ -444,44 +467,41 @@ export async function POST(req: Request) {
       verifyResponseAgainstEvidence,
     } = await import('@/lib/neuro-symbolic');
     const {
+      getNeocortexServerOwner,
       getServerStatus,
+      isLocalNeocortexRuntimeAllowed,
       NEOCORTEX_DEFAULT_URL,
       streamNeocortexChat,
       callNeocortexChat,
     } = await import('@/lib/server/neocortex-manager');
 
-    const [ragResult, mindState, me, fingerprint, allEntriesRes, allEntitiesRes, allFactsRes] = await Promise.all([
+    const [ragResult, mindState, me, fingerprint, activeEntries, allEntitiesRes, allFactsRes] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
       getOrRefreshMindState(supabase, user.id).catch(() => null),
       getOrCreateMeEntity(supabase, user.id),
       computeAndCacheFingerprint(supabase, user.id).catch(() => null),
-      supabase
-        .from('entries')
-        .select('id, raw_text, event_date, entered_at')
-        .eq('user_id', user.id)
-        .order('entered_at', { ascending: true })
-        .limit(500),
+      fetchAllActiveEntriesForRecall(supabase, user.id, 5000),
       supabase
         .from('entities')
         .select('id, name, type, summary, props')
         .eq('user_id', user.id)
         .is('deleted_at', null)
-        .limit(500),
+        .limit(2000),
       supabase
         .from('facts')
         .select('id, entity_id, key, value, valid_from, entry_id')
         .eq('user_id', user.id)
         .is('invalidated_at', null)
-        .limit(800),
+        .limit(4000),
     ]);
 
     const userName = me?.name || 'User';
 
-    // Stage 1 & 2: Deterministic Neuro-Symbolic Solver + Hard Abstention Gate (0% Hallucination, 0 API Keys!)
+    // Stage 1 & 2: Deterministic Neuro-Symbolic Solver + Hard Abstention Gate
     const symbolicResult = !imageUrl
       ? solveQuerySymbolically({
           query: latestUserMessage,
-          entries: allEntriesRes.data || [],
+          entries: activeEntries,
           entities: allEntitiesRes.data || [],
           facts: allFactsRes.data || [],
           userName,
@@ -545,11 +565,15 @@ export async function POST(req: Request) {
       typeof neocortexPref?.serverUrl === 'string' && neocortexPref.serverUrl
         ? neocortexPref.serverUrl
         : NEOCORTEX_DEFAULT_URL;
-    const neocortexServer = neocortexPref?.enabled
-      ? await getServerStatus(neocortexUrl).catch(() => null)
-      : null;
+    const neocortexServer =
+      neocortexPref?.enabled && isLocalNeocortexRuntimeAllowed()
+        ? await getServerStatus(neocortexUrl).catch(() => null)
+        : null;
     const useLocalNeocortex = Boolean(
-      neocortexPref?.enabled && neocortexServer?.running && !imageUrl
+      neocortexPref?.enabled &&
+        neocortexServer?.running &&
+        getNeocortexServerOwner() === user.id &&
+        !imageUrl
     );
     const activeNeocortexMeta = useLocalNeocortex
       ? {

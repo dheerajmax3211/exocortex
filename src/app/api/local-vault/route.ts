@@ -1,3 +1,6 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -15,9 +18,37 @@ import {
 
 export const runtime = 'nodejs';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Ensures any local record ID is a valid, deterministic RFC 4122 UUID scoped to the user
+ * so Supabase upserts are 100% idempotent on retries and foreign keys stay intact.
+ */
+function toStableUuid(rawId: string | null | undefined, userId: string): string | null {
+  if (!rawId || typeof rawId !== 'string') return null;
+  const trimmed = rawId.trim();
+  if (!trimmed) return null;
+  if (UUID_REGEX.test(trimmed)) return trimmed.toLowerCase();
+
+  const hash = crypto.createHash('sha256').update(`${userId}::${trimmed}`).digest('hex');
+  const v4 = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-${
+    ((parseInt(hash.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, '0')
+  }${hash.slice(18, 20)}-${hash.slice(20, 32)}`;
+  return v4;
+}
+
 function resolveLocalVaultPath(userId: string): string {
   const safeId = userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'default';
-  return path.join(process.cwd(), '.exocortex', `vault-${safeId}.sqlite`);
+  const preferredDir = path.join(process.cwd(), '.exocortex');
+  try {
+    fs.mkdirSync(preferredDir, { recursive: true });
+    fs.accessSync(preferredDir, fs.constants.W_OK);
+    return path.join(preferredDir, `vault-${safeId}.sqlite`);
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), 'exocortex-vault');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return path.join(tmpDir, `vault-${safeId}.sqlite`);
+  }
 }
 
 async function withUserSqliteStore<T>(
@@ -137,49 +168,137 @@ export async function POST(req: Request) {
     }
 
     if (action === 'ingest_deltas') {
-      const deltas = Array.isArray(body?.deltas) ? body.deltas : [];
+      const rawDeltas = Array.isArray(body?.deltas) ? body.deltas : [];
+      // Order by foreign-key dependency so parent entries & entities exist before edges & facts
+      const tableOrder: Record<string, number> = { entries: 0, entities: 1, edges: 2, facts: 3 };
+      const deltas = [...rawDeltas].sort(
+        (a, b) => (tableOrder[String(a?.table)] ?? 99) - (tableOrder[String(b?.table)] ?? 99)
+      );
+
       const syncedIds: string[] = [];
+      const failed: Array<{ id: string; table: string; error: string }> = [];
 
       await withUserSqliteStore(user.id, async (store) => {
         for (const op of deltas) {
           if (!op?.id || !op?.table || !op?.payload) continue;
           try {
             if (op.table === 'entries') {
-              await store.upsertEntry(op.payload);
-              const { error } = await supabase.from('entries').upsert(
-                {
-                  raw_text: op.payload.raw_text,
-                  event_date: op.payload.event_date || null,
-                  entered_at: op.payload.entered_at || new Date().toISOString(),
-                  source: op.payload.source || 'local_offline',
-                  status: 'committed',
-                  user_id: user.id,
-                }
-              );
-              if (!error) syncedIds.push(op.id);
+              const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
+              const row = {
+                id: stableId,
+                user_id: user.id,
+                raw_text: String(op.payload.raw_text || ''),
+                event_date: op.payload.event_date || null,
+                entered_at: op.payload.entered_at || new Date().toISOString(),
+                source: op.payload.source || 'local_offline',
+                status: op.payload.status === 'archived' ? 'archived' : 'committed',
+              };
+              const { error } = await supabase.from('entries').upsert(row, { onConflict: 'id' });
+              if (error) {
+                failed.push({ id: op.id, table: op.table, error: error.message });
+              } else {
+                await store.upsertEntry({ ...op.payload, id: stableId });
+                syncedIds.push(op.id);
+              }
             } else if (op.table === 'entities') {
-              await store.upsertEntity(op.payload);
-              syncedIds.push(op.id);
+              const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
+              const row = {
+                id: stableId,
+                user_id: user.id,
+                name: String(op.payload.name || 'Unnamed'),
+                type: String(op.payload.type || 'other'),
+                summary: op.payload.summary || null,
+                aliases: Array.isArray(op.payload.aliases) ? op.payload.aliases : [],
+                props: op.payload.props && typeof op.payload.props === 'object' ? op.payload.props : {},
+              };
+              const { error } = await supabase.from('entities').upsert(row, { onConflict: 'id' });
+              if (error) {
+                failed.push({ id: op.id, table: op.table, error: error.message });
+              } else {
+                await store.upsertEntity({ ...op.payload, id: stableId });
+                syncedIds.push(op.id);
+              }
             } else if (op.table === 'edges') {
-              await store.upsertEdge(op.payload);
-              syncedIds.push(op.id);
+              const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
+              const srcId = toStableUuid(op.payload.src, user.id);
+              const dstId = toStableUuid(op.payload.dst, user.id);
+              if (!srcId || !dstId) {
+                failed.push({ id: op.id, table: op.table, error: 'Missing src or dst entity id' });
+                continue;
+              }
+              const row = {
+                id: stableId,
+                user_id: user.id,
+                src: srcId,
+                dst: dstId,
+                relation: String(op.payload.relation || 'related_to'),
+                occurred_on: op.payload.occurred_on || null,
+                valid_from: op.payload.valid_from || null,
+                props: op.payload.props && typeof op.payload.props === 'object' ? op.payload.props : {},
+              };
+              const { error } = await supabase.from('edges').upsert(row, { onConflict: 'id' });
+              if (error) {
+                failed.push({ id: op.id, table: op.table, error: error.message });
+              } else {
+                await store.upsertEdge({ ...op.payload, id: stableId, src: srcId, dst: dstId });
+                syncedIds.push(op.id);
+              }
             } else if (op.table === 'facts') {
-              await store.upsertFact(op.payload);
-              syncedIds.push(op.id);
+              const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
+              const entityId = toStableUuid(op.payload.entity_id, user.id);
+              const entryId = toStableUuid(op.payload.entry_id, user.id);
+              if (!entityId) {
+                failed.push({ id: op.id, table: op.table, error: 'Missing entity_id' });
+                continue;
+              }
+              const row = {
+                id: stableId,
+                user_id: user.id,
+                entity_id: entityId,
+                key: String(op.payload.key || 'fact'),
+                value: String(op.payload.value || ''),
+                valid_from: op.payload.valid_from || null,
+                entry_id: entryId,
+              };
+              const { error } = await supabase.from('facts').upsert(row, { onConflict: 'id' });
+              if (error) {
+                failed.push({ id: op.id, table: op.table, error: error.message });
+              } else {
+                await store.upsertFact({
+                  ...op.payload,
+                  id: stableId,
+                  entity_id: entityId,
+                  entry_id: entryId,
+                });
+                syncedIds.push(op.id);
+              }
             }
-          } catch {
-            // Keep failed delta queued for next retry
+          } catch (deltaErr: any) {
+            // Keep failed delta queued for next retry — NEVER claim it synced!
+            failed.push({
+              id: op.id,
+              table: String(op.table),
+              error: deltaErr?.message || 'Unexpected sync error',
+            });
           }
         }
-        await store.setMeta('last_push_at', new Date().toISOString());
+        if (syncedIds.length > 0) {
+          await store.setMeta('last_push_at', new Date().toISOString());
+        }
       });
 
-      return NextResponse.json({
-        ok: true,
-        action: 'ingest_deltas',
-        syncedIds,
-        syncedCount: syncedIds.length,
-      });
+      return NextResponse.json(
+        {
+          ok: failed.length === 0,
+          action: 'ingest_deltas',
+          syncedIds,
+          syncedCount: syncedIds.length,
+          failedIds: failed.map((f) => f.id),
+          failedCount: failed.length,
+          failures: failed.slice(0, 20),
+        },
+        { status: failed.length > 0 && syncedIds.length === 0 ? 502 : 200 }
+      );
     }
 
     if (action === 'export') {

@@ -110,7 +110,7 @@ export function extractAtomicClaims(params: {
       // 1. BIOMETRICS: Current Weight, Goal Weight, Height, Sleep Hours
       // ---------------------------------------------------------------------
       const weightMatch = sentence.match(
-        /\b(?:i\s+weigh|weigh(?:ing|ed)?|current\s+weight(?:\s+is|\s*:)?|weight(?:\s+is|\s+dropped\s+to|\s+hit|\s+at|\s*:)?|body\s+weight(?:\s+of|\s+is)?)\s*(?:about|around|~|approx\.?)?\s*(\d{2,3}(?:\.\d)?)\s*(kg|kgs|kilograms|lbs|lb)\b/i
+        /\b(?:i\s+weigh|weigh(?:ing|ed)?|current\s+weight(?:\s+(?:this\s+morning|today|now|currently))?(?:\s+is|\s*:)?|weight(?:\s+(?:this\s+morning|today|now|tonight|yesterday|currently))?(?:\s+is|\s+was|\s+dropped\s+to|\s+hit|\s+at|\s*:)?|body\s+weight(?:\s+(?:today|now))?(?:\s+of|\s+is)?)\s*(?:about|around|~|approx\.?)?\s*(\d{2,3}(?:\.\d)?)\s*(kg|kgs|kilograms|lbs|lb)\b/i
       );
       if (weightMatch && !/\b(goal|target|reach|reaching|want to|aiming)\b/i.test(sentence.slice(0, (weightMatch.index || 0) + 10))) {
         const num = parseFloat(weightMatch[1]);

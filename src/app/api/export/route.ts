@@ -14,12 +14,11 @@ export async function GET(request: Request) {
     const format = url.searchParams.get('format');
 
     // Fetch all user data across all tables
-    const [entriesRes, entitiesRes, edgesRes, factsRes, entryEntitiesRes, layoutRes] = await Promise.all([
+    const [entriesRes, entitiesRes, edgesRes, factsRes, layoutRes] = await Promise.all([
       supabase.from('entries').select('*').eq('user_id', user.id).order('entered_at', { ascending: false }),
       supabase.from('entities').select('*').eq('user_id', user.id).is('deleted_at', null).order('created_at', { ascending: false }),
       supabase.from('edges').select('*').eq('user_id', user.id).is('deleted_at', null),
       supabase.from('facts').select('*').eq('user_id', user.id),
-      supabase.from('entry_entities').select('*'),
       supabase.from('graph_layout').select('*').eq('user_id', user.id)
     ]);
 
@@ -27,8 +26,18 @@ export async function GET(request: Request) {
     const entities = entitiesRes.data || [];
     const edges = edgesRes.data || [];
     const facts = factsRes.data || [];
-    const entryEntities = entryEntitiesRes.data || [];
     const graphLayout = layoutRes.data || [];
+
+    const entryIds = entries.map((e: any) => e.id).filter(Boolean);
+    const entryEntities =
+      entryIds.length > 0
+        ? ((
+            await supabase
+              .from('entry_entities')
+              .select('*')
+              .in('entry_id', entryIds.slice(0, 1000))
+          ).data || [])
+        : [];
 
     if (format === 'obsidian') {
       const JSZip = (await import('jszip')).default;
@@ -85,13 +94,22 @@ export async function GET(request: Request) {
           md += `\n`;
         }
 
-        const entEdges = edges.filter((e: any) => e.source_id === ent.id);
-        if (entEdges.length > 0) {
+        const outgoingEdges = edges.filter((e: any) => (e.src || e.source_id) === ent.id);
+        const incomingEdges = edges.filter((e: any) => (e.dst || e.target_id) === ent.id);
+        if (outgoingEdges.length > 0 || incomingEdges.length > 0) {
           md += `## Connected Relations\n`;
-          for (const e of entEdges) {
-            const target = entityMap.get(e.target_id);
+          for (const e of outgoingEdges) {
+            const target = entityMap.get(e.dst || e.target_id);
             if (target) {
-              md += `- **${e.relation_type || 'relates to'}** -> [[${sanitizeName(target.name)}]]\n`;
+              const rel = e.relation || e.relation_type || 'relates_to';
+              md += `- **${rel.replace(/_/g, ' ')}** -> [[${sanitizeName(target.name)}]]\n`;
+            }
+          }
+          for (const e of incomingEdges) {
+            const source = entityMap.get(e.src || e.source_id);
+            if (source) {
+              const rel = e.relation || e.relation_type || 'relates_to';
+              md += `- [[${sanitizeName(source.name)}]] -> **${rel.replace(/_/g, ' ')}** this\n`;
             }
           }
           md += `\n`;
