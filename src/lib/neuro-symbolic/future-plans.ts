@@ -90,7 +90,7 @@ function classifyPlanKind(sentence: string): UpcomingPlanItem['kind'] {
 }
 
 const FUTURE_INTENT_CUE_RE =
-  /\b(coming up|upcoming|birthday|bday|anniversary|wedding|appointment|flight|interview|exam|deadline|due|scheduled|remind|plan(?:ning)?\s+to|going\s+to|will\s+(?:be|go|meet|have|fly|drive|celebrate)|have\s+(?:a|an|my)|meeting\s+|trip\s+|tomorrow|day\s+after\s+tomorrow|in\s+\d+\s+(?:days?|weeks?|months?)|next\s+(?:week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i;
+  /\b(coming up|upcoming|birthday|bday|anniversary|wedding|appointment|flight|interview|exam|deadline|due|scheduled|remind|plan(?:ning)?\s+to|going\s+to|will\s+(?:be|go|meet|have|fly|drive|celebrate)|have\s+(?:a|an|my)|meeting\s+|trip\s+|check-?in\s+(?:on|in)|call\s+(?:on|in)|sync\s+(?:on|in)|session\s+(?:on|in)|follow-?up\s+(?:on|in)|next\s+(?:week|month|call|sync|check-?in|session|meeting|review|catch-?up|catchup|1:1|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|tomorrow|day\s+after\s+tomorrow|in\s+\d+\s+(?:days?|weeks?|months?))\b/i;
 
 const PAST_ONLY_RE =
   /\b(was|were|went|had|met|did|completed|finished|visited|drove|flew|years?\s+ago|months?\s+ago|days?\s+ago|yesterday|last\s+(?:week|month|year))\b/i;

@@ -6,6 +6,11 @@ import {
   extractAtomicClaims,
   runConsolidationAnalysis,
 } from '@/lib/neuro-symbolic';
+import {
+  fetchAllActiveEntities,
+  fetchAllActiveEntries,
+  fetchAllActiveFacts,
+} from '@/lib/server/supabase-pagination';
 
 export async function GET() {
   try {
@@ -17,37 +22,27 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [me, entriesRes, entitiesRes, factsRes] = await Promise.all([
+    const [me, activeEntries, archivedRes, entities, facts] = await Promise.all([
       getOrCreateMeEntity(supabase, user.id),
+      fetchAllActiveEntries(supabase, user.id, 10000),
       supabase
         .from('entries')
         .select('id, raw_text, event_date, entered_at, source, status')
         .eq('user_id', user.id)
-        .order('entered_at', { ascending: true })
-        .limit(5000),
-      supabase
-        .from('entities')
-        .select('id, name, type, summary, props')
-        .eq('user_id', user.id)
-        .is('deleted_at', null)
-        .limit(2000),
-      supabase
-        .from('facts')
-        .select('id, entity_id, key, value, valid_from, entry_id')
-        .eq('user_id', user.id)
-        .is('invalidated_at', null)
-        .limit(4000),
+        .eq('status', 'archived')
+        .order('entered_at', { ascending: false })
+        .limit(500),
+      fetchAllActiveEntities(supabase, user.id, 10000),
+      fetchAllActiveFacts(supabase, user.id, 15000),
     ]);
 
-    const allEntries = entriesRes.data || [];
-    const archivedEntries = allEntries.filter((e) => e.status === 'archived');
-    const activeEntries = allEntries.filter((e) => e.status !== 'archived');
+    const archivedEntries = archivedRes.data || [];
 
     const { canonicalEntries } = deduplicateEntries(activeEntries);
     const { claims, arcs } = extractAtomicClaims({
       entries: canonicalEntries,
-      entities: entitiesRes.data || [],
-      facts: factsRes.data || [],
+      entities,
+      facts,
       userName: me?.name || 'Me',
     });
 
@@ -123,15 +118,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const { data: entries } = await supabase
-      .from('entries')
-      .select('id, raw_text, event_date, entered_at, status')
-      .eq('user_id', user.id)
-      .neq('status', 'archived')
-      .order('entered_at', { ascending: true })
-      .limit(5000);
-
-    const { duplicateGroups } = deduplicateEntries(entries || []);
+    const entries = await fetchAllActiveEntries(supabase, user.id, 10000);
+    const { duplicateGroups } = deduplicateEntries(entries);
     let archivedEntries = 0;
     const archivedIds: string[] = [];
 

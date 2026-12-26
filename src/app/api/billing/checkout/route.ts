@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { getOrCreateMeEntity } from '@/lib/db';
-import { createStripeCheckoutSession, getBillingConfig } from '@/lib/server/billing';
+import {
+  createStripeCheckoutSession,
+  getBillingConfig,
+  getPlanEntitlements,
+  getUserSubscription,
+} from '@/lib/server/billing';
 
 export async function GET() {
   try {
@@ -14,16 +18,18 @@ export async function GET() {
     }
 
     const cfg = getBillingConfig();
-    const me = await getOrCreateMeEntity(supabase, user.id).catch(() => null);
-    const billing = ((me?.props as Record<string, any> | undefined)?.billing || {}) as Record<string, any>;
+    const sub = await getUserSubscription(supabase, user.id);
 
     return NextResponse.json({
       configured: cfg.configured,
       priceLabel: cfg.priceLabel,
       planName: cfg.planName,
-      plan: billing.plan === 'pro' && billing.status === 'active' ? 'pro' : 'free',
-      status: billing.status || 'free',
-      updatedAt: billing.updatedAt || null,
+      plan: sub.plan,
+      status: sub.status,
+      hasStripeCustomer: Boolean(sub.stripeCustomerId),
+      currentPeriodEnd: sub.currentPeriodEnd,
+      entitlements: getPlanEntitlements(sub.plan),
+      updatedAt: sub.updatedAt,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Failed to read billing status' }, { status: 500 });

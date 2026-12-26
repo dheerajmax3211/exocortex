@@ -128,4 +128,39 @@ test('a customer cannot change another customer’s entity state', { skip: !incl
   const { rows } = await db.query<{ e: string }>(`select row_to_json(e)::text as e from entities e where id = $1`, [aliceEntity]);
   assert.doesNotMatch(rows[0].e, /hacked/);
 });
+
+test('Migration 029 isolates subscriptions & calendar tables and blocks self-upgrade or anon reads', { skip: !include(29) }, async () => {
+  await db.query(
+    `insert into user_subscriptions (user_id, plan, status, stripe_customer_id) values ($1, 'pro', 'active', 'cus_alice')`,
+    [ALICE]
+  );
+  await db.query(
+    `insert into calendar_connections (user_id, provider, email, access_token) values ($1, 'google', 'alice@example.com', 'secret_tok')`,
+    [ALICE]
+  );
+  await db.query(
+    `insert into calendar_events (user_id, external_id, title, start_at) values ($1, 'evt1', 'Confidential Board Call', now())`,
+    [ALICE]
+  );
+
+  // Owner reads own subscription & calendar event
+  assert.equal((await as('authenticated', ALICE, `select plan from user_subscriptions`)).length, 1);
+  assert.equal((await as('authenticated', ALICE, `select title from calendar_events`)).length, 1);
+
+  // Another tenant sees zero rows from Alice
+  assert.deepEqual(await as('authenticated', MALLORY, `select * from user_subscriptions`), []);
+  assert.deepEqual(await as('authenticated', MALLORY, `select * from calendar_connections`), []);
+  assert.deepEqual(await as('authenticated', MALLORY, `select * from calendar_events`), []);
+
+  // Signed-in customer CANNOT self-upgrade their own plan via SQL/REST (only service_role webhook can write!)
+  await assert.rejects(
+    as('authenticated', MALLORY, `insert into user_subscriptions (user_id, plan, status) values ($1, 'pro', 'active')`, [MALLORY]),
+    /permission denied/
+  );
+
+  // Anonymous visitors cannot access billing or calendar tables
+  await assert.rejects(as('anon', null, `select * from user_subscriptions`), /permission denied/);
+  await assert.rejects(as('anon', null, `select * from calendar_connections`), /permission denied/);
+  await assert.rejects(as('anon', null, `select * from calendar_events`), /permission denied/);
+});
 });

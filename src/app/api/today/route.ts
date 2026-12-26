@@ -90,6 +90,7 @@ export async function GET() {
           .from('entries')
           .select('id, raw_text, event_date, entered_at, source')
           .eq('user_id', user.id)
+          .neq('status', 'archived')
           .order('entered_at', { ascending: false })
           .limit(120),
         supabase
@@ -540,6 +541,7 @@ export async function POST(req: Request) {
           .from('entries')
           .select('id, raw_text, entered_at')
           .eq('user_id', user.id)
+          .neq('status', 'archived')
           .order('entered_at', { ascending: false })
           .limit(60),
       ]);

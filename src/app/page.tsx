@@ -1,35 +1,41 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import ExploreView from '@/components/explore/ExploreView'
+import WelcomeLandingPage from './welcome/page'
 
-import { getOrCreateMeEntity } from '@/lib/db'
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
 
-export default async function Home() {
+  // Preserve deep links into the 3D Map (/explore) cleanly
+  if (params.focus || params.onboarding || params.capture || params.lobe) {
+    const qs = new URLSearchParams()
+    for (const [k, v] of Object.entries(params)) {
+      if (typeof v === 'string') qs.set(k, v)
+      else if (Array.isArray(v) && v[0]) qs.set(k, v[0])
+    }
+    redirect(`/explore?${qs.toString()}`)
+  }
+
   const cookieStore = await cookies()
-  const isLocalMode =
-    cookieStore.get('exocortex_mode')?.value === 'local' ||
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-
+  const isLocalMode = cookieStore.get('exocortex_mode')?.value === 'local'
   if (isLocalMode) {
-    return <ExploreView nodeCount={0} edgeCount={0} />
+    redirect('/brief')
   }
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/auth/login')
-
-  // Ensure root user entity and its graph_layout exist
-  const me = await getOrCreateMeEntity(supabase, user.id)
-  const { data: meLayout } = await supabase.from('graph_layout').select('entity_id').eq('entity_id', me.id).maybeSingle()
-  if (!meLayout) {
-    await supabase.from('graph_layout').insert({ entity_id: me.id, user_id: user.id, x: 0, y: 0 })
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (user) {
+      redirect('/brief')
+    }
   }
 
-  // Fetch counts for HUD
-  const { count: nodeCount } = await supabase.from('entities').select('*', { count: 'exact', head: true }).eq('user_id', user.id).is('deleted_at', null)
-  const { count: edgeCount } = await supabase.from('edges').select('*', { count: 'exact', head: true }).eq('user_id', user.id).is('deleted_at', null)
-
-  return <ExploreView nodeCount={nodeCount || 0} edgeCount={edgeCount || 0} />
+  // Signed-out visitors see the focused Exocortex landing page directly at /
+  return <WelcomeLandingPage />
 }

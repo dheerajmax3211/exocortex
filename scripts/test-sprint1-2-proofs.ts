@@ -15,8 +15,15 @@ import {
   getSnapshotById,
   listSnapshots,
 } from '../src/lib/server/neocortex-manager';
-import { verifyStripeWebhookSignature } from '../src/lib/server/billing';
+import {
+  cancelStripeSubscription,
+  getPlanEntitlements,
+  verifyStripeWebhookSignature,
+} from '../src/lib/server/billing';
 import { POST as billingWebhookPost } from '../src/app/api/billing/webhook/route';
+import { isVerbatimSubstring } from '../src/lib/server/brief-extractor';
+import { matchCalendarEventsToBriefs } from '../src/lib/server/google-calendar';
+import { buildPreCallDigestEmail } from '../src/lib/server/pre-call-email';
 
 let passed = 0;
 async function check(name: string, fn: () => void | Promise<void>) {
@@ -147,6 +154,172 @@ async function main() {
     assert.match(md, /## Open Promises/);
     assert.match(md, /## What Changed/);
     assert.match(md, /## Source Receipts/);
+  });
+
+  // 4b. Adversarial messy real-world coaching notes proof (the exact 5 notes that failed in review!)
+  await check('Adversarial coaching notes pass: Raj Patel merge, Jan 4 rollover, ARR/burn deltas, David, Elena, zero New York noise', () => {
+    const res = buildClientMeetingBriefs({
+      userName: 'Dheeraj',
+      referenceDate: new Date('2026-12-26T10:00:00Z'),
+      entries: [
+        {
+          id: 'c1',
+          event_date: '2026-12-01',
+          entered_at: '2026-12-01T10:00:00Z',
+          raw_text:
+            'Spoke to Raj about Series A. He is burnt out and thinking of letting his CTO go before Q1. Revenue went from 1.2M to 1.4M ARR, burning 180k/mo. Told him I would intro him to my recruiter Maya by Tuesday.',
+        },
+        {
+          id: 'c2',
+          event_date: '2026-12-18',
+          entered_at: '2026-12-18T10:00:00Z',
+          raw_text:
+            'Quick catchup with Raj Patel. Made the Maya intro last week. He decided to keep the CTO and hire a VP Eng instead. Burn is down to 140k/mo, ARR now 1.55M. Next check-in on Jan 4.',
+        },
+        {
+          id: 'c3',
+          event_date: '2026-12-10',
+          entered_at: '2026-12-10T10:00:00Z',
+          raw_text:
+            'Had coffee with Elena. Her board is pushing for enterprise pivot. She wants to raise prices 30% in Feb. I should send her the pricing framework doc.',
+        },
+        {
+          id: 'c4',
+          event_date: '2026-12-20',
+          entered_at: '2026-12-20T10:00:00Z',
+          raw_text: 'Met with Board Member David about Acme. Good talk. He asked for 3 references.',
+        },
+        {
+          id: 'c5',
+          event_date: '2026-12-22',
+          entered_at: '2026-12-22T10:00:00Z',
+          raw_text: 'Call with New York client. Discussed Q1 roadmap and hiring.',
+        },
+      ],
+    });
+
+    const names = res.briefs.map((b) => b.clientName);
+    assert.ok(names.includes('Raj Patel'), 'Expected Raj + Raj Patel merged into Raj Patel');
+    assert.ok(names.includes('Elena'), 'Expected Elena from "Had coffee with Elena"');
+    assert.ok(names.includes('David'), 'Expected David from "Board Member David"');
+    assert.ok(!names.some((n) => /New York/i.test(n)), 'Must NEVER create fake New York client');
+
+    const raj = res.briefs.find((b) => b.clientName === 'Raj Patel')!;
+    assert.equal(raj.totalNotes, 2);
+    assert.notEqual(raj.roleOrOrg, 'Series A.');
+    assert.equal(raj.nextMeeting?.dueDate, '2027-01-04');
+    assert.equal(raj.openPromises.length, 0);
+    assert.equal(raj.resolvedPromises.length, 1);
+    assert.ok(raj.whatChanged.some((c) => c.metric.includes('ARR') && c.deltaLabel === '+350k'));
+    assert.ok(raj.whatChanged.some((c) => c.metric === 'Monthly Burn' && c.deltaLabel === '-40k'));
+
+    const david = res.briefs.find((b) => b.clientName === 'David')!;
+    assert.equal(david.roleOrOrg, 'Board Member');
+    assert.ok(david.openPromises.some((p) => /3 references/i.test(p.text)));
+
+    const elena = res.briefs.find((b) => b.clientName === 'Elena')!;
+    assert.ok(elena.openPromises.some((p) => /pricing framework doc/i.test(p.text)));
+  });
+
+  // 4c. Manual controls, substring guard, Calendar matching & Pre-Call Email builder
+  await check('Manual client/promise overrides, LLM substring guard, Calendar matcher & Pre-Call Email HTML work cleanly', () => {
+    const manualRes = buildClientMeetingBriefs({
+      userName: 'Dheeraj',
+      referenceDate: new Date('2026-12-26T10:00:00Z'),
+      entities: [{ id: 'ent-zara', name: 'Zara Lin', type: 'person', props: { is_client: true, role_or_org: 'CFO, Orbit' } }],
+      entries: [
+        { id: 'unmatched-1', event_date: '2026-12-25', entered_at: '2026-12-25T10:00:00Z', raw_text: 'Reviewed Q4 board deck. I will send revised forecast Monday.' },
+      ],
+      manualNoteClients: { 'unmatched-1': 'Zara Lin' },
+    });
+    assert.equal(manualRes.briefs.length, 1);
+    assert.equal(manualRes.briefs[0].clientName, 'Zara Lin');
+    assert.equal(manualRes.briefs[0].totalNotes, 1);
+    const pId = manualRes.briefs[0].openPromises[0].id;
+
+    // Resolving promise manually moves it to resolvedPromises
+    const afterResolve = buildClientMeetingBriefs({
+      userName: 'Dheeraj',
+      referenceDate: new Date('2026-12-26T10:00:00Z'),
+      entities: [{ id: 'ent-zara', name: 'Zara Lin', type: 'person', props: { is_client: true } }],
+      entries: [
+        { id: 'unmatched-1', event_date: '2026-12-25', entered_at: '2026-12-25T10:00:00Z', raw_text: 'Reviewed Q4 board deck. I will send revised forecast Monday.' },
+      ],
+      manualNoteClients: { 'unmatched-1': 'Zara Lin' },
+      resolvedPromiseIds: [pId],
+    });
+    assert.equal(afterResolve.briefs[0].openPromises.length, 0);
+    assert.equal(afterResolve.briefs[0].resolvedPromises.length, 1);
+
+    // Substring quote verifier rejects hallucinated LLM quotes
+    assert.equal(isVerbatimSubstring('ARR grew to $62k this quarter.', 'ARR grew to $62k'), true);
+    assert.equal(isVerbatimSubstring('ARR grew to $62k this quarter.', 'ARR grew to $95k'), false);
+
+    // Google Calendar attendee/title matcher
+    const matched = matchCalendarEventsToBriefs(
+      [
+        {
+          externalId: 'g1',
+          title: 'Weekly Executive Sync',
+          startAt: '2026-12-27T15:00:00Z',
+          endAt: '2026-12-27T15:45:00Z',
+          attendees: [{ email: 'zara.lin@orbit.io', name: 'Zara Lin' }],
+          description: null,
+        },
+        {
+          externalId: 'g2',
+          title: 'Dentist Appointment',
+          startAt: '2026-12-28T10:00:00Z',
+          endAt: null,
+          attendees: [],
+          description: null,
+        },
+      ],
+      manualRes.briefs
+    );
+    assert.equal(matched[0].matchedClientName, 'Zara Lin');
+    assert.equal(matched[1].matchedClientName, null);
+
+    // Pre-Call Email HTML & Text digest builder
+    const email = buildPreCallDigestEmail({
+      userName: 'Dheeraj',
+      briefs: manualRes.briefs,
+      appOrigin: 'https://exocortex.example',
+      mode: 'pre_call',
+    });
+    assert.match(email.subject, /Pre-Call Brief: Zara Lin/);
+    assert.match(email.html, /https:\/\/exocortex\.example\/brief\?client=Zara%20Lin/);
+    assert.match(email.text, /revised forecast Monday/);
+  });
+
+  // 4d. Billing entitlements & cancel-on-account-deletion Stripe API proof
+  await check('Free vs Pro entitlements & Stripe subscription cancellation on account deletion work cleanly', async () => {
+    const freeEnt = getPlanEntitlements('free');
+    const proEnt = getPlanEntitlements('pro');
+    assert.equal(freeEnt.maxCloudNotes, 50);
+    assert.equal(freeEnt.googleCalendarSync, false);
+    assert.equal(proEnt.maxCloudNotes, null);
+    assert.equal(proEnt.googleCalendarSync, true);
+
+    const prevKey = process.env.STRIPE_SECRET_KEY;
+    try {
+      process.env.STRIPE_SECRET_KEY = 'sk_test_mock_cancel';
+      let calledUrl = '';
+      let calledMethod = '';
+      const mockFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+        calledUrl = String(url);
+        calledMethod = String(init?.method || 'GET');
+        return new Response(JSON.stringify({ id: 'sub_123', status: 'canceled' }), { status: 200 });
+      }) as typeof fetch;
+
+      const cancelRes = await cancelStripeSubscription('sub_123', mockFetch);
+      assert.equal(cancelRes.canceled, true);
+      assert.equal(calledMethod, 'DELETE');
+      assert.equal(calledUrl, 'https://api.stripe.com/v1/subscriptions/sub_123');
+    } finally {
+      if (prevKey === undefined) delete process.env.STRIPE_SECRET_KEY;
+      else process.env.STRIPE_SECRET_KEY = prevKey;
+    }
   });
 
   // 5. Two-tenant Neocortex filesystem isolation proof

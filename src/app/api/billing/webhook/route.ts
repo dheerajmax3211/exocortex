@@ -1,40 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { verifyStripeWebhookSignature } from '@/lib/server/billing';
+import { upsertUserSubscription, verifyStripeWebhookSignature } from '@/lib/server/billing';
 
 export const runtime = 'nodejs';
-
-async function updateUserBillingState(
-  userId: string,
-  billingPatch: {
-    plan: 'free' | 'pro';
-    status: string;
-    stripeCustomerId?: string | null;
-    stripeSubscriptionId?: string | null;
-  }
-) {
-  const admin = createAdminClient();
-  const { data: entities } = await admin
-    .from('entities')
-    .select('id, props')
-    .eq('user_id', userId)
-    .is('deleted_at', null)
-    .limit(50);
-
-  const me = (entities || []).find((e: any) => e?.props?.is_user === true);
-  if (!me) return;
-
-  const nextProps = {
-    ...((me.props || {}) as Record<string, any>),
-    billing: {
-      ...((me.props?.billing || {}) as Record<string, any>),
-      ...billingPatch,
-      updatedAt: new Date().toISOString(),
-    },
-  };
-
-  await admin.from('entities').update({ props: nextProps }).eq('id', me.id).eq('user_id', userId);
-}
 
 export async function POST(req: Request) {
   const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
@@ -63,12 +31,19 @@ export async function POST(req: Request) {
   const obj = event?.data?.object || {};
   const userId: string | null =
     obj?.metadata?.user_id ||
+    obj?.subscription_details?.metadata?.user_id ||
     obj?.client_reference_id ||
     null;
 
   if (userId) {
+    const admin = createAdminClient();
+    const periodEndIso =
+      typeof obj?.current_period_end === 'number'
+        ? new Date(obj.current_period_end * 1000).toISOString()
+        : undefined;
+
     if (type === 'checkout.session.completed') {
-      await updateUserBillingState(userId, {
+      await upsertUserSubscription(admin, userId, {
         plan: 'pro',
         status: 'active',
         stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
@@ -76,18 +51,27 @@ export async function POST(req: Request) {
       });
     } else if (type === 'customer.subscription.updated') {
       const active = obj.status === 'active' || obj.status === 'trialing';
-      await updateUserBillingState(userId, {
+      await upsertUserSubscription(admin, userId, {
         plan: active ? 'pro' : 'free',
         status: String(obj.status || 'inactive'),
         stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
         stripeSubscriptionId: typeof obj.id === 'string' ? obj.id : null,
+        currentPeriodEnd: periodEndIso ?? null,
       });
     } else if (type === 'customer.subscription.deleted') {
-      await updateUserBillingState(userId, {
+      await upsertUserSubscription(admin, userId, {
         plan: 'free',
         status: 'canceled',
         stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
         stripeSubscriptionId: typeof obj.id === 'string' ? obj.id : null,
+        currentPeriodEnd: periodEndIso ?? null,
+      });
+    } else if (type === 'invoice.payment_failed') {
+      await upsertUserSubscription(admin, userId, {
+        plan: 'free',
+        status: 'past_due',
+        stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
+        stripeSubscriptionId: typeof obj.subscription === 'string' ? obj.subscription : null,
       });
     }
   }

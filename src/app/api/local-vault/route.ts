@@ -175,6 +175,34 @@ export async function POST(req: Request) {
         (a, b) => (tableOrder[String(a?.table)] ?? 99) - (tableOrder[String(b?.table)] ?? 99)
       );
 
+      // Remap any local root "Me" entity (`is_user: true` or `local:me`) onto the cloud account's
+      // real Me entity UUID so Local->Cloud sync NEVER creates duplicate Me entities!
+      const cloudMe = await getOrCreateMeEntity(supabase, user.id).catch(() => null);
+      const entityIdRemap = new Map<string, string>();
+      if (cloudMe?.id) {
+        entityIdRemap.set('local:me', cloudMe.id);
+        const defaultLocalMeUuid = toStableUuid('local:me', user.id);
+        if (defaultLocalMeUuid) entityIdRemap.set(defaultLocalMeUuid, cloudMe.id);
+        for (const op of deltas) {
+          if (op?.table === 'entities' && op?.payload?.props?.is_user === true) {
+            const rawEntId = String(op.payload.id || op.recordId || '');
+            if (rawEntId) {
+              entityIdRemap.set(rawEntId, cloudMe.id);
+              const mapped = toStableUuid(rawEntId, user.id);
+              if (mapped) entityIdRemap.set(mapped, cloudMe.id);
+            }
+          }
+        }
+      }
+
+      const resolveEntityUuid = (rawId: string | null | undefined): string | null => {
+        if (!rawId) return null;
+        if (entityIdRemap.has(rawId)) return entityIdRemap.get(rawId)!;
+        const stable = toStableUuid(rawId, user.id);
+        if (stable && entityIdRemap.has(stable)) return entityIdRemap.get(stable)!;
+        return stable;
+      };
+
       const syncedIds: string[] = [];
       const failed: Array<{ id: string; table: string; error: string }> = [];
 
@@ -201,7 +229,14 @@ export async function POST(req: Request) {
                 syncedIds.push(op.id);
               }
             } else if (op.table === 'entities') {
-              const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
+              const rawEntId = op.payload.id || op.recordId || op.id;
+              // If this is a local root "Me" entity and cloud already has one, skip creating a duplicate Me!
+              if (cloudMe?.id && (op.payload.props?.is_user === true || rawEntId === 'local:me')) {
+                await store.upsertEntity({ ...op.payload, id: cloudMe.id });
+                syncedIds.push(op.id);
+                continue;
+              }
+              const stableId = resolveEntityUuid(rawEntId)!;
               const row = {
                 id: stableId,
                 user_id: user.id,
@@ -220,8 +255,8 @@ export async function POST(req: Request) {
               }
             } else if (op.table === 'edges') {
               const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
-              const srcId = toStableUuid(op.payload.src, user.id);
-              const dstId = toStableUuid(op.payload.dst, user.id);
+              const srcId = resolveEntityUuid(op.payload.src);
+              const dstId = resolveEntityUuid(op.payload.dst);
               if (!srcId || !dstId) {
                 failed.push({ id: op.id, table: op.table, error: 'Missing src or dst entity id' });
                 continue;
@@ -245,7 +280,7 @@ export async function POST(req: Request) {
               }
             } else if (op.table === 'facts') {
               const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
-              const entityId = toStableUuid(op.payload.entity_id, user.id);
+              const entityId = resolveEntityUuid(op.payload.entity_id);
               const entryId = toStableUuid(op.payload.entry_id, user.id);
               if (!entityId) {
                 failed.push({ id: op.id, table: op.table, error: 'Missing entity_id' });

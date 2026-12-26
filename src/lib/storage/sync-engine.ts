@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { computeCompactLocalEmbedding } from './local-embeddings';
 import type { MemoryStore, SyncDeltaOp } from './memory-store';
+import {
+  fetchAllActiveEdges,
+  fetchAllActiveEntities,
+  fetchAllActiveEntries,
+  fetchAllActiveFacts,
+} from '@/lib/server/supabase-pagination';
 
 export interface SyncRunResult {
   pushed: number;
@@ -94,38 +100,12 @@ export async function pullSupabaseSnapshotToLocal(
   edges: number;
   facts: number;
 }> {
-  const [entriesRes, entitiesRes, edgesRes, factsRes] = await Promise.all([
-    supabase
-      .from('entries')
-      .select('id, raw_text, event_date, entered_at, source, status')
-      .eq('user_id', userId)
-      .neq('status', 'archived')
-      .order('entered_at', { ascending: true })
-      .limit(5000),
-    supabase
-      .from('entities')
-      .select('id, name, type, summary, aliases, props')
-      .eq('user_id', userId)
-      .is('deleted_at', null)
-      .limit(2000),
-    supabase
-      .from('edges')
-      .select('id, src, dst, relation, occurred_on, valid_from, props')
-      .eq('user_id', userId)
-      .is('deleted_at', null)
-      .limit(4000),
-    supabase
-      .from('facts')
-      .select('id, entity_id, key, value, valid_from, entry_id')
-      .eq('user_id', userId)
-      .is('invalidated_at', null)
-      .limit(4000),
+  const [entries, entities, edges, facts] = await Promise.all([
+    fetchAllActiveEntries(supabase, userId, 10000),
+    fetchAllActiveEntities(supabase, userId, 10000),
+    fetchAllActiveEdges(supabase, userId, 15000),
+    fetchAllActiveFacts(supabase, userId, 15000),
   ]);
-
-  const entries = entriesRes.data || [];
-  const entities = entitiesRes.data || [];
-  const edges = edgesRes.data || [];
-  const facts = factsRes.data || [];
 
   const existingEntries = await store.listEntries({ limit: 50000 });
   const localById = new Map(existingEntries.map((e) => [e.id, e]));

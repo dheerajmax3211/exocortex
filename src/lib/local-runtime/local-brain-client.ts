@@ -984,17 +984,72 @@ export async function getLocalEntityDetail(entityId: string): Promise<{
 export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
-  const [entries, entities, facts] = await Promise.all([
+  const [entries, entities, facts, resolvedRaw, assignmentsRaw] = await Promise.all([
     store.listEntries({ limit: 5000 }),
     store.listEntities({ limit: 5000 }),
     store.listFacts({ limit: 8000 }),
+    store.getMeta('resolved_promises'),
+    store.getMeta('manual_note_clients'),
   ]);
+  const resolvedPromiseIds: string[] = resolvedRaw ? JSON.parse(resolvedRaw) : [];
+  const manualNoteClients: Record<string, string> = assignmentsRaw ? JSON.parse(assignmentsRaw) : {};
+
   return buildClientMeetingBriefs({
     entries,
     entities,
     facts,
     userName: me.name,
+    resolvedPromiseIds,
+    manualNoteClients,
   });
+}
+
+export async function createLocalClient(name: string, roleOrOrg?: string): Promise<MemoryEntityRecord> {
+  const cleanName = name.trim();
+  if (cleanName.length < 2) throw new Error('Client name must be at least 2 characters.');
+  const store = await getBrowserBrainStore();
+  const me = await ensureRootMeEntity(store);
+  const ent: MemoryEntityRecord = {
+    id: makeDeterministicUuid('local:ent', cleanName),
+    name: cleanName,
+    type: 'person',
+    summary: roleOrOrg?.trim() || undefined,
+    aliases: [],
+    props: {
+      is_client: true,
+      ...(roleOrOrg?.trim() ? { role_or_org: roleOrOrg.trim() } : {}),
+      created_at: new Date().toISOString(),
+    },
+  };
+  await store.upsertEntity(ent, { recordSync: true });
+  await store.upsertEdge(
+    {
+      id: makeDeterministicUuid('edge', `${me.id}:client:${ent.id}`),
+      src: me.id,
+      dst: ent.id,
+      relation: 'connected_with',
+      valid_from: new Date().toISOString().slice(0, 10),
+    },
+    { recordSync: true }
+  );
+  return ent;
+}
+
+export async function toggleLocalPromiseResolved(promiseId: string, resolved: boolean): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const raw = (await store.getMeta('resolved_promises')) || '[]';
+  const set = new Set<string>(JSON.parse(raw));
+  if (resolved) set.add(promiseId);
+  else set.delete(promiseId);
+  await store.setMeta('resolved_promises', JSON.stringify(Array.from(set)));
+}
+
+export async function assignLocalNoteClient(entryId: string, clientName: string): Promise<void> {
+  const store = await getBrowserBrainStore();
+  const raw = (await store.getMeta('manual_note_clients')) || '{}';
+  const map: Record<string, string> = JSON.parse(raw);
+  map[entryId] = clientName.trim();
+  await store.setMeta('manual_note_clients', JSON.stringify(map));
 }
 
 export async function getLocalBrowserStats(): Promise<LocalStoreStats> {

@@ -398,7 +398,7 @@ export default function TodayPage() {
               Ask Your Notes
             </Link>
             <Link
-              href="/"
+              href="/explore"
               className="px-3.5 py-2 rounded-full text-xs font-mono bg-white/5 hover:bg-white/10 border border-white/10 text-white/65 hover:text-white transition-all"
             >
               3D Map

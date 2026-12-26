@@ -22,8 +22,8 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Virtual Brain',
-  description: 'Your personal knowledge graph',
+  title: 'Exocortex — Confidential Pre-Call Briefs',
+  description: 'Zero-bot pre-call client briefs with verbatim source receipts. Track what you last discussed, open promises, and what changed.',
   manifest: '/manifest.json',
 }
 

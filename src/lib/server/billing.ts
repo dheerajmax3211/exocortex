@@ -1,10 +1,34 @@
 import crypto from 'crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+export const FREE_CLOUD_NOTE_LIMIT = 50;
+export const FREE_CLOUD_CLIENT_LIMIT = 5;
 
 export interface BillingConfigStatus {
   configured: boolean;
   webhookConfigured: boolean;
   priceLabel: string;
   planName: string;
+}
+
+export interface PlanEntitlements {
+  plan: 'free' | 'pro';
+  maxCloudNotes: number | null;
+  maxCloudClients: number | null;
+  googleCalendarSync: boolean;
+  preCallEmailDigests: boolean;
+  obsidianExport: boolean;
+  localVaultUnlimited: boolean;
+}
+
+export interface UserSubscriptionRecord {
+  userId: string;
+  plan: 'free' | 'pro';
+  status: string;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  currentPeriodEnd: string | null;
+  updatedAt: string | null;
 }
 
 export function getBillingConfig(): BillingConfigStatus {
@@ -17,6 +41,230 @@ export function getBillingConfig(): BillingConfigStatus {
     priceLabel: '$29/mo',
     planName: 'Exocortex Pro',
   };
+}
+
+export function getPlanEntitlements(plan: 'free' | 'pro'): PlanEntitlements {
+  if (plan === 'pro') {
+    return {
+      plan: 'pro',
+      maxCloudNotes: null,
+      maxCloudClients: null,
+      googleCalendarSync: true,
+      preCallEmailDigests: true,
+      obsidianExport: true,
+      localVaultUnlimited: true,
+    };
+  }
+  return {
+    plan: 'free',
+    maxCloudNotes: FREE_CLOUD_NOTE_LIMIT,
+    maxCloudClients: FREE_CLOUD_CLIENT_LIMIT,
+    googleCalendarSync: false,
+    preCallEmailDigests: false,
+    obsidianExport: true,
+    localVaultUnlimited: true,
+  };
+}
+
+/**
+ * Reads a user's subscription from the dedicated `user_subscriptions` table (Migration 029),
+ * gracefully falling back to an exact JSONB containment query (`props @> {"is_user": true}`)
+ * if Migration 029 has not yet been applied. Never uses an arbitrary `.limit(50)` scan!
+ */
+export async function getUserSubscription(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<UserSubscriptionRecord> {
+  const fallback: UserSubscriptionRecord = {
+    userId,
+    plan: 'free',
+    status: 'free',
+    stripeCustomerId: null,
+    stripeSubscriptionId: null,
+    currentPeriodEnd: null,
+    updatedAt: null,
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from('user_subscriptions')
+      .select('user_id, plan, status, stripe_customer_id, stripe_subscription_id, current_period_end, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (!error && data) {
+      const isPro = data.plan === 'pro' && (data.status === 'active' || data.status === 'trialing');
+      return {
+        userId,
+        plan: isPro ? 'pro' : 'free',
+        status: String(data.status || 'free'),
+        stripeCustomerId: data.stripe_customer_id || null,
+        stripeSubscriptionId: data.stripe_subscription_id || null,
+        currentPeriodEnd: data.current_period_end || null,
+        updatedAt: data.updated_at || null,
+      };
+    }
+  } catch {
+    // Table may not exist yet -> fall back to exact is_user lookup
+  }
+
+  try {
+    const { data: meRow } = await supabase
+      .from('entities')
+      .select('id, props')
+      .eq('user_id', userId)
+      .contains('props', { is_user: true })
+      .is('deleted_at', null)
+      .limit(1)
+      .maybeSingle();
+
+    const billing = (meRow?.props as any)?.billing;
+    if (billing && typeof billing === 'object') {
+      const isPro = billing.plan === 'pro' && (billing.status === 'active' || billing.status === 'trialing');
+      return {
+        userId,
+        plan: isPro ? 'pro' : 'free',
+        status: String(billing.status || 'free'),
+        stripeCustomerId: billing.stripeCustomerId || null,
+        stripeSubscriptionId: billing.stripeSubscriptionId || null,
+        currentPeriodEnd: billing.currentPeriodEnd || null,
+        updatedAt: billing.updatedAt || null,
+      };
+    }
+  } catch {
+    // ignore
+  }
+
+  return fallback;
+}
+
+/**
+ * Durably persists subscription state into `user_subscriptions` (works even when the user
+ * has 0 entities or 10,000+ entities) and mirrors to `Me.props.billing` if Migration 029
+ * isn't applied yet so a paid Stripe event is NEVER silently dropped.
+ */
+export async function upsertUserSubscription(
+  admin: SupabaseClient,
+  userId: string,
+  patch: {
+    plan: 'free' | 'pro';
+    status: string;
+    stripeCustomerId?: string | null;
+    stripeSubscriptionId?: string | null;
+    currentPeriodEnd?: string | null;
+  }
+): Promise<{ persistedToTable: boolean; persistedToEntityFallback: boolean }> {
+  const nowIso = new Date().toISOString();
+  let persistedToTable = false;
+  let persistedToEntityFallback = false;
+
+  // 1. Primary durable store: dedicated `user_subscriptions` table
+  try {
+    const { error } = await admin.from('user_subscriptions').upsert(
+      {
+        user_id: userId,
+        plan: patch.plan,
+        status: patch.status,
+        ...(patch.stripeCustomerId !== undefined ? { stripe_customer_id: patch.stripeCustomerId } : {}),
+        ...(patch.stripeSubscriptionId !== undefined
+          ? { stripe_subscription_id: patch.stripeSubscriptionId }
+          : {}),
+        ...(patch.currentPeriodEnd !== undefined ? { current_period_end: patch.currentPeriodEnd } : {}),
+        updated_at: nowIso,
+      },
+      { onConflict: 'user_id' }
+    );
+    if (!error) persistedToTable = true;
+  } catch {
+    // Migration 029 may not be applied yet -> fallback below guarantees zero silent drops
+  }
+
+  // 2. Mirror / fallback into the exact `is_user` entity (creating it if missing!)
+  try {
+    const { data: meRow } = await admin
+      .from('entities')
+      .select('id, props')
+      .eq('user_id', userId)
+      .contains('props', { is_user: true })
+      .is('deleted_at', null)
+      .limit(1)
+      .maybeSingle();
+
+    const billingObj = {
+      ...((meRow?.props?.billing || {}) as Record<string, any>),
+      plan: patch.plan,
+      status: patch.status,
+      ...(patch.stripeCustomerId !== undefined ? { stripeCustomerId: patch.stripeCustomerId } : {}),
+      ...(patch.stripeSubscriptionId !== undefined
+        ? { stripeSubscriptionId: patch.stripeSubscriptionId }
+        : {}),
+      ...(patch.currentPeriodEnd !== undefined ? { currentPeriodEnd: patch.currentPeriodEnd } : {}),
+      updatedAt: nowIso,
+    };
+
+    if (meRow) {
+      const nextProps = { ...((meRow.props || {}) as Record<string, any>), billing: billingObj };
+      const { error } = await admin
+        .from('entities')
+        .update({ props: nextProps })
+        .eq('id', meRow.id)
+        .eq('user_id', userId);
+      if (!error) persistedToEntityFallback = true;
+    } else if (!persistedToTable) {
+      const { error } = await admin.from('entities').insert({
+        user_id: userId,
+        type: 'person',
+        name: 'Me',
+        summary: 'Account root profile.',
+        aliases: ['Me', 'I'],
+        props: { is_user: true, billing: billingObj },
+      });
+      if (!error) persistedToEntityFallback = true;
+    }
+  } catch {
+    // ignore if already persisted to table
+  }
+
+  return { persistedToTable, persistedToEntityFallback };
+}
+
+/**
+ * Checks whether a signed-in Cloud user can store another cloud note under Free vs. Pro.
+ * Self-hosted / unconfigured Stripe servers never block users.
+ */
+export async function checkCloudNoteEntitlement(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<{ allowed: boolean; plan: 'free' | 'pro'; count?: number; limit: number | null; reason?: string }> {
+  const cfg = getBillingConfig();
+  if (!cfg.configured) {
+    return { allowed: true, plan: 'pro', limit: null };
+  }
+
+  const sub = await getUserSubscription(supabase, userId);
+  const ent = getPlanEntitlements(sub.plan);
+  if (ent.maxCloudNotes === null) {
+    return { allowed: true, plan: 'pro', limit: null };
+  }
+
+  const { count } = await supabase
+    .from('entries')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .neq('status', 'archived');
+
+  const currentCount = count || 0;
+  if (currentCount >= ent.maxCloudNotes) {
+    return {
+      allowed: false,
+      plan: 'free',
+      count: currentCount,
+      limit: ent.maxCloudNotes,
+      reason: `Free Cloud tier includes up to ${ent.maxCloudNotes} cloud notes. Upgrade to Exocortex Pro ($29/mo) in Settings for unlimited cloud sync, or switch to unlimited Free Local Mode.`,
+    };
+  }
+
+  return { allowed: true, plan: 'free', count: currentCount, limit: ent.maxCloudNotes };
 }
 
 /**
@@ -116,4 +364,62 @@ export async function createStripeCheckoutSession(params: {
   }
 
   return { id: String(data.id), url: String(data.url) };
+}
+
+export async function createStripeBillingPortalSession(params: {
+  customerId: string;
+  returnUrl: string;
+}): Promise<{ url: string }> {
+  const secretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!secretKey) {
+    throw new Error('Stripe is not configured on this server.');
+  }
+  const form = new URLSearchParams();
+  form.set('customer', params.customerId);
+  form.set('return_url', params.returnUrl);
+
+  const res = await fetch('https://api.stripe.com/v1/billing_portal/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: form.toString(),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.url) {
+    throw new Error(data?.error?.message || `Stripe billing portal failed (${res.status})`);
+  }
+  return { url: String(data.url) };
+}
+
+export async function cancelStripeSubscription(
+  subscriptionId: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<{ canceled: boolean; status?: string }> {
+  const secretKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!secretKey || !subscriptionId) {
+    return { canceled: false };
+  }
+
+  const res = await fetchImpl(
+    `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+      },
+    }
+  );
+
+  // 404 means already deleted/canceled in Stripe
+  if (res.status === 404) {
+    return { canceled: true, status: 'already_canceled' };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `Failed to cancel Stripe subscription (${res.status})`);
+  }
+  return { canceled: true, status: String(data?.status || 'canceled') };
 }

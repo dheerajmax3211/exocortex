@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import {
+  fetchAllActiveEdges,
+  fetchAllActiveEntities,
+  fetchAllActiveEntries,
+  fetchAllActiveFacts,
+} from '@/lib/server/supabase-pagination';
 
 export async function GET(request: Request) {
   try {
@@ -13,31 +19,27 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const format = url.searchParams.get('format');
 
-    // Fetch all user data across all tables
-    const [entriesRes, entitiesRes, edgesRes, factsRes, layoutRes] = await Promise.all([
-      supabase.from('entries').select('*').eq('user_id', user.id).order('entered_at', { ascending: false }),
-      supabase.from('entities').select('*').eq('user_id', user.id).is('deleted_at', null).order('created_at', { ascending: false }),
-      supabase.from('edges').select('*').eq('user_id', user.id).is('deleted_at', null),
-      supabase.from('facts').select('*').eq('user_id', user.id),
-      supabase.from('graph_layout').select('*').eq('user_id', user.id)
+    // Fetch all user data across all tables with 1,000-row pagination (no silent PostgREST truncation!)
+    const [entriesChrono, entities, edges, facts, layoutRes] = await Promise.all([
+      fetchAllActiveEntries(supabase, user.id, 20000),
+      fetchAllActiveEntities(supabase, user.id, 20000),
+      fetchAllActiveEdges(supabase, user.id, 30000),
+      fetchAllActiveFacts(supabase, user.id, 30000),
+      supabase.from('graph_layout').select('*').eq('user_id', user.id).limit(1000)
     ]);
 
-    const entries = entriesRes.data || [];
-    const entities = entitiesRes.data || [];
-    const edges = edgesRes.data || [];
-    const facts = factsRes.data || [];
+    const entries = [...entriesChrono].reverse();
     const graphLayout = layoutRes.data || [];
 
     const entryIds = entries.map((e: any) => e.id).filter(Boolean);
-    const entryEntities =
-      entryIds.length > 0
-        ? ((
-            await supabase
-              .from('entry_entities')
-              .select('*')
-              .in('entry_id', entryIds.slice(0, 1000))
-          ).data || [])
-        : [];
+    const entryEntities: any[] = [];
+    for (let i = 0; i < entryIds.length; i += 500) {
+      const { data: chunk } = await supabase
+        .from('entry_entities')
+        .select('*')
+        .in('entry_id', entryIds.slice(i, i + 500));
+      if (chunk) entryEntities.push(...chunk);
+    }
 
     if (format === 'obsidian') {
       const JSZip = (await import('jszip')).default;
@@ -139,7 +141,7 @@ export async function GET(request: Request) {
       return new NextResponse(zipBuffer as unknown as BodyInit, {
         headers: {
           'Content-Type': 'application/zip',
-          'Content-Disposition': `attachment; filename="VirtualBrain-Obsidian-Vault.zip"`
+          'Content-Disposition': `attachment; filename="Exocortex-Obsidian-Vault.zip"`
         }
       });
     }
@@ -151,7 +153,7 @@ export async function GET(request: Request) {
     }
 
     // Generate human-readable Markdown summary
-    let markdown = `# Virtual Brain Data Export\n\n`;
+    let markdown = `# Exocortex Data Export\n\n`;
     markdown += `**Export Date:** ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)\n\n`;
     markdown += `## Graph Statistics\n`;
     markdown += `- **Total Raw Memories:** ${entries.length}\n`;
@@ -167,7 +169,9 @@ export async function GET(request: Request) {
 
     markdown += `## Memory Timeline (Latest 50 Entries)\n\n`;
     for (const entry of entries.slice(0, 50)) {
-      const dateStr = entry.event_date || new Date(entry.entered_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
+      const dateStr =
+        entry.event_date ||
+        (entry.entered_at ? new Date(entry.entered_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Undated');
       markdown += `### ${dateStr} [${entry.source || 'typed'}]\n`;
       markdown += `> ${entry.raw_text.replace(/\n/g, '\n> ')}\n\n`;
     }

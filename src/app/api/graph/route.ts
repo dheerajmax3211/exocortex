@@ -104,6 +104,7 @@ export async function GET(req: Request) {
           .from('entries')
           .select('id, raw_text, entered_at, event_date')
           .eq('user_id', user.id)
+          .neq('status', 'archived')
           .order('entered_at', { ascending: false })
           .limit(500),
       ]);

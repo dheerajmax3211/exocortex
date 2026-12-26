@@ -172,6 +172,7 @@ export async function POST(req: Request) {
       .from('entries')
       .select('id, user_id, raw_text, status, event_date')
       .eq('user_id', user.id)
+      .neq('status', 'archived')
       .order('entered_at', { ascending: false })
       .limit(50);
 

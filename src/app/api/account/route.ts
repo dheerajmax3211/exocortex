@@ -4,10 +4,14 @@ import path from 'path';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { cancelStripeSubscription, getUserSubscription } from '@/lib/server/billing';
 
 export const runtime = 'nodejs';
 
 const OPTIONAL_TABLES = [
+  'calendar_events',
+  'calendar_connections',
+  'user_subscriptions',
   'extraction_queue',
   'entity_state_ledger',
   'memory_consolidations',
@@ -78,6 +82,14 @@ export async function DELETE(req: Request) {
     const admin = createAdminClient();
     const deletedTables: string[] = [];
 
+    // 0. Cancel any active Stripe subscription BEFORE erasing account records so the user is never billed again!
+    let stripeSubscriptionCanceled = false;
+    const sub = await getUserSubscription(admin, user.id).catch(() => null);
+    if (sub?.stripeSubscriptionId && process.env.STRIPE_SECRET_KEY) {
+      const cancelRes = await cancelStripeSubscription(sub.stripeSubscriptionId);
+      stripeSubscriptionCanceled = cancelRes.canceled;
+    }
+
     // 1. Delete optional migration tables (ignore if table does not exist in this project)
     for (const table of OPTIONAL_TABLES) {
       const { error } = await admin.from(table).delete().eq('user_id', user.id);
@@ -113,8 +125,9 @@ export async function DELETE(req: Request) {
 
     return NextResponse.json({
       deleted: true,
+      stripeSubscriptionCanceled,
       deletedTables,
-      message: 'Your account and all associated cloud records have been permanently deleted.',
+      message: 'Your account, subscription, and all associated cloud records have been permanently deleted.',
     });
   } catch (err: any) {
     console.error('[api/account DELETE] error:', err);

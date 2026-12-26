@@ -2,7 +2,7 @@ import AskChat from '@/components/ask/AskChat';
 import Navigation from '@/components/ui/Navigation';
 
 export const metadata = {
-  title: 'Ask (Virtual Me) - Virtual Brain',
+  title: 'Ask — Exocortex',
 };
 
 export default function AskPage() {

@@ -69,6 +69,7 @@ export default function SettingsPage() {
     plan: 'free' | 'pro'
     status: string
     priceLabel: string
+    hasStripeCustomer?: boolean
   } | null>(null)
   const [billingBusy, setBillingBusy] = useState(false)
   const [billingMessage, setBillingMessage] = useState<string | null>(null)
@@ -603,6 +604,24 @@ export default function SettingsPage() {
     }
   }
 
+  const handleOpenBillingPortal = async () => {
+    setBillingBusy(true)
+    setBillingMessage(null)
+    try {
+      const res = await fetch('/api/billing/portal', { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.url) {
+        window.location.href = data.url
+        return
+      }
+      setBillingMessage(data.error || 'Billing portal is unavailable.')
+    } catch (err: any) {
+      setBillingMessage(err?.message || 'Unable to open Stripe billing portal.')
+    } finally {
+      setBillingBusy(false)
+    }
+  }
+
   const handleDeleteAccountPermanently = async () => {
     if (deleteConfirmInput.trim() !== 'DELETE_MY_ACCOUNT') {
       setDeleteAccountError('Type DELETE_MY_ACCOUNT exactly to confirm permanent deletion.')
@@ -670,6 +689,16 @@ export default function SettingsPage() {
                   Multi-device cloud sync, unlimited Pre-Call Briefs, Obsidian export &amp; priority recall. Local-First mode is always free.
                 </p>
               </div>
+              {storageMode !== 'local' && billingInfo?.hasStripeCustomer && (
+                <button
+                  type="button"
+                  onClick={handleOpenBillingPortal}
+                  disabled={billingBusy}
+                  className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-mono text-xs transition-colors disabled:opacity-50"
+                >
+                  Manage / Cancel Subscription
+                </button>
+              )}
               {storageMode !== 'local' && billingInfo?.plan !== 'pro' && (
                 <button
                   type="button"
@@ -684,6 +713,13 @@ export default function SettingsPage() {
                       : 'Stripe Billing Ready'}
                 </button>
               )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono text-white/60 pt-2 border-t border-white/8">
+              <div>• Free Local Vault: Unlimited notes &amp; briefs ($0)</div>
+              <div>• Free Cloud Trial: Up to 50 cloud notes</div>
+              <div>• Pro ($29/mo): Unlimited cloud + Google Calendar</div>
+              <div>• Pro ($29/mo): Automated Pre-Call Email Briefs</div>
             </div>
 
             {billingMessage && (
@@ -716,6 +752,32 @@ export default function SettingsPage() {
 
             {showLabs && (
               <div className="space-y-4 pt-3 border-t border-white/10">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Link
+                    href="/explore"
+                    className="p-3.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/25 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">3D Memory Map</div>
+                    <div className="text-[11px] text-white/55 mt-1">Interactive 3D graph explorer</div>
+                  </Link>
+
+                  <Link
+                    href="/today"
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">Daily Brief (/today)</div>
+                    <div className="text-[11px] text-white/55 mt-1">Upcoming plans &amp; echoes</div>
+                  </Link>
+
+                  <Link
+                    href="/browse"
+                    className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors flex flex-col justify-between"
+                  >
+                    <div className="text-sm font-medium text-white">Browse Entities</div>
+                    <div className="text-[11px] text-white/55 mt-1">Directory of people &amp; orgs</div>
+                  </Link>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Link
                     href="/neocortex"
@@ -1377,7 +1439,7 @@ export default function SettingsPage() {
                     Danger Zone · Delete Account &amp; All Data
                   </h3>
                   <p className="text-xs text-white/60 mt-1">
-                    Permanently deletes your cloud entries, entities, facts, edges, local mirrors, and authentication account. Export your JSON or Obsidian vault above first — this cannot be undone.
+                    Automatically cancels any active Stripe subscription and permanently deletes your cloud entries, entities, facts, edges, calendar tokens, local mirrors, and authentication account. Export your JSON or Obsidian vault above first — this cannot be undone.
                   </p>
                 </div>
                 <input

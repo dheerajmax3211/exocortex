@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = new Set(['/welcome', '/privacy', '/terms', '/api/keepalive', '/api/billing/webhook'])
+const PUBLIC_PATHS = new Set(['/', '/welcome', '/privacy', '/terms', '/api/keepalive', '/api/billing/webhook'])
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 
 function isLoopbackHostHeader(request: NextRequest): boolean {

@@ -323,29 +323,6 @@ function streamTextInChunks(text: string, emit: (payload: Record<string, any>) =
   }
 }
 
-async function fetchAllActiveEntriesForRecall(
-  supabase: SupabaseClient,
-  userId: string,
-  maxEntries = 5000
-): Promise<Array<{ id: string; raw_text: string; event_date: string | null; entered_at: string | null; status?: string | null }>> {
-  const pageSize = 1000;
-  const collected: Array<{ id: string; raw_text: string; event_date: string | null; entered_at: string | null; status?: string | null }> = [];
-  for (let offset = 0; offset < maxEntries; offset += pageSize) {
-    const { data, error } = await supabase
-      .from('entries')
-      .select('id, raw_text, event_date, entered_at, status')
-      .eq('user_id', userId)
-      .neq('status', 'archived')
-      .order('entered_at', { ascending: false })
-      .range(offset, offset + pageSize - 1);
-    if (error || !data || data.length === 0) break;
-    collected.push(...data);
-    if (data.length < pageSize) break;
-  }
-  // Return in chronological order while always prioritizing newest memories if > maxEntries
-  return collected.reverse();
-}
-
 export async function POST(req: Request) {
   try {
     const supabase = await createClient();
@@ -475,24 +452,20 @@ export async function POST(req: Request) {
       callNeocortexChat,
     } = await import('@/lib/server/neocortex-manager');
 
-    const [ragResult, mindState, me, fingerprint, activeEntries, allEntitiesRes, allFactsRes] = await Promise.all([
+    const {
+      fetchAllActiveEntities,
+      fetchAllActiveEntries,
+      fetchAllActiveFacts,
+    } = await import('@/lib/server/supabase-pagination');
+
+    const [ragResult, mindState, me, fingerprint, activeEntries, allEntities, allFacts] = await Promise.all([
       executeHybridGraphRAG(latestUserMessage, supabase),
       getOrRefreshMindState(supabase, user.id).catch(() => null),
       getOrCreateMeEntity(supabase, user.id),
       computeAndCacheFingerprint(supabase, user.id).catch(() => null),
-      fetchAllActiveEntriesForRecall(supabase, user.id, 5000),
-      supabase
-        .from('entities')
-        .select('id, name, type, summary, props')
-        .eq('user_id', user.id)
-        .is('deleted_at', null)
-        .limit(2000),
-      supabase
-        .from('facts')
-        .select('id, entity_id, key, value, valid_from, entry_id')
-        .eq('user_id', user.id)
-        .is('invalidated_at', null)
-        .limit(4000),
+      fetchAllActiveEntries(supabase, user.id, 10000),
+      fetchAllActiveEntities(supabase, user.id, 10000),
+      fetchAllActiveFacts(supabase, user.id, 15000),
     ]);
 
     const userName = me?.name || 'User';
@@ -502,8 +475,8 @@ export async function POST(req: Request) {
       ? solveQuerySymbolically({
           query: latestUserMessage,
           entries: activeEntries,
-          entities: allEntitiesRes.data || [],
-          facts: allFactsRes.data || [],
+          entities: allEntities,
+          facts: allFacts,
           userName,
           speakAsMe: speak_as_me,
         })
