@@ -1,3 +1,4 @@
+import { withDb } from '@/lib/server/one-memory';
 import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -228,7 +229,16 @@ export async function POST(req: Request) {
         for (const op of deltas) {
           if (!op?.id || !op?.table || !op?.payload) continue;
           try {
-            if (op.table === 'entries') {
+            if (op.action === 'delete') {
+              if (!['entries', 'entities', 'edges', 'facts'].includes(op.table)) continue;
+              const rawId = op.payload.id || op.recordId;
+              const goneId = op.table === 'entities' ? resolveEntityUuid(rawId) : toStableUuid(rawId, user.id);
+              if (goneId && goneId !== cloudMe?.id) {
+                await withDb(supabase).removeSynced(op.table, goneId, user.id);
+                if (op.table === 'entries') await store.deleteEntry(goneId);
+              }
+              syncedIds.push(op.id);
+            } else if (op.table === 'entries') {
               const stableId = toStableUuid(op.payload.id || op.recordId || op.id, user.id)!;
               const row = {
                 id: stableId,

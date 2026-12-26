@@ -1,3 +1,4 @@
+import { nowIn } from '@/lib/their-time';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { authorizeCronRequest } from '@/lib/server/cron-auth';
@@ -97,10 +98,10 @@ export async function GET(req: Request) {
     const layout = layoutRes.data || [];
 
     const dateStr = new Date().toISOString().split('T')[0];
-    const timestamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+    const timestamp = nowIn('UTC');
 
     const summaryMd = `# Virtual Brain Weekly Backup — ${dateStr}\n\n` +
-      `**Backup Created:** ${timestamp} (IST)\n\n` +
+      `**Backup Created:** ${timestamp} (UTC)\n\n` +
       `## Summary\n` +
       `- Entries: ${entries.length}\n` +
       `- Entities: ${entities.length}\n` +

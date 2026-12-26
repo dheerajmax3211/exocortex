@@ -73,7 +73,7 @@ export function verifyResponseAgainstEvidence(params: {
 
   // 2. Check every number attached to a concrete unit (kg, days, km, cm, %, ₹, $, LPA, hours)
   const unitQuantityRe =
-    /(?:(₹|\$)\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(lpa|lakhs?|l|k|cr)?|\b(\d+(?:,\d+)*(?:\.\d+)?)\s*(kg|kgs|lbs|cm|km|kms|miles|days?|hours?|hrs?|lpa|lakhs?|%))\b/gi;
+    /(?:([$£€₹])\s*(\d+(?:,\d+)*(?:\.\d+)?)\s*(lpa|lakhs?|l|k|cr)?|\b(\d+(?:,\d+)*(?:\.\d+)?)\s*(kg|kgs|lbs|cm|km|kms|miles|days?|hours?|hrs?|lpa|lakhs?|%))\b/gi;
 
   for (const m of trimmed.matchAll(unitQuantityRe)) {
     const rawNum = (m[2] || m[4] || '').replace(/,/g, '');

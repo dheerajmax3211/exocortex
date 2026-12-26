@@ -1,0 +1,5 @@
+all-MiniLM-L6-v2, by the sentence-transformers authors, converted to ONNX by Xenova. Apache License 2.0.
+https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2
+
+ONNX Runtime Web (ort-wasm-simd.wasm), Copyright (c) Microsoft Corporation. MIT License.
+https://github.com/microsoft/onnxruntime

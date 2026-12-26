@@ -1,82 +1,53 @@
-# Exocortex — Production Launch & First-10-Customers Playbook
+# Launch plan
 
-> **Goal:** Go from working repository to **10 paying solo executive coaches / fractional executives / independent consultants at \$29–\$49/month** in 21 days — before writing another speculative feature.
+**The product:** we get old, but our memories should not. Exocortex remembers everything you
+write or say, finds it again the way a person does, and slowly learns to answer as you would.
 
----
+## Who pays, and why they come back
+- **First buyers:** people in the US, UK, Canada, Australia and Europe who already pay to keep a life
+  story (StoryWorth, Remento) or a private diary (Day One). This is a judgement, not yet proven.
+- **What they pay for:** the paid plan, $39 a year (`src/lib/price.ts`).
+- **Why they return:** one small question a day on the You page, with a guess sealed before they
+  answer, and old memories that come back when something reminds the app of them.
+- **What is different:** it shows how often its guesses about you are right, beside luck. It is
+  worked out on the device. We found no diary or life-story product that shows this.
 
-## Phase A · 10-Minute Production Deployment Checklist
+## The money, worked out
+Goal: $40,000 to $60,000 a year. $39 less a 15% store fee is about $33.
 
-### 1. Apply Database Migrations on Live Supabase (REQUIRED BEFORE ANY EXTERNAL USER)
-Open **Supabase Dashboard → SQL Editor** and execute in exact order:
-1. [`supabase/migrations/028_close_cross_account_access.sql`](supabase/migrations/028_close_cross_account_access.sql) — converts RPCs to `SECURITY INVOKER`, revokes `anon` execute, enables RLS on `entity_state_ledger`.
-2. [`supabase/migrations/029_commercial_billing_and_calendar.sql`](supabase/migrations/029_commercial_billing_and_calendar.sql) — creates RLS-locked `user_subscriptions`, `calendar_connections`, and `calendar_events`.
+| | $40,000 | $60,000 |
+|---|---|---|
+| People paying | about 1,210 | about 1,810 |
+| Downloads needed if 2.1% pay (reported middle result for free apps) | about 57,000 | about 86,000 |
+| Downloads needed if 10.7% pay (reported middle result when payment comes first) | about 11,000 | about 17,000 |
 
-Verify Migration 028 closed anonymous access (must return `401` or `42501`, **NOT** `200 []`):
+**Verdict: worth building only if** people are asked to pay early (a free trial, then the yearly
+price) or something else brings in tens of thousands of downloads. Free for ever, with syncing as
+the only reason to pay, is unlikely to reach the goal. Nobody has paid yet, so all of this is a plan.
+
+## Before the first stranger uses it
+1. Run `supabase/migrations/028_close_cross_account_access.sql`, then `029_commercial_billing_and_calendar.sql`,
+   in the Supabase SQL editor. Until 028 is run, one account can reach another account's memories.
+2. Check that it closed. This must answer 401 or 42501, never 200:
 ```bash
-curl -i -X POST "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/rpc/search_entities" \
-  -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" \
-  -H "Authorization: Bearer $NEXT_PUBLIC_SUPABASE_ANON_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"p_query":"test","p_user_id":"00000000-0000-0000-0000-000000000000"}'
+curl -i -X POST "$NEXT_PUBLIC_SUPABASE_URL/rest/v1/rpc/search_entities" -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" -H "Authorization: Bearer $NEXT_PUBLIC_SUPABASE_ANON_KEY" -H "Content-Type: application/json" -d '{"p_query":"test","p_user_id":"00000000-0000-0000-0000-000000000000"}'
 ```
+3. Host the website and fill in the settings listed in `.env.example`.
+4. Sign-in: switch on Apple, Google and phone in Supabase (Authentication, Providers), then set
+   `NEXT_PUBLIC_SIGN_IN_WAYS=apple,google,phone`. Buttons appear only for the ways listed there.
+5. Payments on the website: a yearly $39 price in `STRIPE_PRO_PRICE_ID`, with the webhook at
+   `/api/billing/webhook`. Stripe takes new accounts from India by invitation only; if the business
+   is registered there, choose a seller of record instead.
+6. Payments in the phone apps are not built. The stores require their own payment system for this.
+7. Apple and Google developer accounts, a support address, and a try on a real iPhone and Android phone.
 
-### 2. Configure Vercel Production Environment Variables
-Deploy the repo to Vercel (`vercel.json` automatically registers the 15-minute `/api/cron/pre-call-digest` cron and daily `/api/keepalive` cron) and configure:
+## The first 30 people
+1. Give it to 30 people who are not friends. Ask them to answer one question a day for 30 days.
+2. Watch two numbers: how many still answer on day 30, and whether the guesses beat luck for them.
+   So far the guesses have been measured only on invented people.
+3. Go on if at least 10 of the 30 still answer on day 30 and at least 5 pay. Otherwise ask why
+   before building more.
 
-| Variable | Purpose | Required for Launch? |
-| :--- | :--- | :---: |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | Yes |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public anon key | Yes |
-| `SUPABASE_SERVICE_ROLE_KEY` | Admin client for webhooks, cron & account deletion | Yes |
-| `NEXT_PUBLIC_APP_URL` | Production origin (e.g. `https://exocortex.yourdomain.com`) | Yes |
-| `CRON_SECRET` | Long random secret authenticating Vercel Cron routes | Yes |
-| `STRIPE_SECRET_KEY` | Stripe live secret key (`sk_live_...`) | Yes (for \$29/mo Pro) |
-| `STRIPE_PRO_PRICE_ID` | Stripe recurring Price ID (`price_...`) | Yes (for \$29/mo Pro) |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret (`whsec_...`) pointing to `/api/billing/webhook` | Yes (for \$29/mo Pro) |
-| `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` | Google Cloud OAuth 2.0 Web Client (`calendar.readonly` + `userinfo.email`, redirect URI `/api/calendar/callback`) | Recommended (Pro) |
-| `RESEND_API_KEY` & `EMAIL_FROM` | Automated 15-min pre-call email brief delivery | Recommended (Pro) |
-| `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Optional LLM for enhanced note structuring & `/ask` prose | Optional |
-| `BACKUP_OWNER_USER_ID` | Leave **blank** on multi-tenant deployments | Single-owner only |
-
-### 3. Configure Stripe Webhook & Billing Portal
-1. In Stripe Dashboard → **Developers → Webhooks**, add endpoint `https://<your-domain>/api/billing/webhook` subscribing to:
-   - `checkout.session.completed`
-   - `customer.subscription.updated`
-   - `customer.subscription.deleted`
-   - `invoice.payment_failed`
-2. In Stripe Dashboard → **Settings → Billing → Customer portal**, activate the self-serve portal so **Manage / Cancel Subscription** in `/settings` works immediately.
-
----
-
-## Phase B · 14-Day Customer Validation Sprint (Target: 50 DMs → 10 Live Trials → 5–10 Paid)
-
-### Ideal First Buyer Profile
-- **Who:** Solo executive coaches, fractional CFOs/CTOs/CMOs, and independent executive recruiters managing **8–30 recurring client relationships** per month.
-- **Why they care:** Their clients refuse recording bots (Otter, Fireflies, Fathom) on sensitive executive or M&A/hiring calls, yet showing up forgetting last call's ARR/burn/promise destroys credibility.
-
-### 50-DM LinkedIn Outreach Script (Plain, Zero Hype)
-> Hey [First Name] — quick question since you advise founders 1-on-1.
->
-> A lot of executive coaches I talk to won't bring Fireflies/Otter bots onto confidential client calls, so before every session they end up digging through scattered Notion/Apple Notes trying to remember exact numbers and promises from 3 weeks ago.
->
-> I built a small zero-bot tool where you dump a 60-second voice note right after hanging up, and 15 minutes before your next call it sends you a 1-page brief: *Last Discussed, Open Promises, What Changed*, with every line linked straight to your original note.
->
-> Want a free link to try it on 2 client calls this week and tell me where it breaks?
-
-### 15-Minute Live Zoom Onboarding Checklist
-1. Have them open `https://<your-domain>/` (they land directly on the Exocortex welcome page).
-2. Let them start in **Local Vault (Zero Account)** OR sign in with magic link.
-3. Have them click **`+ New Client`** for 1 real upcoming client and dictate/type one 60-second memory of their last call.
-4. **Watch silently** where they hesitate, what phrasing failed to parse, or what button they look for. Write down every friction point — do not explain away flaws.
-5. Follow up 5 days later: *"Did you open your brief before your next call with [Client]?"*
-6. After 2 real calls, send the Stripe Pro upgrade link inside `/settings` (\$29/month).
-
----
-
-## Phase C · Honest Week-3 Decision Gate
-
-| Week-3 Outcome | Decision |
-| :--- | :--- |
-| **≥ 5 strangers pay \$29+/mo AND open `/brief` before ≥ 2 calls/week** | **Scale:** Add Outlook/Microsoft 365 Calendar, mobile PWA push alerts, Notion/HubSpot sync, and raise Pro to \$49–\$79/mo (1,055–1,700 paying users = \$1M ARR). |
-| **Users love the problem, hate capture friction** | **Tighten the loop:** Add WhatsApp / iOS Shortcut / forward-by-email note capture directly into client threads. |
-| **< 2 of 50 target coaches care enough to try it twice** | **Pivot the wedge cleanly** (e.g., boutique recruiting pipelines, wealth advisors, or patient-prep clinics) before spending another quarter writing code. |
+## What may be said, and what may not
+- Yes: "It remembers everything you tell it." "It learns to guess what you would say, and shows how often it is right."
+- No: that it is alive, conscious, a second you, or a treatment for memory loss.

@@ -1,8 +1,9 @@
 'use client';
 
+import { sayError } from '@/lib/say-error';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import Navigation from '@/components/ui/Navigation';
+import ToolPage from '@/components/calm/ToolPage';
 import WebClipperCard from '@/components/import/WebClipperCard';
 import Link from 'next/link';
 import { importMarkdownNotes } from '@/lib/import-markdown';
@@ -76,11 +77,11 @@ export default function ImportPage() {
       if (data.success) {
         setIcsResult(data.message);
       } else {
-        alert(data.error || 'Calendar import failed.');
+        alert(sayError(data.error, 'The calendar could not be read.'));
       }
     } catch (err) {
       console.error(err);
-      alert('Calendar import failed.');
+      alert('The calendar could not be read.');
     } finally {
       setIsCommitting(false);
     }
@@ -149,7 +150,7 @@ export default function ImportPage() {
       setPreview(data);
     } catch (e) {
       console.error('Preview error:', e);
-      alert('Failed to preview items.');
+      alert('The list could not be checked. Try again.');
     } finally {
       setLoading(false);
     }
@@ -166,31 +167,22 @@ export default function ImportPage() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(data.message || `Successfully committed ${data.count} items!`);
+        alert(data.message || `${data.count} are kept.`);
         router.push('/');
       } else {
-        alert(data.error || 'Failed to commit items.');
+        alert(sayError(data.error, 'They were not kept. Try again.'));
       }
     } catch (e) {
       console.error(e);
-      alert('Commit failed');
+      alert('They were not kept. Try again.');
     } finally {
       setIsCommitting(false);
     }
   };
 
   return (
-    <main className="min-h-screen bg-[#0a0a0f] text-white p-4 sm:p-6 pb-28">
-      <div className="max-w-2xl mx-auto w-full space-y-6">
-        <div className="flex items-center justify-between">
-          <Link href="/settings" className="text-xs font-mono text-white/60 hover:text-white transition-colors">
-            &larr; Back to Settings
-          </Link>
-          <span className="text-[11px] font-mono text-indigo-400 bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20">
-            Bulk Memory Ingestion
-          </span>
-        </div>
-
+    <ToolPage title="Notes, lists and web pages" about="Bring in things you have already written down somewhere else.">
+      <div className="space-y-12">
         <WebClipperCard
           initialUrl={clipParams.initialUrl}
           initialTitle={clipParams.initialTitle}
@@ -198,39 +190,39 @@ export default function ImportPage() {
           autoClip={clipParams.autoClip}
         />
 
-        <div className="bg-[#12121c] border border-white/10 p-6 rounded-2xl shadow-xl space-y-6">
+        <div className="space-y-6">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div>
-              <h1 className="text-2xl font-serif font-bold text-white">Bulk Import</h1>
-              <p className="text-xs text-white/50 mt-1">
+              <h2 className="font-serif text-3xl">Files and lists</h2>
+              <p className="text-sm text-soft mt-1">
                 {mode === 'list'
-                  ? 'Paste a list of movies, restaurants, or books to ingest them into your consumed memory set.'
+                  ? 'Films you have seen, books you have read, places you have eaten.'
                   : mode === 'markdown'
-                    ? 'Import Obsidian or Markdown (.md) notes with [[wikilinks]], #tags, and YAML frontmatter.'
-                    : 'Import Google or Apple Calendar (.ics) events onto your 4D timeline and brain.'}
+                    ? 'Notes saved as .md files, from Obsidian or anywhere else.'
+                    : 'Events from Google or Apple Calendar, saved as an .ics file.'}
               </p>
             </div>
-            <div className="flex bg-black/40 border border-white/10 rounded-xl p-1 text-xs font-mono">
+            <div className="flex bg-paper border border-ink/20 rounded-xl p-1 text-sm">
               <button
                 type="button"
                 onClick={() => setMode('list')}
-                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'list' ? 'bg-indigo-600 text-white' : 'text-white/60 hover:text-white'}`}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'list' ? 'bg-accent text-paper' : 'text-soft hover:text-ink'}`}
               >
-                Lists / CSV
+                A list
               </button>
               <button
                 type="button"
                 onClick={() => setMode('markdown')}
-                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'markdown' ? 'bg-cyan-600 text-white' : 'text-white/60 hover:text-white'}`}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'markdown' ? 'bg-accent text-paper' : 'text-soft hover:text-ink'}`}
               >
-                Obsidian / .md Vault
+                Notes
               </button>
               <button
                 type="button"
                 onClick={() => setMode('ics')}
-                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'ics' ? 'bg-amber-600 text-white' : 'text-white/60 hover:text-white'}`}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${mode === 'ics' ? 'bg-warn text-paper' : 'text-soft hover:text-ink'}`}
               >
-                Calendar (.ics)
+                Calendar
               </button>
             </div>
           </div>
@@ -238,23 +230,23 @@ export default function ImportPage() {
           {mode === 'ics' ? (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-mono uppercase text-white/60 mb-2">
-                  Select Calendar Export (.ics)
+                <label className="block text-sm text-soft mb-2">
+                  Your calendar file
                 </label>
                 <input
                   type="file"
                   accept=".ics"
                   onChange={handleIcsFile}
-                  className="w-full bg-white/5 border border-white/10 p-3 rounded-xl text-xs text-white/70 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:bg-amber-600/30 file:text-amber-200 hover:file:bg-amber-600/50 cursor-pointer"
+                  className="w-full bg-field border border-ink/20 p-3 rounded-xl text-sm text-ink file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-warn/30 file:text-warn hover:file:bg-warn/50 cursor-pointer"
                 />
               </div>
               {icsFilename && (
-                <div className="bg-white/5 border border-white/10 p-3 rounded-xl text-xs font-mono text-amber-300">
-                  Ready to import: {icsFilename}
+                <div className="bg-field border border-ink/20 p-3 rounded-xl text-sm text-warn">
+                  Ready: {icsFilename}
                 </div>
               )}
               {icsResult && (
-                <div className="bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 p-3 rounded-xl text-xs font-mono">
+                <div className="bg-good/15 border border-good/30 text-good p-3 rounded-xl text-sm">
                   {icsResult}
                 </div>
               )}
@@ -262,32 +254,32 @@ export default function ImportPage() {
                 type="button"
                 onClick={handleIcsImport}
                 disabled={isCommitting || !icsText.trim()}
-                className="w-full bg-amber-600 hover:bg-amber-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+                className="w-full bg-warn hover:bg-warn text-paper py-3 rounded-xl font-medium text-base transition-colors disabled:opacity-50"
               >
-                {isCommitting ? 'Importing Calendar Events...' : 'Import Calendar Events to 4D Brain'}
+                {isCommitting ? 'Bringing them in' : 'Bring in the events'}
               </button>
             </div>
           ) : mode === 'markdown' ? (
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-mono uppercase text-white/60 mb-2">
-                  Select Markdown (.md) Notes
+                <label className="block text-sm text-soft mb-2">
+                  Your notes
                 </label>
                 <input
                   type="file"
                   accept=".md"
                   multiple
                   onChange={handleMarkdownFiles}
-                  className="w-full bg-white/5 border border-white/10 p-3 rounded-xl text-xs text-white/70 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:bg-cyan-600/30 file:text-cyan-200 hover:file:bg-cyan-600/50 cursor-pointer"
+                  className="w-full bg-field border border-ink/20 p-3 rounded-xl text-sm text-ink file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-accent/30 file:text-accent hover:file:bg-accent/50 cursor-pointer"
                 />
               </div>
 
               {mdNotes.length > 0 && (
-                <div className="bg-white/5 border border-white/10 p-4 rounded-xl space-y-2">
-                  <div className="text-xs font-mono text-cyan-300">
-                    {mdNotes.length} Markdown file{mdNotes.length === 1 ? '' : 's'} ready to import:
+                <div className="bg-field border border-ink/20 p-4 rounded-xl space-y-2">
+                  <div className="text-sm text-accent">
+                    {mdNotes.length} {mdNotes.length === 1 ? 'note is' : 'notes are'} ready
                   </div>
-                  <div className="max-h-36 overflow-y-auto space-y-1 text-xs font-mono text-white/70">
+                  <div className="max-h-36 overflow-y-auto space-y-1 text-sm text-ink">
                     {mdNotes.map((n, i) => (
                       <div key={i} className="truncate">• {n.filename}</div>
                     ))}
@@ -298,9 +290,9 @@ export default function ImportPage() {
               {mdResult && (
                 <div
                   role="status"
-                  className={`border p-3 rounded-xl text-xs font-mono ${mdResult.ok
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                    : 'bg-amber-500/15 border-amber-500/30 text-amber-300'}`}
+                  className={`border p-3 rounded-xl text-sm ${mdResult.ok
+                    ? 'bg-good/15 border-good/30 text-good'
+                    : 'bg-warn/15 border-warn/30 text-warn'}`}
                 >
                   {mdResult.text}
                 </div>
@@ -310,23 +302,23 @@ export default function ImportPage() {
                 type="button"
                 onClick={handleMarkdownImport}
                 disabled={isCommitting || mdNotes.length === 0}
-                className="w-full bg-cyan-600 hover:bg-cyan-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+                className="w-full bg-accent hover:bg-accent text-paper py-3 rounded-xl font-medium text-base transition-colors disabled:opacity-50"
               >
-                {isCommitting ? `Importing${mdProgress ? ` ${mdProgress}` : ''}...` : `Import ${mdNotes.length} Notes & [[Wikilinks]]`}
+                {isCommitting ? `Bringing them in${mdProgress ? ` ${mdProgress}` : ''}` : 'Bring in the notes'}
               </button>
             </div>
           ) : (
             <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-mono uppercase text-white/60 mb-2">Category Type</label>
+              <label className="block text-sm text-soft mb-2">What is in the list?</label>
               <select 
-                className="w-full bg-white/5 border border-white/10 p-2.5 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full bg-field border border-ink/20 p-2.5 rounded-xl text-base text-ink focus:outline-none focus:border-accent"
                 value={entityType}
                 onChange={e => setEntityType(e.target.value)}
               >
-                <option value="movie">Movies</option>
-                <option value="show">TV Shows</option>
+                <option value="movie">Films</option>
+                <option value="show">TV shows</option>
                 <option value="restaurant">Restaurants</option>
                 <option value="book">Books</option>
                 <option value="dish">Dishes</option>
@@ -334,22 +326,22 @@ export default function ImportPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-mono uppercase text-white/60 mb-2">Upload CSV / Text</label>
+              <label className="block text-sm text-soft mb-2">Choose a file</label>
               <input 
                 type="file" 
                 accept=".csv,.txt"
                 onChange={handleFileUpload}
-                className="w-full bg-white/5 border border-white/10 p-2 rounded-xl text-xs text-white/70 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-xs file:bg-white/10 file:text-white"
+                className="w-full bg-field border border-ink/20 p-2 rounded-xl text-sm text-ink file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:text-sm file:bg-ink/10 file:text-ink"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-mono uppercase text-white/60 mb-2">
-              Paste Items (one per line, optional: <code className="text-indigo-400">Title | Rating /10 | Year</code>)
+            <label className="block text-sm text-soft mb-2">
+              Or type them, one on each line. You can add a score out of 10 and a year.
             </label>
             <textarea 
-              className="w-full h-44 bg-white/5 border border-white/10 p-3.5 rounded-xl font-mono text-xs text-white placeholder-white/30 focus:outline-none focus:border-indigo-500 resize-none leading-relaxed"
+              className="w-full h-44 bg-field border border-ink/20 p-3.5 rounded-xl text-sm text-ink placeholder:text-soft focus:outline-none focus:border-accent resize-none leading-relaxed"
               value={inputText}
               onChange={e => setInputText(e.target.value)}
               placeholder={"Inception | 9 | 2010\nThe Godfather | 10 | 1972\nInterstellar | 9 | 2014"}
@@ -359,41 +351,41 @@ export default function ImportPage() {
           <button 
             onClick={handleProcess}
             disabled={loading || !inputText.trim()}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+            className="w-full bg-accent hover:bg-accent text-paper py-3 rounded-xl font-medium text-base transition-colors disabled:opacity-50"
           >
-            {loading ? 'Normalizing & Checking for Duplicates...' : 'Preview Import & Deduplicate'}
+            {loading ? 'Checking the list' : 'Check the list'}
           </button>
 
           {preview && (
-            <div className="bg-white/5 border border-white/10 p-5 rounded-xl space-y-4 animate-in fade-in">
-              <div className="flex justify-between items-center border-b border-white/10 pb-3">
-                <h3 className="font-serif font-bold text-lg text-white">Import Diff Summary</h3>
-                <span className="text-xs font-mono text-white/50">{preview.total || (preview.new.length + preview.duplicates.length)} parsed</span>
+            <div className="bg-field border border-ink/20 p-5 rounded-xl space-y-4 animate-in fade-in">
+              <div className="flex justify-between items-center border-b border-ink/20 pb-3">
+                <h3 className="font-serif text-2xl text-ink">What will be added</h3>
+                <span className="text-sm text-soft">{preview.total || (preview.new.length + preview.duplicates.length)} in the list</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="bg-emerald-500/10 border border-emerald-500/20 p-4 rounded-xl">
+                <div className="bg-good/10 border border-good/20 p-4 rounded-xl">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs font-mono uppercase text-emerald-400 font-semibold">New to Add</span>
-                    <span className="text-xs font-bold text-emerald-400">{preview.new.length}</span>
+                    <span className="text-sm text-good font-semibold">New</span>
+                    <span className="text-sm font-bold text-good">{preview.new.length}</span>
                   </div>
                   <div className="max-h-48 overflow-y-auto space-y-1">
                     {preview.new.map((i, idx) => (
-                      <div key={idx} className="text-xs text-white/80 font-mono truncate">
-                        • {i.normalized_title || i.title} {i.year ? `(${i.year})` : ''} {i.rating_10 ? `[★ ${i.rating_10}/10]` : ''}
+                      <div key={idx} className="text-sm text-ink truncate">
+                        • {i.normalized_title || i.title} {i.year ? `(${i.year})` : ''} {i.rating_10 ? `${i.rating_10} out of 10` : ''}
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="bg-amber-500/10 border border-amber-500/20 p-4 rounded-xl">
+                <div className="bg-warn/10 border border-warn/20 p-4 rounded-xl">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs font-mono uppercase text-amber-400 font-semibold">Already in Brain</span>
-                    <span className="text-xs font-bold text-amber-400">{preview.duplicates.length}</span>
+                    <span className="text-sm text-warn font-semibold">Already here</span>
+                    <span className="text-sm font-bold text-warn">{preview.duplicates.length}</span>
                   </div>
                   <div className="max-h-48 overflow-y-auto space-y-1">
                     {preview.duplicates.map((i, idx) => (
-                      <div key={idx} className="text-xs text-white/60 font-mono truncate">
+                      <div key={idx} className="text-sm text-soft truncate">
                         • {i.normalized_title || i.title}
                       </div>
                     ))}
@@ -404,9 +396,9 @@ export default function ImportPage() {
               <button 
                 onClick={handleCommit}
                 disabled={isCommitting || preview.new.length === 0}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl font-medium text-sm transition-colors disabled:opacity-50"
+                className="w-full bg-good hover:bg-good text-paper py-3 rounded-xl font-medium text-base transition-colors disabled:opacity-50"
               >
-                {isCommitting ? 'Committing to Brain...' : `Commit ${preview.new.length} New Entities to Memory`}
+                {isCommitting ? 'Keeping them' : `Keep ${preview.new.length}`}
               </button>
             </div>
           )}
@@ -414,8 +406,6 @@ export default function ImportPage() {
           )}
         </div>
       </div>
-
-      <Navigation />
-    </main>
+    </ToolPage>
   );
 }

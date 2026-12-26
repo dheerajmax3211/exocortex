@@ -1,3 +1,4 @@
+import { theirZone } from '@/lib/server/their-zone';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { chatJSON, chatStream } from './llm';
 import { z } from 'zod';
@@ -197,7 +198,7 @@ Example: "Would I like eating at Nagarjuna?" -> target_title: "Nagarjuna", entit
       const sentiment = existingMatch.props?.sentiment ?? edges.find((e: any) => e.props?.sentiment)?.props?.sentiment;
       const quote = existingMatch.props?.quote || edges.find((e: any) => e.props?.quote)?.props?.quote || existingMatch.summary;
       const date = ratingEdge?.occurred_on || existingMatch.created_at;
-      const formattedDate = date ? new Date(date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'short', day: 'numeric' }) : 'in the past';
+      const formattedDate = date ? new Date(date).toLocaleDateString('en-GB', { timeZone: await theirZone(), year: 'numeric', month: 'short', day: 'numeric' }) : 'in the past';
 
       const citations = date ? [formattedDate] : [];
 

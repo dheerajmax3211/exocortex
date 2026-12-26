@@ -107,7 +107,7 @@ export async function POST(req: Request) {
       const category =
         body?.category === 'client' || body?.category === 'work' || body?.category === 'personal'
           ? body.category
-          : 'client';
+          : 'personal';
       if (name.length < 2) {
         return NextResponse.json({ error: 'Name must be at least 2 characters.' }, { status: 400 });
       }
@@ -343,7 +343,7 @@ export async function POST(req: Request) {
           raw_text: rawText,
           event_date: eventDate,
           entered_at: new Date().toISOString(),
-          source: 'call_note',
+          source: body?.source === 'typed' ? 'typed' : 'call_note',
           status: 'committed',
         })
         .select('id')

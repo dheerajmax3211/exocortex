@@ -110,7 +110,7 @@ const DOMAIN_RULES: Array<{ domain: string; lobe: BrainLobeId; pattern: RegExp }
     domain: 'Career & Projects',
     lobe: 'frontal',
     pattern:
-      /\b(startup|career|job|resume|interview|promotion|salary|founder|side project|launch|product|users|revenue|investor|quit|resign|portfolio|freelance|saas|github|open source|architecture|roadmap|money|savings|invest|investing|sip|mutual fund|trading|budget|finance|debt|estate|platform|memory graph|virtual brain|exocortex|transunion)\b/gi,
+      /\b(startup|career|job|resume|interview|promotion|salary|founder|side project|launch|product|users|revenue|investor|quit|resign|portfolio|freelance|saas|github|open source|architecture|roadmap|money|savings|invest|investing|sip|mutual fund|trading|budget|finance|debt|estate|platform|memory graph|virtual brain|exocortex)\b/gi,
   },
   {
     domain: 'Relationships & Social',
@@ -586,7 +586,7 @@ function extractCleanEntities(
     addEntity(m[1], 'person', `Mentioned in conversation "${title}"`, 'Relationships & Social');
   }
 
-  // 2. Contextual place extraction ("trip to Ooty", "moving to Bangalore", "visiting Kyoto")
+  // 2. Contextual place extraction ("trip to Ooty", "moving to Bristol", "visiting Kyoto")
   const placeMatches = cleanUserText.matchAll(
     /\b(?:trip to|traveling to|travelling to|visiting|visited|moving to|relocating to|living in|staying in|flight to|back from)\s+([A-Z][a-z]{2,20}(?:\s+[A-Z][a-z]{2,20})?)\b/g
   );
@@ -937,8 +937,8 @@ export function createSampleChatGptExport(): any[] {
   };
 
   return [
-    mkConv('sample-1', 'Thinking about moving to Bangalore for my startup', '2024-03-14T10:00:00Z', [
-      "I've been thinking non-stop about relocating to Bangalore this summer. My current job feels safe, but I feel like I'm shrinking every month.",
+    mkConv('sample-1', 'Thinking about moving to Bristol for my startup', '2024-03-14T10:00:00Z', [
+      "I've been thinking non-stop about relocating to Bristol this summer. My current job feels safe, but I feel like I'm shrinking every month.",
       'I talked to Rahul last night over coffee and he convinced me that being around other founders matters more than comfort right now.',
       'My goal is to save 6 months of runway first so I can take this leap without panicking about rent.',
     ]),

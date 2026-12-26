@@ -136,22 +136,22 @@ class WebGLErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBounda
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return {
       hasError: true,
-      message: error?.message || 'Unable to initialize 3D WebGL Neural Canvas.',
+      message: error?.message || 'Your browser could not draw it.',
     };
   }
 
   render() {
     if (this.state.hasError) {
       return (
-        <div className="fixed inset-0 flex items-center justify-center bg-[#030308] p-6 z-30">
-          <div className="max-w-md w-full rounded-2xl bg-black/75 backdrop-blur-2xl border border-rose-500/30 p-6 text-center shadow-[0_20px_60px_rgba(0,0,0,0.7)]">
-            <div className="w-11 h-11 mx-auto mb-3 rounded-full bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-300 text-lg">
+        <div className="fixed inset-0 flex items-center justify-center bg-field p-6 z-30">
+          <div className="max-w-md w-full rounded-2xl bg-paper/75 border border-bad/30 p-6 text-center">
+            <div className="w-11 h-11 mx-auto mb-3 rounded-full bg-bad/15 border border-bad/35 flex items-center justify-center text-bad text-lg">
               !
             </div>
-            <h2 className="text-base font-semibold text-white mb-1.5">
-              3D WebGL Brain Renderer Interrupted
+            <h2 className="text-base font-semibold text-ink mb-1.5">
+              The map stopped
             </h2>
-            <p className="text-xs text-white/60 mb-4 leading-relaxed">
+            <p className="text-xs text-soft mb-4 leading-relaxed">
               {this.state.message}
             </p>
             <button
@@ -160,9 +160,9 @@ class WebGLErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBounda
                 this.setState({ hasError: false, message: '' });
                 this.props.onRetry?.();
               }}
-              className="px-4 py-2 rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-mono tracking-wider transition-all"
+              className="px-4 py-2 rounded-lg bg-accent/20 hover:bg-accent/30 border border-accent/40 text-accent text-xs transition-all"
             >
-              RETRY RENDERER
+              Try again
             </button>
           </div>
         </div>
@@ -180,7 +180,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   dish: '#fb923c',       // Sunset Coral / Taste
   movie: '#c084fc',      // Luminous Violet / Cinema
   show: '#a855f7',       // Electric Violet / Media
-  book: '#38bdf8',       // Cyber Azure / Literature
+  book: '#ffd56b',       // Cyber Azure / Literature
   event: '#facc15',      // Solar Topaz / Occasion
   period: '#e879f9',     // Orchid Mist / Era
   school: '#2dd4bf',     // Seafoam Teal / Education
@@ -234,9 +234,9 @@ function getLinkHash(link: any, index = 0): number {
 }
 
 const SPARK_PALETTE = [
-  '#00f0ff', // Cyber Cyan
-  '#38bdf8', // Sky Azure
-  '#818cf8', // Celestial Indigo
+  '#ffc53d', // Cyber Cyan
+  '#ffd56b', // Sky Azure
+  '#c9b3ff', // Celestial Indigo
   '#c084fc', // Nebula Violet
   '#34d399', // Bio-Emerald
   '#ffffff', // Diamond White
@@ -1017,9 +1017,9 @@ export default function ExploreCanvas({
         label.fontSize = 84;
         label.fontWeight = '700';
         label.strokeWidth = 1.6;
-        label.strokeColor = 'rgba(3, 3, 8, 0.9)';
-        label.fontFace = 'JetBrains Mono, -apple-system, system-ui, sans-serif';
-        label.backgroundColor = 'rgba(3, 3, 12, 0.35)';
+        label.strokeColor = 'rgba(16, 23, 79, 0.9)';
+        label.fontFace = 'Atkinson Hyperlegible Next, system-ui, sans-serif';
+        label.backgroundColor = 'rgba(16, 23, 79, 0.45)';
         label.borderRadius = 4;
         label.padding = [1.2, 2.6];
         label.position.set(lobe.labelAnchor.x, lobe.labelAnchor.y, lobe.labelAnchor.z);
@@ -1043,11 +1043,11 @@ export default function ExploreCanvas({
       lightGroup.name = 'ambient-cosmic-lighting';
       lightGroup.add(new THREE.AmbientLight(0xffffff, 0.9));
 
-      const dirLight = new THREE.DirectionalLight(0x38bdf8, 1.4);
+      const dirLight = new THREE.DirectionalLight(0xffd56b, 1.4);
       dirLight.position.set(150, 200, 100);
       lightGroup.add(dirLight);
 
-      const rimLight = new THREE.DirectionalLight(0x818cf8, 1.0);
+      const rimLight = new THREE.DirectionalLight(0xc9b3ff, 1.0);
       rimLight.position.set(-150, -150, -100);
       lightGroup.add(rimLight);
 
@@ -1851,7 +1851,7 @@ export default function ExploreCanvas({
       const isDomainHub = role === 'hub';
       const isCategory = role === 'category';
       const lobeId: BrainLobeId = node.lobeId ?? 'frontal';
-      const lobeColor = BRAIN_LOBES[lobeId]?.color ?? '#38bdf8';
+      const lobeColor = BRAIN_LOBES[lobeId]?.color ?? '#ffd56b';
 
       const isFocusActive = Boolean(activeFocusNode);
       const isThisActiveNode = activeFocusNode?.id === node.id;
@@ -1993,9 +1993,9 @@ export default function ExploreCanvas({
       const coreMat = new THREE.MeshStandardMaterial({
         color: isUser ? '#ffffff' : isHop2Neighbor && isFocusActive ? '#e9d5ff' : colorHex,
         emissive: isUser
-          ? '#38bdf8'
+          ? '#ffd56b'
           : isHighlighted
-            ? '#00f0ff'
+            ? '#ffc53d'
             : isHop2Neighbor && isFocusActive
               ? '#c084fc'
               : colorHex,
@@ -2084,7 +2084,7 @@ export default function ExploreCanvas({
                 : 0.12;
 
       const glowMat = new THREE.MeshBasicMaterial({
-        color: isUser ? '#38bdf8' : colorHex,
+        color: isUser ? '#ffd56b' : colorHex,
         transparent: true,
         opacity: baseHaloOpacity,
         blending: THREE.AdditiveBlending,
@@ -2109,7 +2109,7 @@ export default function ExploreCanvas({
           geoCache.set(hlGeoKey, new THREE.SphereGeometry(hlRadius, 14, 14));
         }
         const hlMat = new THREE.MeshBasicMaterial({
-          color: '#00f0ff',
+          color: '#ffc53d',
           transparent: true,
           opacity: 0.68,
           blending: THREE.AdditiveBlending,
@@ -2125,7 +2125,7 @@ export default function ExploreCanvas({
           geoCache.set(ringGeoKey1, new THREE.RingGeometry(baseRadius * 1.55, baseRadius * 1.68, 48));
         }
         const ringMat1 = new THREE.MeshBasicMaterial({
-          color: '#00f0ff',
+          color: '#ffc53d',
           side: THREE.DoubleSide,
           transparent: true,
           opacity: isDimmed ? 0.15 : 0.8,
@@ -2142,7 +2142,7 @@ export default function ExploreCanvas({
           geoCache.set(ringGeoKey2, new THREE.RingGeometry(baseRadius * 1.8, baseRadius * 1.9, 48));
         }
         const ringMat2 = new THREE.MeshBasicMaterial({
-          color: '#818cf8',
+          color: '#c9b3ff',
           side: THREE.DoubleSide,
           transparent: true,
           opacity: isDimmed ? 0.1 : 0.55,
@@ -2159,7 +2159,7 @@ export default function ExploreCanvas({
           geoCache.set(outerGlowGeoKey, new THREE.SphereGeometry(baseRadius * 2.4, 16, 16));
         }
         const outerCoronaMat = new THREE.MeshBasicMaterial({
-          color: '#818cf8',
+          color: '#c9b3ff',
           transparent: true,
           opacity: isDimmed ? 0.02 : 0.14,
           blending: THREE.AdditiveBlending,
@@ -2263,7 +2263,7 @@ export default function ExploreCanvas({
         sprite.color = isDimmed
           ? 'rgba(255, 255, 255, 0.15)'
           : isHighlighted || isThisActiveNode
-            ? '#00f0ff'
+            ? '#ffc53d'
             : isUser
               ? '#ffffff'
               : isDomainHub
@@ -2278,8 +2278,8 @@ export default function ExploreCanvas({
         sprite.fontSize = 90;
         sprite.fontWeight = isHighlighted ? '700' : '600';
         sprite.strokeWidth = 1.8;
-        sprite.strokeColor = 'rgba(0, 0, 0, 0.9)';
-        sprite.fontFace = 'JetBrains Mono, -apple-system, system-ui, sans-serif';
+        sprite.strokeColor = 'rgba(16, 23, 79, 0.9)';
+        sprite.fontFace = 'Atkinson Hyperlegible Next, system-ui, sans-serif';
         sprite.backgroundColor = undefined;
         sprite.padding = 0;
         sprite.position.set(
@@ -2397,7 +2397,7 @@ export default function ExploreCanvas({
       const tgtId = typeof link.target === 'object' ? link.target.id : link.target;
       if (activeFocusNode) {
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
-          return 'rgba(0, 240, 255, 0.85)';
+          return 'rgba(255, 197, 61, 0.85)';
         }
         if (connectedState.hop2LinkIds.has(link)) {
           return 'rgba(192, 132, 252, 0.56)';
@@ -2515,13 +2515,13 @@ export default function ExploreCanvas({
         const srcId = typeof link.source === 'object' ? link.source.id : link.source;
         const tgtId = typeof link.target === 'object' ? link.target.id : link.target;
         if (srcId === activeFocusNode.id || tgtId === activeFocusNode.id) {
-          return '#00f0ff';
+          return '#ffc53d';
         }
         if (connectedState.hop2LinkIds.has(link)) {
           return '#c084fc';
         }
       }
-      return link.__synapseColor || '#00f0ff';
+      return link.__synapseColor || '#ffc53d';
     },
     [activeFocusNode, connectedState]
   );
@@ -2540,27 +2540,27 @@ export default function ExploreCanvas({
     };
   }, [selectedNode]);
 
-  if (!mounted) return <div className="fixed inset-0 bg-[#030308]" />;
+  if (!mounted) return <div className="fixed inset-0 bg-field" />;
 
   if (!webglSupported) {
     return (
-      <div className="fixed inset-0 flex items-center justify-center bg-[#030308] p-6">
-        <div className="max-w-md w-full rounded-2xl bg-black/70 backdrop-blur-2xl border border-cyan-500/25 p-6 text-center shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
-          <div className="w-11 h-11 mx-auto mb-3 rounded-full bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-cyan-300 text-sm font-mono">
+      <div className="fixed inset-0 flex items-center justify-center bg-field p-6">
+        <div className="max-w-md w-full rounded-2xl bg-paper/70 border border-accent/25 p-6 text-center">
+          <div className="w-11 h-11 mx-auto mb-3 rounded-full bg-accent/15 border border-accent/35 flex items-center justify-center text-accent text-sm">
             3D
           </div>
-          <h2 className="text-base font-semibold text-white mb-1.5">
-            WebGL Context Required for 3D Neural Atlas
+          <h2 className="text-base font-semibold text-ink mb-1.5">
+            This browser cannot draw the map
           </h2>
-          <p className="text-xs text-white/60 mb-4 leading-relaxed">
-            Your browser or environment currently has WebGL disabled. Enable hardware acceleration or switch to a WebGL-capable browser to inspect the 3D brain.
+          <p className="text-xs text-soft mb-4 leading-relaxed">
+            Turn on hardware acceleration in its settings, or open the map in another browser.
           </p>
           <button
             type="button"
             onClick={() => setWebglSupported(checkWebGLAvailable())}
-            className="px-4 py-2 rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-mono tracking-wider transition-all"
+            className="px-4 py-2 rounded-lg bg-accent/20 hover:bg-accent/30 border border-accent/40 text-accent text-xs transition-all"
           >
-            RECHECK WEBGL
+            Try again
           </button>
         </div>
       </div>
@@ -2568,7 +2568,7 @@ export default function ExploreCanvas({
   }
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#030308]">
+    <div className="fixed inset-0 overflow-hidden bg-field">
       <WebGLErrorBoundary
         onRetry={() => {
           setIsGraphReady(false);
@@ -2581,8 +2581,9 @@ export default function ExploreCanvas({
               key={canvasRetryKey}
               ref={fgRef}
               graphData={graphData}
-              backgroundColor="#030308"
+              backgroundColor="#10174f"
               controlType="orbit"
+              showNavInfo={false}
               enableNavigationControls={cameraMode === 'orbit'}
 
               // Custom 3D node rendering
@@ -2675,9 +2676,9 @@ export default function ExploreCanvas({
         <button
           type="button"
           onClick={navigateUp}
-          className="fixed top-36 left-6 z-20 px-3 py-1.5 rounded-full bg-black/55 hover:bg-white/10 backdrop-blur-xl border border-white/15 text-xs font-mono text-cyan-200 transition-all shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+          className="fixed top-36 left-6 z-20 px-3 py-1.5 rounded-lg bg-paper/55 hover:bg-ink/10 border border-ink/20 text-xs text-accent transition-all"
         >
-          ← Parent Graph
+          Go back
         </button>
       )}
 
@@ -2699,9 +2700,9 @@ export default function ExploreCanvas({
       <div className="fixed bottom-24 left-6 z-20 flex flex-col gap-2 pointer-events-auto">
         <button
           onClick={resetCamera}
-          className="p-2.5 rounded-full bg-black/40 hover:bg-white/10 backdrop-blur-xl border border-white/10 text-white/70 hover:text-white transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] flex items-center justify-center group"
-          title="Recenter Neural Map"
-          aria-label="Recenter view"
+          className="p-2.5 rounded-full bg-paper/40 hover:bg-ink/10 border border-ink/20 text-ink hover:text-ink transition-all flex items-center justify-center group"
+          title="Back to the middle"
+          aria-label="Back to the middle"
         >
           <svg
             width="15"
@@ -2722,13 +2723,13 @@ export default function ExploreCanvas({
         {/* Cinematic Auto-Orbit Toggle */}
         <button
           onClick={onToggleAutoOrbit}
-          className={`p-2.5 rounded-full backdrop-blur-xl border transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] flex items-center justify-center group ${
+          className={`p-2.5 rounded-full border transition-all flex items-center justify-center group ${
             isAutoOrbit
-              ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.3)]'
-              : 'bg-black/40 hover:bg-white/10 border-white/10 text-white/50 hover:text-white'
+              ? 'bg-accent/20 border-accent/40 text-accent '
+              : 'bg-paper/40 hover:bg-ink/10 border-ink/20 text-soft hover:text-ink'
           }`}
-          title={isAutoOrbit ? 'Pause Orbit Rotation' : 'Start Cinematic Auto-Orbit'}
-          aria-label="Toggle Orbit"
+          title={isAutoOrbit ? 'Stop turning' : 'Turn slowly'}
+          aria-label="Turn slowly"
         >
           <svg
             width="15"
@@ -2749,13 +2750,13 @@ export default function ExploreCanvas({
         {/* Procedural Audio Haptics Toggle */}
         <button
           onClick={handleToggleAudio}
-          className={`p-2.5 rounded-full backdrop-blur-xl border transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] flex items-center justify-center group ${
+          className={`p-2.5 rounded-full border transition-all flex items-center justify-center group ${
             !audioMuted
-              ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.2)]'
-              : 'bg-black/40 hover:bg-white/10 border-white/10 text-white/40 hover:text-white'
+              ? 'bg-accent/15 border-accent/30 text-accent '
+              : 'bg-paper/40 hover:bg-ink/10 border-ink/20 text-soft hover:text-ink'
           }`}
-          title={audioMuted ? 'Unmute Procedural Audio Haptics' : 'Mute Procedural Audio'}
-          aria-label="Toggle Audio"
+          title={audioMuted ? 'Turn sound on' : 'Turn sound off'}
+          aria-label="Sound"
         >
           {!audioMuted ? (
             <svg
@@ -2789,11 +2790,11 @@ export default function ExploreCanvas({
           )}
         </button>
 
-        <div className="flex flex-col bg-black/40 backdrop-blur-xl border border-white/10 rounded-full overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
+        <div className="flex flex-col bg-paper/40 border border-ink/20 rounded-full overflow-hidden">
           <button
             onClick={zoomIn}
-            className="p-2.5 hover:bg-white/10 text-white/70 hover:text-white transition-colors flex items-center justify-center"
-            title="Zoom In"
+            className="p-2.5 hover:bg-ink/10 text-ink hover:text-ink transition-colors flex items-center justify-center"
+            title="Closer"
             aria-label="Zoom in"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2801,11 +2802,11 @@ export default function ExploreCanvas({
               <line x1="5" y1="12" x2="19" y2="12"></line>
             </svg>
           </button>
-          <div className="h-[1px] w-full bg-white/10" />
+          <div className="h-[1px] w-full bg-ink/10" />
           <button
             onClick={zoomOut}
-            className="p-2.5 hover:bg-white/10 text-white/70 hover:text-white transition-colors flex items-center justify-center"
-            title="Zoom Out"
+            className="p-2.5 hover:bg-ink/10 text-ink hover:text-ink transition-colors flex items-center justify-center"
+            title="Further away"
             aria-label="Zoom out"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2820,50 +2821,50 @@ export default function ExploreCanvas({
             type="button"
             onClick={() => setShowControlsHelp(prev => !prev)}
             aria-expanded={showControlsHelp}
-            aria-label="Controls and keyboard shortcuts"
-            title="Controls & Shortcuts"
-            className={`w-9 h-9 rounded-full backdrop-blur-xl border transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] flex items-center justify-center text-xs font-mono font-bold ${
+            aria-label="How to move"
+            title="How to move"
+            className={`w-9 h-9 rounded-full border transition-all flex items-center justify-center text-xs font-bold ${
               showControlsHelp
-                ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
-                : 'bg-black/45 hover:bg-white/10 border-white/10 text-white/65 hover:text-white'
+                ? 'bg-accent/25 border-accent/50 text-accent'
+                : 'bg-paper/45 hover:bg-ink/10 border-ink/20 text-soft hover:text-ink'
             }`}
           >
             ?
           </button>
 
           {showControlsHelp && (
-            <div className="absolute left-12 bottom-0 w-72 rounded-2xl bg-black/85 backdrop-blur-2xl border border-white/15 p-3.5 shadow-[0_16px_48px_rgba(0,0,0,0.75)] text-left">
+            <div className="absolute left-12 bottom-0 w-72 rounded-2xl bg-paper/85 border border-ink/20 p-3.5 text-left">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-cyan-300">
-                  Navigation & Shortcuts
+                <span className="text-xs text-accent">
+                  How to move
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowControlsHelp(false)}
-                  className="text-white/40 hover:text-white text-xs px-1"
-                  aria-label="Close shortcuts"
+                  className="text-soft hover:text-ink text-xs px-1"
+                  aria-label="Close"
                 >
                   ✕
                 </button>
               </div>
-              <div className="space-y-2 text-[11px] text-white/75 leading-relaxed">
+              <div className="space-y-2 text-xs text-ink leading-relaxed">
                 <div>
-                  <span className="text-white font-semibold">Orbit Mode:</span> Drag to rotate · Scroll to zoom · Click node to inspect
+                  <span className="text-ink font-semibold">Outside:</span> drag to turn, scroll to go closer, press a dot to read it.
                 </div>
                 <div>
-                  <span className="text-white font-semibold">Inside 360°:</span> Drag to look ·{' '}
-                  <kbd className="px-1 py-0.5 rounded bg-white/10 text-cyan-200 font-mono text-[10px]">WASD</kbd> / Arrows to fly ·{' '}
-                  <kbd className="px-1 py-0.5 rounded bg-white/10 text-cyan-200 font-mono text-[10px]">Esc</kbd> exits
+                  <span className="text-ink font-semibold">Inside:</span> drag to look,{' '}
+                  <kbd className="px-1 py-0.5 rounded bg-ink/10 text-accent text-xs">WASD</kbd> or arrow keys to fly,{' '}
+                  <kbd className="px-1 py-0.5 rounded bg-ink/10 text-accent text-xs">Esc</kbd> to leave.
                 </div>
-                <div className="pt-1 border-t border-white/10 flex items-center justify-between">
-                  <span>Search & Lobes</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-cyan-200 font-mono text-[10px]">
+                <div className="pt-1 border-t border-ink/20 flex items-center justify-between">
+                  <span>Search</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-ink/10 text-accent text-xs">
                     ⌘K / Ctrl+K
                   </kbd>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>Quick-Spar Copilot</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-cyan-200 font-mono text-[10px]">
+                  <span>Talk it over</span>
+                  <kbd className="px-1.5 py-0.5 rounded bg-ink/10 text-accent text-xs">
                     ⌘J / Ctrl+J
                   </kbd>
                 </div>
@@ -2874,8 +2875,8 @@ export default function ExploreCanvas({
       </div>
 
       {cameraMode === 'inside' && (
-        <div className="fixed bottom-24 left-20 z-20 pointer-events-none px-3 py-1.5 rounded-full bg-black/45 backdrop-blur-xl border border-cyan-500/25 text-[11px] font-mono text-cyan-200/80 tracking-wide shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
-          Drag to look &middot; WASD move &middot; Esc exits
+        <div className="fixed bottom-24 left-20 z-20 pointer-events-none px-3 py-1.5 rounded-lg bg-paper/45 border border-accent/25 text-xs text-accent">
+          Drag to look, arrow keys to move, Esc to leave
         </div>
       )}
     </div>

@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { nowIn } from '@/lib/their-time';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { chatWithTools, Message } from './llm';
 import { ASK_TOOLS, executeAskTool } from './llm-tools';
@@ -146,11 +148,9 @@ export async function checkAndHandleAliveEvaluation(
     const persona = await compileAlivePersonaContext(supabase);
     if (!persona) return { isAliveEvaluation: false };
 
-    const currentIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-
     const systemPrompt = `You are NOT a detached third-party AI assistant.
 You are ${persona.me?.name?.toUpperCase() || 'THE USER'}'S VIRTUAL BRAIN — their living digital consciousness, their alter ego, and inner voice.
-Current Time in IST: ${currentIst}.
+It is ${nowIn(await theirZone())} where they are.
 
 CRITICAL OPERATIONAL RULES:
 1. Speak in the FIRST PERSON ("I", "my gut", "knowing myself", "for me", "the way I operate"). Even if answering the user, you are speaking as their own internal mind reflecting back to them.

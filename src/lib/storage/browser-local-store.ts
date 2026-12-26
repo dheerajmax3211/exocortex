@@ -1,4 +1,6 @@
 import { cosineSimilarity } from './local-embeddings';
+import { tracesOf } from './forget';
+import { newestWithin } from './newest';
 import type {
   LocalStoreStats,
   MemoryStore,
@@ -88,9 +90,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
     all.sort((a, b) =>
       String(a.event_date || a.entered_at || '').localeCompare(String(b.event_date || b.entered_at || ''))
     );
-    const offset = opts?.offset ?? 0;
-    const limit = opts?.limit ?? 1000;
-    return all.slice(offset, offset + limit);
+    return newestWithin(all, opts);
   }
 
   async deleteEntry(id: string, opts?: { recordSync?: boolean }): Promise<void> {
@@ -102,6 +102,19 @@ export class BrowserIndexedDbStore implements MemoryStore {
     }
   }
 
+  /** Removes one memory and everything worked out from it. */
+  async forget(id: string): Promise<void> {
+    const [entries, entities, edges, facts] = await Promise.all([this.listEntries(), this.listEntities(), this.listEdges(), this.listFacts()]);
+    const traces = tracesOf(id, { entries, entities, edges, facts });
+    for (const table of ['facts', 'edges', 'entities'] as const) {
+      const tx = this.getDb().transaction(table, 'readwrite');
+      await Promise.all(traces[table].map((gone) => reqToPromise(tx.objectStore(table).delete(gone))));
+      for (const gone of traces[table]) await this.enqueueSyncDelta({ table, recordId: gone, action: 'delete', payload: { id: gone } });
+    }
+    for (const e of traces.rewrite) await this.upsertEntity(e, { recordSync: true });
+    await this.deleteEntry(id, { recordSync: true });
+  }
+
   async upsertEntity(entity: MemoryEntityRecord, opts?: { recordSync?: boolean }): Promise<void> {
     await this.put('entities', entity);
     if (opts?.recordSync) {
@@ -111,7 +124,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
 
   async listEntities(opts?: { limit?: number }): Promise<MemoryEntityRecord[]> {
     const all = await this.getAll<MemoryEntityRecord>('entities');
-    return all.slice(0, opts?.limit ?? 1000);
+    return all.slice(0, opts?.limit);
   }
 
   async upsertEdge(edge: MemoryEdgeRecord, opts?: { recordSync?: boolean }): Promise<void> {
@@ -124,7 +137,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
 
   async listEdges(opts?: { limit?: number }): Promise<MemoryEdgeRecord[]> {
     const all = await this.getAll<MemoryEdgeRecord>('edges');
-    return all.slice(0, opts?.limit ?? 2000);
+    return all.slice(0, opts?.limit);
   }
 
   async upsertFact(fact: MemoryFactRecord, opts?: { recordSync?: boolean }): Promise<void> {
@@ -137,7 +150,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
 
   async listFacts(opts?: { limit?: number }): Promise<MemoryFactRecord[]> {
     const all = await this.getAll<MemoryFactRecord>('facts');
-    return all.slice(0, opts?.limit ?? 1500);
+    return all.slice(0, opts?.limit);
   }
 
   async saveEmbedding(entryId: string, vector: Float32Array | number[]): Promise<void> {
@@ -147,7 +160,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
   async searchByVector(queryVector: Float32Array | number[], topK = 8): Promise<VectorSearchHit[]> {
     const [embRows, entries] = await Promise.all([
       this.getAll<{ entryId: string; vector: number[] }>('embeddings'),
-      this.listEntries({ limit: 50000 }),
+      this.listEntries(),
     ]);
     const entryMap = new Map(entries.map((e) => [e.id, e]));
     const hits: VectorSearchHit[] = [];
@@ -170,7 +183,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
       .split(/\s+/)
       .filter((t) => t.length >= 2);
     if (tokens.length === 0) return [];
-    const entries = await this.listEntries({ limit: 50000 });
+    const entries = await this.listEntries();
     return entries
       .map((e) => {
         const lower = e.raw_text.toLowerCase();
@@ -183,10 +196,12 @@ export class BrowserIndexedDbStore implements MemoryStore {
       .map((x) => x.e);
   }
 
+  /** Keeps changes made in the same moment in order. */
+  private queued = 0;
   async enqueueSyncDelta(op: Omit<SyncDeltaOp, 'id' | 'createdAt'>): Promise<SyncDeltaOp> {
     const full: SyncDeltaOp = {
       ...op,
-      id: `sync-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: `sync-${Date.now()}-${String(++this.queued).padStart(8, '0')}-${Math.random().toString(36).slice(2, 8)}`,
       createdAt: new Date().toISOString(),
       syncedAt: null,
     };
@@ -198,7 +213,7 @@ export class BrowserIndexedDbStore implements MemoryStore {
     const all = await this.getAll<SyncDeltaOp>('sync_outbox');
     return all
       .filter((d) => !d.syncedAt)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .slice(0, limit);
   }
 
@@ -249,10 +264,10 @@ export class BrowserIndexedDbStore implements MemoryStore {
 
   async exportPortableSnapshot(userName = 'Me'): Promise<PortableBrainSnapshot> {
     const [entries, entities, edges, facts] = await Promise.all([
-      this.listEntries({ limit: 50000 }),
-      this.listEntities({ limit: 50000 }),
-      this.listEdges({ limit: 100000 }),
-      this.listFacts({ limit: 100000 }),
+      this.listEntries(),
+      this.listEntities(),
+      this.listEdges(),
+      this.listFacts(),
     ]);
     return {
       schemaVersion: 1,

@@ -193,18 +193,19 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async listEntries(opts?: { limit?: number; offset?: number }): Promise<MemoryEntryRecord[]> {
     const db = this.getDb();
-    const limit = opts?.limit ?? 1000;
+    const limit = opts?.limit ?? -1;
     const offset = opts?.offset ?? 0;
     const rows = db
       .prepare(
         `SELECT id, raw_text, event_date, entered_at, source, status
          FROM entries
-         ORDER BY COALESCE(event_date, entered_at) ASC
+         ORDER BY COALESCE(event_date, entered_at) DESC
          LIMIT ? OFFSET ?`
       )
       .all(limit, offset) as any[];
 
-    return rows.map((r) => ({
+    // Oldest first, but a limit leaves out the oldest and never the newest.
+    return rows.reverse().map((r) => ({
       id: r.id,
       raw_text: r.raw_text,
       event_date: r.event_date,
@@ -261,7 +262,7 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async listEntities(opts?: { limit?: number }): Promise<MemoryEntityRecord[]> {
     const db = this.getDb();
-    const limit = opts?.limit ?? 1000;
+    const limit = opts?.limit ?? -1;
     const rows = db
       .prepare(`SELECT id, name, type, summary, aliases_json, props_json FROM entities LIMIT ?`)
       .all(limit) as any[];
@@ -308,7 +309,7 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async listEdges(opts?: { limit?: number }): Promise<MemoryEdgeRecord[]> {
     const db = this.getDb();
-    const limit = opts?.limit ?? 2000;
+    const limit = opts?.limit ?? -1;
     const rows = db
       .prepare(`SELECT id, src, dst, relation, occurred_on, valid_from, props_json FROM edges LIMIT ?`)
       .all(limit) as any[];
@@ -354,7 +355,7 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async listFacts(opts?: { limit?: number }): Promise<MemoryFactRecord[]> {
     const db = this.getDb();
-    const limit = opts?.limit ?? 1500;
+    const limit = opts?.limit ?? -1;
     const rows = db
       .prepare(`SELECT id, entity_id, key, value, valid_from, entry_id FROM facts LIMIT ?`)
       .all(limit) as any[];
@@ -540,10 +541,10 @@ export class SqliteMemoryStore implements MemoryStore {
 
   async exportPortableSnapshot(userName = 'Me'): Promise<PortableBrainSnapshot> {
     const [entries, entities, edges, facts] = await Promise.all([
-      this.listEntries({ limit: 50000 }),
-      this.listEntities({ limit: 50000 }),
-      this.listEdges({ limit: 100000 }),
-      this.listFacts({ limit: 100000 }),
+      this.listEntries(),
+      this.listEntities(),
+      this.listEdges(),
+      this.listFacts(),
     ]);
     return {
       schemaVersion: 1,

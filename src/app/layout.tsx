@@ -1,39 +1,20 @@
 import type { Metadata, Viewport } from 'next'
-import { Instrument_Serif, Inter, JetBrains_Mono } from 'next/font/google'
+import { typefaces } from '@/lib/fonts'
+import { SKY_SCRIPT } from '@/lib/sky'
+import { IN_PHONE_APP } from '@/lib/in-phone'
 import './globals.css'
 
-const instrumentSerif = Instrument_Serif({
-  weight: '400',
-  subsets: ['latin'],
-  variable: '--font-instrument-serif',
-  display: 'swap',
-})
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-})
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  variable: '--font-jetbrains-mono',
-  display: 'swap',
-})
-
 export const metadata: Metadata = {
-  title: 'Exocortex — Private Memory & Receipt-Backed Briefs',
-  description: 'Remember every person, conversation, promise, and number — with verbatim receipts and zero meeting bots. Built for work and everyday life.',
-  manifest: '/manifest.json',
+  title: 'Exocortex',
+  description: 'We grow old. Our memories shouldn’t. Keep the days you want to remember, in your own words, and ask for them back.',
+  manifest: IN_PHONE_APP ? undefined : '/manifest.json',
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#040507',
+  themeColor: '#fff6e0',
 }
 
 export default function RootLayout({
@@ -42,8 +23,9 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="font-sans antialiased w-full min-h-screen bg-[#040507] text-[#f5f4f0]">
+    <html lang="en" className={typefaces} suppressHydrationWarning>
+      <body className="w-full min-h-screen">
+        <script dangerouslySetInnerHTML={{ __html: SKY_SCRIPT }} />
         {children}
       </body>
     </html>

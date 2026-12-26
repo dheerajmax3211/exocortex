@@ -76,7 +76,7 @@ export default function MagicOnboardingModal({
         const res = await ingestMemoryLocally(clean, { source: 'onboarding_voice' });
         setSeededCount((c) => c + 1);
         setStatusMsg(
-          `Saved on-device! Extracted ${res.claimsCount} verified claim(s) and ${res.createdEntities.length} new 3D brain node(s).`
+          'It is kept on this device.'
         );
       } else {
         const ing = await fetch('/api/ingest', {
@@ -99,12 +99,13 @@ export default function MagicOnboardingModal({
           }),
         });
         setSeededCount((c) => c + 1);
-        setStatusMsg('Saved to your cloud brain and wired into the 3D Neural Atlas!');
+        setStatusMsg('It is kept in your account.');
       }
       setStoryText('');
       window.dispatchEvent(new CustomEvent('vb:graph-updated'));
-    } catch (err: any) {
-      setStatusMsg(`Note: ${err?.message || 'Could not save right now'}`);
+    } catch (err) {
+      console.error(err);
+      setStatusMsg('It was not kept. Try again.');
     } finally {
       setBusy(false);
     }
@@ -124,24 +125,25 @@ export default function MagicOnboardingModal({
           const parsed = parseAppleHealthExport(text);
           collected.push(...parsed.memories.slice(-120));
           setStatusMsg(
-            `Parsed Apple Health (${parsed.rawRecordsScanned.toLocaleString()} raw records → ${parsed.memoriesGenerated} clean memories, ${parsed.skippedNoise.toLocaleString()} noise skipped).`
+            `${parsed.memoriesGenerated} memories found in Apple Health.`
           );
         } else if (lower.endsWith('.ics')) {
           const text = await file.text();
           const parsed = parseIcsCalendarEvents(text);
           collected.push(...parsed.memories.slice(-120));
           setStatusMsg(
-            `Parsed Calendar (${parsed.rawRecordsScanned} events → ${parsed.memoriesGenerated} trips/milestones, ${parsed.skippedNoise} standups filtered).`
+            `${parsed.memoriesGenerated} memories found in your calendar.`
           );
         } else if (file.type.startsWith('image/')) {
           const draft = await extractPhotoMemoryDraft(file);
           collected.push(draft);
-          setStatusMsg(`Read EXIF capture date (${draft.eventDate}) locally with zero upload.`);
+          setStatusMsg(`This photo is from ${draft.eventDate}.`);
         }
       }
       setPassivePreview(collected);
-    } catch (err: any) {
-      setStatusMsg(`Parse error: ${err?.message || 'Unsupported file'}`);
+    } catch (err) {
+      console.error(err);
+      setStatusMsg('This file could not be read.');
     } finally {
       setBusy(false);
     }
@@ -154,11 +156,12 @@ export default function MagicOnboardingModal({
       const res = await ingestPassiveMemoriesLocally(passivePreview);
       setSeededCount((c) => c + res.imported);
       setStatusMsg(
-        `Imported ${res.imported} passive memories (${res.totalClaims} atomic claims extracted, ${res.skippedDuplicates} duplicates skipped) directly into your local brain.`
+        `${res.imported} memories are kept. ${res.skippedDuplicates} were already here.`
       );
       setPassivePreview([]);
-    } catch (err: any) {
-      setStatusMsg(`Import failed: ${err?.message || 'Unknown error'}`);
+    } catch (err) {
+      console.error(err);
+      setStatusMsg('They were not kept. Try again.');
     } finally {
       setBusy(false);
     }
@@ -166,7 +169,7 @@ export default function MagicOnboardingModal({
 
   const handleDownloadEncryptedArchive = async () => {
     if (passphrase.trim().length < 6) {
-      setStatusMsg('Enter a passphrase of at least 6 characters (or click Generate Recovery Key).');
+      setStatusMsg('Type a password of 6 letters or more, or press Make one for me.');
       return;
     }
     setBusy(true);
@@ -180,10 +183,11 @@ export default function MagicOnboardingModal({
       a.click();
       URL.revokeObjectURL(url);
       setStatusMsg(
-        `Encrypted .exocortex Soul Archive downloaded (AES-256-GCM, ${archive.unencryptedStats.entries} entries locked with your key).`
+        `A locked copy of ${archive.unencryptedStats.entries} memories is downloaded.`
       );
-    } catch (err: any) {
-      setStatusMsg(`Encryption error: ${err?.message || 'Failed'}`);
+    } catch (err) {
+      console.error(err);
+      setStatusMsg('The copy could not be made. Try again.');
     } finally {
       setBusy(false);
     }
@@ -192,14 +196,14 @@ export default function MagicOnboardingModal({
   return (
     <div
       data-testid="magic-onboarding-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-xl overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-paper overflow-y-auto"
     >
-      <div className="relative w-full max-w-xl rounded-3xl bg-[#0a0c16] border border-cyan-500/30 shadow-[0_32px_90px_rgba(0,0,0,0.9),0_0_48px_rgba(6,182,212,0.14)] p-6 sm:p-7 text-white my-auto">
+      <div className="relative w-full max-w-xl rounded-2xl bg-field border border-accent/30 p-6 sm:p-7 text-ink my-auto">
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close 60-Second Setup"
-          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/60 hover:text-white flex items-center justify-center text-sm"
+          aria-label="Close"
+          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-ink/5 hover:bg-ink/15 border border-ink/20 text-soft hover:text-ink flex items-center justify-center text-base"
         >
           &times;
         </button>
@@ -210,56 +214,56 @@ export default function MagicOnboardingModal({
             <div
               key={n}
               className={`h-1 flex-1 rounded-full transition-all ${
-                step >= n ? 'bg-gradient-to-r from-cyan-400 to-indigo-500' : 'bg-white/10'
+                step >= n ? 'bg-gradient-to-r from-accent to-accent' : 'bg-ink/10'
               }`}
             />
           ))}
         </div>
 
-        <p className="text-[10px] font-mono uppercase tracking-[0.22em] text-cyan-400 mb-1">
+        <p className="text-sm text-accent mb-1">
           Step {step} of 3 · 60-Second Exocortex Setup
         </p>
 
         {/* STEP 1: PRIVACY & ZERO-API-KEY MODE */}
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="text-2xl font-serif font-semibold text-white">
-              Your Private, Zero-Hallucination Memory Brain
+            <h2 className="text-2xl font-serif text-ink">
+              Where should your memories live?
             </h2>
-            <p className="text-xs sm:text-sm text-white/65 leading-relaxed">
-              Every answer is backed by verbatim source receipts. Runs completely offline with zero mandatory API keys. Choose where your brain lives:
+            <p className="text-sm sm:text-base text-soft leading-relaxed">
+              You can change this at any time in Settings.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => handleChooseMode('local')}
-                className="text-left p-4 rounded-2xl bg-gradient-to-br from-emerald-500/15 via-cyan-500/10 to-transparent hover:from-emerald-500/25 border border-emerald-400/40 transition-all cursor-pointer space-y-1.5"
+                className="text-left p-4 rounded-2xl bg-gradient-to-br from-good/15 via-accent/10 to-transparent hover:from-good/25 border border-good/40 transition-all cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white">100% On-Device</span>
-                  <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                    PRIVATE
+                  <span className="text-base font-semibold text-ink">Only on this device</span>
+                  <span className="text-sm px-2 py-0.5 rounded-lg bg-good/20 text-good border border-good/30">
+                    Free
                   </span>
                 </div>
-                <p className="text-[11px] text-white/65 leading-relaxed">
-                  Zero account, zero cloud servers, zero API keys. Works on an airplane inside IndexedDB/SQLite.
+                <p className="text-sm text-soft leading-relaxed">
+                  No account. Works without internet.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleChooseMode('cloud')}
-                className="text-left p-4 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/15 transition-all cursor-pointer space-y-1.5"
+                className="text-left p-4 rounded-2xl bg-ink/[0.04] hover:bg-ink/[0.08] border border-ink/20 transition-all cursor-pointer space-y-1.5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-white">Cloud + Local Mirror</span>
-                  <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                    SYNC
+                  <span className="text-base font-semibold text-ink">In your account</span>
+                  <span className="text-sm px-2 py-0.5 rounded-lg bg-accent/20 text-accent border border-accent/30">
+                    Every device
                   </span>
                 </div>
-                <p className="text-[11px] text-white/65 leading-relaxed">
-                  Sync across devices with Supabase while keeping a local SQLite mirror &amp; Apple AI / MLX support.
+                <p className="text-sm text-soft leading-relaxed">
+                  The same memories wherever you sign in.
                 </p>
               </button>
             </div>
@@ -269,37 +273,37 @@ export default function MagicOnboardingModal({
         {/* STEP 2: INSTANT MINUTE-1 BRAIN SEED */}
         {step === 2 && (
           <div className="space-y-4">
-            <h2 className="text-xl font-serif font-semibold text-white">
-              Give Your Brain Its First Memories (30s)
+            <h2 className="text-xl font-serif text-ink">
+              Your first memories
             </h2>
 
-            <div className="flex gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono">
+            <div className="flex gap-1.5 p-1 rounded-xl bg-ink/[0.04] border border-ink/20 text-sm">
               <button
                 type="button"
                 onClick={() => setSeedTab('speak')}
                 className={`flex-1 py-2 rounded-lg transition-all ${
-                  seedTab === 'speak' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/35' : 'text-white/55 hover:text-white'
+                  seedTab === 'speak' ? 'bg-accent/20 text-accent border border-accent/35' : 'text-soft hover:text-ink'
                 }`}
               >
-                🎙 Speak / Type
+                Speak or type
               </button>
               <button
                 type="button"
                 onClick={() => setSeedTab('passive')}
                 className={`flex-1 py-2 rounded-lg transition-all ${
-                  seedTab === 'passive' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/35' : 'text-white/55 hover:text-white'
+                  seedTab === 'passive' ? 'bg-accent/20 text-accent border border-accent/35' : 'text-soft hover:text-ink'
                 }`}
               >
-                ⌚ Health / Cal / Photos
+                Photos and files
               </button>
               <button
                 type="button"
                 onClick={() => setSeedTab('chat')}
                 className={`flex-1 py-2 rounded-lg transition-all ${
-                  seedTab === 'chat' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/35' : 'text-white/55 hover:text-white'
+                  seedTab === 'chat' ? 'bg-accent/20 text-accent border border-accent/35' : 'text-soft hover:text-ink'
                 }`}
               >
-                💬 ChatGPT / Claude
+                ChatGPT or Claude
               </button>
             </div>
 
@@ -309,15 +313,15 @@ export default function MagicOnboardingModal({
                   value={storyText}
                   onChange={(e) => setStoryText(e.target.value)}
                   rows={4}
-                  placeholder="Speak or type 2 sentences about your week — e.g. 'My current weight is 66 kg. Last weekend I drove to Coorg from Oct 10 to Oct 12 with Aarav, and I promised to send him the trip photos.'"
-                  className="w-full rounded-2xl bg-black/50 border border-white/15 p-3.5 text-sm text-white placeholder-white/35 focus:outline-none focus:border-cyan-400/50 resize-none"
+                  placeholder="Write or say two sentences about your week, like 'My current weight is 66 kg. Last weekend I drove to Coorg from Oct 10 to Oct 12 with Aarav, and I promised to send him the trip photos.'"
+                  className="w-full rounded-2xl bg-paper border border-ink/20 p-3.5 text-base text-ink placeholder:text-soft focus:outline-none focus:border-accent/50 resize-none"
                 />
                 {interimVoice && (
-                  <p className="text-[11px] font-mono text-cyan-300/80 italic">🎙 {interimVoice}…</p>
+                  <p className="text-sm text-accent italic">{interimVoice}…</p>
                 )}
                 {livePreviewClaims.length > 0 && (
-                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/25 px-3 py-2 text-[11px] font-mono text-emerald-200">
-                    ⚡ Live Zero-Hallucination Extraction:{' '}
+                  <div className="rounded-xl bg-good/10 border border-good/25 px-3 py-2 text-sm text-good">
+                    Live Zero-Hallucination Extraction:{' '}
                     {livePreviewClaims.slice(0, 3).map((c) => `${c.predicate}=${c.value}`).join(' · ')}
                   </div>
                 )}
@@ -331,7 +335,7 @@ export default function MagicOnboardingModal({
                     type="button"
                     onClick={handleSaveSpokenMemory}
                     disabled={busy || !storyText.trim()}
-                    className="px-4 py-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black font-mono text-xs font-semibold disabled:opacity-50"
+                    className="px-4 py-2 rounded-lg bg-accent hover:bg-accent text-paper text-sm font-semibold disabled:opacity-50"
                   >
                     {busy ? 'Wiring Synapses…' : 'Save First Memory'}
                   </button>
@@ -341,10 +345,10 @@ export default function MagicOnboardingModal({
 
             {seedTab === 'passive' && (
               <div className="space-y-3">
-                <p className="text-xs text-white/65 leading-relaxed">
-                  Import life data you already generate automatically — parsed 100% locally in your browser (zero cloud upload):
+                <p className="text-sm text-soft leading-relaxed">
+                  Bring in things you already have. They are read in this browser and sent nowhere.
                 </p>
-                <label className="block p-5 rounded-2xl border border-dashed border-cyan-400/35 bg-cyan-500/[0.04] hover:bg-cyan-500/[0.08] text-center cursor-pointer transition-colors">
+                <label className="block p-5 rounded-2xl border border-dashed border-accent/35 bg-accent/[0.04] hover:bg-accent/[0.08] text-center cursor-pointer transition-colors">
                   <input
                     type="file"
                     accept=".xml,.ics,image/*"
@@ -352,33 +356,33 @@ export default function MagicOnboardingModal({
                     onChange={handlePassiveFileUpload}
                     className="hidden"
                   />
-                  <div className="text-sm font-medium text-cyan-200">
-                    Drop Apple Health <code className="font-mono">export.xml</code>, Calendar <code className="font-mono">.ics</code>, or Photos
+                  <div className="text-base font-medium text-accent">
+                    Drop Apple Health <code className="">export.xml</code>, Calendar <code className="">.ics</code>, or Photos
                   </div>
-                  <div className="text-[11px] text-white/45 mt-1">
-                    Extracts weight curves, workouts, sleep, trips &amp; EXIF capture dates automatically
+                  <div className="text-sm text-soft mt-1">
+                    Dates, trips and workouts are found for you
                   </div>
                 </label>
 
                 {passivePreview.length > 0 && (
-                  <div className="rounded-xl bg-black/50 border border-white/10 p-3 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-emerald-300">
+                  <div className="rounded-xl bg-paper border border-ink/20 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-good">
                         Ready to wire {passivePreview.length} clean memories
                       </span>
                       <button
                         type="button"
                         onClick={handleCommitPassiveMemories}
                         disabled={busy}
-                        className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-semibold text-[11px]"
+                        className="px-3 py-1 rounded-lg bg-good hover:bg-good text-paper font-semibold text-sm"
                       >
                         {busy ? 'Importing…' : 'Import All Locally'}
                       </button>
                     </div>
-                    <div className="max-h-28 overflow-y-auto space-y-1 text-[11px] text-white/70">
+                    <div className="max-h-28 overflow-y-auto space-y-1 text-sm text-ink">
                       {passivePreview.slice(0, 4).map((m) => (
                         <div key={m.id} className="truncate">
-                          <span className="font-mono text-cyan-300/80">[{m.eventDate}]</span> {m.text}
+                          <span className="text-accent">[{m.eventDate}]</span> {m.text}
                         </div>
                       ))}
                     </div>
@@ -388,39 +392,38 @@ export default function MagicOnboardingModal({
             )}
 
             {seedTab === 'chat' && (
-              <div className="space-y-3 rounded-2xl bg-white/[0.03] border border-white/10 p-4">
-                <p className="text-xs text-white/75 leading-relaxed">
-                  Already have years of ChatGPT or Claude history? Our Salience Firewall strips coding noise, redacts secrets, and turns your real life context into a 3D brain in 60 seconds.
+              <div className="space-y-3 rounded-2xl bg-ink/[0.03] border border-ink/20 p-4">
+                <p className="text-sm text-ink leading-relaxed">
+                  Your old AI chats may hold a lot about your life. Exocortex picks out the personal parts and hides passwords.
                 </p>
                 <a
                   href="/bootstrap"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-500 hover:bg-indigo-400 text-white font-mono text-xs font-semibold"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-accent hover:bg-accent text-paper text-sm font-semibold"
                 >
-                  Open ChatGPT &amp; Claude Life Bootstrap &rarr;
+                  Bring in my chats
                 </a>
               </div>
             )}
 
             {statusMsg && (
-              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/30 text-xs font-mono text-cyan-200">
-                ✓ {statusMsg}
+              <div className="p-3 rounded-xl bg-accent/10 border border-accent/30 text-sm text-accent">
+                {statusMsg}
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+            <div className="flex items-center justify-between pt-2 border-t border-ink/20">
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="text-xs font-mono text-white/50 hover:text-white"
-              >
-                &larr; Back
+                className="text-sm text-soft hover:text-ink"
+              >Back
               </button>
               <button
                 type="button"
                 onClick={() => setStep(3)}
-                className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white font-mono text-xs"
+                className="px-4 py-2 rounded-lg bg-ink/10 hover:bg-ink/20 text-ink text-sm"
               >
-                {seededCount > 0 ? `Continue (${seededCount} saved) →` : 'Next: Vault Protection →'}
+                {seededCount > 0 ? `Continue (${seededCount} saved)` : 'Next'}
               </button>
             </div>
           </div>
@@ -429,11 +432,11 @@ export default function MagicOnboardingModal({
         {/* STEP 3: ZERO-KNOWLEDGE ENCRYPTED VAULT & REVEAL */}
         {step === 3 && (
           <div className="space-y-4">
-            <h2 className="text-xl font-serif font-semibold text-white">
-              Zero-Knowledge Soul Archive (Optional)
+            <h2 className="text-xl font-serif text-ink">
+              Keep a locked copy, if you like
             </h2>
-            <p className="text-xs text-white/65 leading-relaxed">
-              Lock your brain into a single portable <code className="text-cyan-300 font-mono">.exocortex</code> file encrypted with client-side <strong>AES-256-GCM</strong> (PBKDF2 310,000 rounds). Only your key can open it — readable offline decades from now.
+            <p className="text-sm text-soft leading-relaxed">
+              Lock your brain into a single portable <code className="text-accent">.exocortex</code> file encrypted with client-side <strong>AES-256-GCM</strong> (PBKDF2 310,000 rounds). Only your key can open it — readable offline decades from now.
             </p>
 
             <div className="space-y-2.5">
@@ -442,8 +445,8 @@ export default function MagicOnboardingModal({
                   type="password"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Optional vault passphrase (min 6 chars)"
-                  className="flex-1 rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-mono text-white"
+                  placeholder="Password, 6 letters or more"
+                  className="flex-1 rounded-xl bg-paper border border-ink/20 px-3 py-2 text-sm text-ink"
                 />
                 <button
                   type="button"
@@ -452,16 +455,16 @@ export default function MagicOnboardingModal({
                     setRecoveryKey(key);
                     setPassphrase(key);
                   }}
-                  className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/15 border border-white/15 text-[11px] font-mono text-cyan-200 shrink-0"
+                  className="px-3 py-2 rounded-xl bg-ink/5 hover:bg-ink/15 border border-ink/20 text-sm text-accent shrink-0"
                 >
-                  Generate Key
+                  Make one for me
                 </button>
               </div>
 
               {recoveryKey && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] font-mono text-amber-200 break-all">
-                  <span className="block text-[9px] uppercase text-amber-300/80 mb-1">
-                    Save This Recovery Key Offline (Never Sent To Any Server)
+                <div className="p-3 rounded-xl bg-warn/10 border border-warn/30 text-sm text-warn break-all">
+                  <span className="block text-sm text-warn mb-1">
+                    Write this password down. Nobody can recover it
                   </span>
                   {recoveryKey}
                 </div>
@@ -471,25 +474,24 @@ export default function MagicOnboardingModal({
                 type="button"
                 onClick={handleDownloadEncryptedArchive}
                 disabled={busy || passphrase.trim().length < 6}
-                className="w-full py-2.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/35 text-violet-200 font-mono text-xs disabled:opacity-45"
+                className="w-full py-2.5 rounded-xl bg-accent/20 hover:bg-accent/30 border border-accent/35 text-accent text-sm disabled:opacity-45"
               >
-                {busy ? 'Encrypting AES-256-GCM…' : 'Download Encrypted .exocortex Archive'}
+                {busy ? 'Locking it' : 'Save a locked copy'}
               </button>
             </div>
 
             {statusMsg && (
-              <div className="p-3 rounded-xl bg-cyan-500/10 border border-cyan-400/30 text-xs font-mono text-cyan-200">
-                ✓ {statusMsg}
+              <div className="p-3 rounded-xl bg-accent/10 border border-accent/30 text-sm text-accent">
+                {statusMsg}
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+            <div className="flex items-center justify-between pt-2 border-t border-ink/20">
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="text-xs font-mono text-white/50 hover:text-white"
-              >
-                &larr; Back
+                className="text-sm text-soft hover:text-ink"
+              >Back
               </button>
               <button
                 type="button"
@@ -497,9 +499,9 @@ export default function MagicOnboardingModal({
                   onComplete?.();
                   onClose();
                 }}
-                className="px-5 py-2.5 rounded-full bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-mono text-xs font-semibold shadow-[0_0_24px_rgba(6,182,212,0.35)]"
+                className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-accent to-accent hover:from-accent hover:to-accent text-paper text-sm font-semibold"
               >
-                Enter Your 3D Brain &rarr;
+                Finish
               </button>
             </div>
           </div>

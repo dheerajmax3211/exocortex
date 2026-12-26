@@ -1,11 +1,11 @@
 {
   "name": "Exocortex",
   "short_name": "Exocortex",
-  "description": "Confidential pre-call client briefs with verbatim source receipts",
-  "start_url": "/brief",
+  "description": "We grow old. Our memories shouldn’t. Keep the days you want to remember, in your own words.",
+  "start_url": "/memories",
   "display": "standalone",
-  "background_color": "#07070c",
-  "theme_color": "#22d3ee",
+  "background_color": "#fff6e0",
+  "theme_color": "#141b4e",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }

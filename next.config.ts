@@ -37,6 +37,8 @@ const nextConfig: NextConfig = {
 
 export default withPWA({
   dest: 'public',
+  // 32 MB that only someone who keeps memories needs, so it is not fetched ahead for every visitor.
+  publicExcludes: ['!meaning/**/*'],
   register: true,
   skipWaiting: true,
   disable: process.env.NODE_ENV === 'development',

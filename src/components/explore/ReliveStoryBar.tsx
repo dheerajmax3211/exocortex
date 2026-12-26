@@ -77,16 +77,16 @@ export default function ReliveStoryBar({
 
   return (
     <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 w-[92vw] max-w-xl pointer-events-auto animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="bg-[#080a14]/90 backdrop-blur-2xl border border-cyan-500/35 rounded-2xl p-4 text-white shadow-[0_16px_60px_rgba(0,0,0,0.85)]">
+      <div className="bg-field border border-accent/35 rounded-2xl p-4 text-ink">
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-500/40 text-cyan-300 font-mono text-[10px] tracking-wider uppercase shrink-0">
-              ✦ Relive {currentIndex + 1}/{nodes.length}
+            <span className="px-2 py-0.5 rounded-lg bg-accent/20 border border-accent/40 text-accent text-xs shrink-0">
+              Relive {currentIndex + 1}/{nodes.length}
             </span>
-            <span className="font-mono text-[11px] text-white/50 truncate">{dateLabel}</span>
+            <span className="text-xs text-soft truncate">{dateLabel}</span>
             {lobe && (
               <span
-                className="hidden sm:inline-block font-mono text-[10px] px-2 py-0.5 rounded-full border shrink-0"
+                className="hidden sm:inline-block text-xs px-2 py-0.5 rounded-lg border shrink-0"
                 style={{
                   color: lobe.color,
                   borderColor: `${lobe.color}45`,
@@ -102,19 +102,19 @@ export default function ReliveStoryBar({
             {ttsVerified && (
               <button
                 onClick={() => setVoiceEnabled((v) => !v)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-mono border transition-colors ${
+                className={`px-2 py-1 rounded-lg text-xs border transition-colors ${
                   voiceEnabled
-                    ? 'bg-cyan-500/25 border-cyan-400/50 text-cyan-200'
-                    : 'bg-white/5 border-white/10 text-white/50 hover:text-white'
+                    ? 'bg-accent/25 border-accent/50 text-accent'
+                    : 'bg-ink/5 border-ink/20 text-soft hover:text-ink'
                 }`}
-                title="Toggle voice narration"
+                title="Read aloud"
               >
-                {voiceEnabled ? '🔊 Voice On' : '🔇 Voice'}
+                {voiceEnabled ? 'Stop reading aloud' : 'Read aloud'}
               </button>
             )}
             <button
               onClick={onExit}
-              className="px-2 py-1 rounded-lg text-[10px] font-mono bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white"
+              className="px-2 py-1 rounded-lg text-xs bg-ink/5 hover:bg-ink/15 border border-ink/20 text-ink hover:text-ink"
             >
               Exit
             </button>
@@ -124,39 +124,38 @@ export default function ReliveStoryBar({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="text-lg font-serif font-bold text-white truncate">{current.name}</h3>
-              <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-white/10 text-white/60 shrink-0">
+              <h3 className="text-lg font-serif text-ink truncate">{current.name}</h3>
+              <span className="text-xs px-1.5 py-0.5 rounded bg-ink/10 text-soft shrink-0">
                 {current.type}
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-white/75 mt-1 line-clamp-2 leading-relaxed">
+            <p className="text-xs sm:text-sm text-ink mt-1 line-clamp-2 leading-relaxed">
               {current.tensionHeadline
-                ? `⚡ ${current.tensionHeadline}`
-                : current.summary || 'Memory node anchored in your neural atlas.'}
+                ? `${current.tensionHeadline}`
+                : current.summary || 'Nothing more is written about this.'}
             </p>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 pt-1">
             <button
               onClick={onPrev}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/85"
+              className="w-8 h-8 rounded-full bg-ink/10 hover:bg-ink/20 flex items-center justify-center text-ink"
               title="Previous memory"
             >
               ←
             </button>
             <button
               onClick={onTogglePause}
-              className="w-9 h-9 rounded-full bg-cyan-500 text-black font-bold flex items-center justify-center shadow-[0_0_16px_rgba(6,182,212,0.5)]"
+              className="w-9 h-9 rounded-full bg-accent text-paper font-bold flex items-center justify-center"
               title={isPaused ? 'Resume story tour' : 'Pause story tour'}
             >
               {isPaused ? '▶' : '⏸'}
             </button>
             <button
               onClick={onNext}
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/85"
+              className="w-8 h-8 rounded-full bg-ink/10 hover:bg-ink/20 flex items-center justify-center text-ink"
               title="Next memory"
             >
-              →
             </button>
           </div>
         </div>

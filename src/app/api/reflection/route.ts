@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { nowIn } from '@/lib/their-time';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { chatJSON } from '@/lib/llm';
@@ -62,9 +64,7 @@ export async function GET() {
       .order('created_at', { ascending: false })
       .limit(15);
 
-    const istNow = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-
-    const prompt = `Current Date (IST): ${istNow}
+    const prompt = `It is ${nowIn(await theirZone())} where they are.
 Recent Memory Entries:
 ${entries.map((e) => `- [${e.event_date || e.entered_at.split('T')[0]}] ${e.raw_text}`).join('\n')}
 

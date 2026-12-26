@@ -220,14 +220,14 @@ export function AudioRecorder({ onTranscription, isProcessing = false, onUnavail
         disabled={isBusy}
         className={`relative flex h-12 w-12 items-center justify-center rounded-full transition-all duration-300 ${
           isRecording
-            ? "bg-red-500 text-white hover:bg-red-600"
-            : "bg-blue-500 text-white hover:bg-blue-600"
+            ? "bg-bad text-paper hover:bg-bad"
+            : "bg-accent text-paper hover:bg-accent"
         } ${isBusy ? "opacity-50 cursor-not-allowed" : ""}`}
         aria-label={isRecording ? "Stop recording" : "Start recording"}
       >
         {isRecording && (
           <span 
-            className="absolute inset-0 rounded-full bg-red-400 opacity-50"
+            className="absolute inset-0 rounded-full bg-bad opacity-50"
             style={{ 
               transform: `scale(${1 + audioLevel * 0.5})`,
               transition: 'transform 0.1s ease-out'
@@ -254,17 +254,17 @@ export function AudioRecorder({ onTranscription, isProcessing = false, onUnavail
       </button>
 
       {isRecording && (
-        <div className="flex items-center gap-2 rounded-full bg-red-100 px-3 py-1 text-sm font-medium text-red-700">
+        <div className="flex items-center gap-2 rounded-lg bg-bad px-3 py-1 text-base font-medium text-bad">
           <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75"></span>
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500"></span>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-bad opacity-75"></span>
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-bad"></span>
           </span>
           {formatDuration(duration)}
         </div>
       )}
       
       {isBusy && !isRecording && (
-        <span className="text-sm text-gray-500 animate-pulse">Transcribing...</span>
+        <span className="text-base text-soft animate-pulse">Writing it down</span>
       )}
     </div>
   );

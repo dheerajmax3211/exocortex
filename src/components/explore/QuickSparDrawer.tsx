@@ -1,5 +1,6 @@
 'use client';
 
+import { sayError } from '@/lib/say-error';
 import React, { useState, useRef, useEffect } from 'react';
 import { playNodeTone, playSuccessChime } from '@/lib/audio/soundscapes';
 import { BRAIN_LOBES, type EntityCitation } from '@/lib/graph/neural-atlas';
@@ -8,7 +9,6 @@ interface QuickSparDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onHighlightEntities: (entityNames: string[]) => void;
-  nodeCount?: number;
   onFocusEntity?: (citation: EntityCitation) => void;
 }
 
@@ -24,7 +24,6 @@ export default function QuickSparDrawer({
   isOpen,
   onClose,
   onHighlightEntities,
-  nodeCount,
   onFocusEntity,
 }: QuickSparDrawerProps) {
   const [messages, setMessages] = useState<Message[]>([
@@ -32,7 +31,7 @@ export default function QuickSparDrawer({
       id: 'welcome',
       role: 'assistant',
       content:
-        "I am your digital alter-ego. Ask me anything about your past, or let's spar on your current priorities and tensions.",
+        'Tell me what is on your mind. I will answer from what you have written.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -66,10 +65,9 @@ export default function QuickSparDrawer({
             key={i}
             type="button"
             onClick={() => handleCitationClick(resolved)}
-            className="inline-flex items-center gap-1 mx-0.5 px-1.5 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 font-mono text-[11px] transition-colors cursor-pointer align-baseline"
-            title={`Fly 3D camera to ${resolved.name}`}
+            className="inline-flex items-center gap-1 mx-0.5 px-1.5 py-0.5 rounded-md bg-accent/20 hover:bg-accent/35 border border-accent/40 text-accent text-xs transition-colors cursor-pointer align-baseline"
+            title={`Show on the map: ${resolved.name}`}
           >
-            <span>🎯</span>
             <span>{resolved.name}</span>
           </button>
         );
@@ -157,7 +155,7 @@ export default function QuickSparDrawer({
                         ...msg,
                         content:
                           finalAnswer ||
-                          "I'm turning that over in my neural network...",
+                          "No answer came back. Try again.",
                         citations: finalCitations,
                         entityCitations: finalEntityCitations,
                       }
@@ -165,7 +163,7 @@ export default function QuickSparDrawer({
                 )
               );
             } else if (payload.type === 'error') {
-              streamError = payload.error || 'Stream error';
+              streamError = sayError(payload.error, 'The answer stopped. Try again.');
             }
           } catch {
             // Ignore partial/malformed SSE JSON frame
@@ -194,7 +192,7 @@ export default function QuickSparDrawer({
         finalAnswer =
           data.answer ||
           data.content ||
-          "I'm turning that over in my neural network...";
+          "No answer came back. Try again.";
         finalCitations = Array.isArray(data.citations) ? data.citations : [];
         finalEntityCitations = Array.isArray(data.entityCitations)
           ? data.entityCitations
@@ -235,7 +233,7 @@ export default function QuickSparDrawer({
       setMessages(prev => {
         const hasPlaceholder = prev.some(m => m.id === assistantId);
         const fallbackText =
-          'Neural sparring encountered a transient hiccup. Please ask again.';
+          'No answer came back. Try again.';
         if (hasPlaceholder) {
           return prev.map(m =>
             m.id === assistantId && !m.content
@@ -260,25 +258,22 @@ export default function QuickSparDrawer({
 
   if (!isOpen) return null;
 
-  const scanningLabel =
-    typeof nodeCount === 'number' && nodeCount > 0
-      ? `Scanning ${nodeCount} neural pathways...`
-      : 'Scanning neural pathways...';
+  const scanningLabel = 'Looking through your memories';
 
   return (
-    <div className="fixed inset-y-0 right-0 z-30 w-full sm:w-96 md:w-[420px] bg-[#090a12]/90 backdrop-blur-2xl border-l border-white/10 shadow-[-16px_0_40px_rgba(0,0,0,0.8)] flex flex-col text-white animate-in slide-in-from-right duration-300">
+    <div className="fixed inset-y-0 right-0 z-30 w-full sm:w-96 md:w-[420px] bg-field border-l border-ink/20 flex flex-col text-ink animate-in slide-in-from-right duration-300">
       {/* Drawer Header */}
-      <div className="p-4 border-b border-white/10 flex items-center justify-between shrink-0">
+      <div className="p-4 border-b border-ink/20 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-full bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#00f0ff] animate-ping" />
+          <div className="w-7 h-7 rounded-full bg-accent/10 border border-accent/30 flex items-center justify-center">
+            <span className="w-2 h-2 rounded-full bg-accent animate-ping" />
           </div>
           <div>
-            <h3 className="font-mono text-xs font-bold tracking-wider text-cyan-300 uppercase">
-              Neural Sparring Copilot
+            <h3 className="text-xs font-bold text-accent">
+              Talk it over
             </h3>
-            <p className="text-[10px] font-mono text-white/40">
-              Real-Time Graph Grounded
+            <p className="text-xs text-soft">
+              Uses your memories
             </p>
           </div>
         </div>
@@ -286,9 +281,9 @@ export default function QuickSparDrawer({
         <button
           type="button"
           onClick={onClose}
-          className="p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/5 transition-colors"
-          title="Close Copilot (Esc)"
-          aria-label="Close Quick Spar drawer"
+          className="p-1.5 rounded-lg text-soft hover:text-ink hover:bg-ink/5 transition-colors"
+          title="Close (Esc)"
+          aria-label="Close"
         >
           <svg
             width="14"
@@ -305,7 +300,7 @@ export default function QuickSparDrawer({
       </div>
 
       {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 font-sans text-sm">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 text-sm">
         {messages.map((m, idx) => (
           <div
             key={m.id || idx}
@@ -314,8 +309,8 @@ export default function QuickSparDrawer({
             <div
               className={`p-3 rounded-2xl max-w-[90%] leading-relaxed ${
                 m.role === 'user'
-                  ? 'bg-cyan-500/15 border border-cyan-500/30 text-cyan-100 rounded-br-sm'
-                  : 'bg-white/5 border border-white/10 text-white/90 rounded-bl-sm'
+                  ? 'bg-accent/15 border border-accent/30 text-accent rounded-br-sm'
+                  : 'bg-ink/5 border border-ink/20 text-ink rounded-bl-sm'
               }`}
             >
               <p className="whitespace-pre-wrap">
@@ -323,13 +318,13 @@ export default function QuickSparDrawer({
                 {isStreaming &&
                   m.role === 'assistant' &&
                   idx === messages.length - 1 && (
-                    <span className="inline-block w-1.5 h-3.5 ml-1 bg-cyan-400/80 animate-pulse align-middle rounded-sm" />
+                    <span className="inline-block w-1.5 h-3.5 ml-1 bg-accent/80 animate-pulse align-middle rounded-sm" />
                   )}
               </p>
 
               {/* Clickable 3D Entity Citations */}
               {m.entityCitations && m.entityCitations.length > 0 && (
-                <div className="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+                <div className="mt-2.5 pt-2 border-t border-ink/20 flex flex-wrap gap-1.5">
                   {m.entityCitations.map((cit, cIdx) => {
                     const lobeColor = cit.lobe
                       ? BRAIN_LOBES[cit.lobe]?.color
@@ -344,11 +339,10 @@ export default function QuickSparDrawer({
                             ? { borderColor: `${lobeColor}55` }
                             : undefined
                         }
-                        className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-200 hover:text-white transition-colors flex items-center gap-1 cursor-pointer"
-                        title={`Fly 3D camera to ${cit.name}`}
+                        className="px-2 py-0.5 rounded-lg text-xs bg-accent/15 hover:bg-accent/30 border border-accent/30 text-accent hover:text-ink transition-colors flex items-center gap-1 cursor-pointer"
+                        title={`Show on the map: ${cit.name}`}
                       >
-                        <span>🎯</span>
-                        <span>{cit.name}</span>
+                                    <span>{cit.name}</span>
                       </button>
                     );
                   })}
@@ -357,15 +351,15 @@ export default function QuickSparDrawer({
 
               {/* Date Citations */}
               {m.citations && m.citations.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap gap-1">
+                <div className="mt-2 pt-2 border-t border-ink/20 flex flex-wrap gap-1">
                   {m.citations.map((c, cIdx) => (
                     <button
                       key={cIdx}
                       type="button"
                       onClick={() => onHighlightEntities([c])}
-                      className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-white/5 text-white/65 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                      className="px-1.5 py-0.5 rounded text-xs bg-ink/5 text-soft hover:text-ink hover:bg-ink/10 transition-colors cursor-pointer"
                     >
-                      📅 {c}
+                      {c}
                     </button>
                   ))}
                 </div>
@@ -375,10 +369,10 @@ export default function QuickSparDrawer({
         ))}
 
         {isLoading && !isStreaming && (
-          <div className="flex items-center gap-2 text-xs font-mono text-cyan-400/80 p-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" />
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce [animation-delay:0.2s]" />
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce [animation-delay:0.4s]" />
+          <div className="flex items-center gap-2 text-xs text-accent p-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce" />
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce [animation-delay:0.2s]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-bounce [animation-delay:0.4s]" />
             <span>{scanningLabel}</span>
           </div>
         )}
@@ -388,21 +382,21 @@ export default function QuickSparDrawer({
       {/* Input Dock */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 border-t border-white/10 shrink-0"
+        className="p-3 border-t border-ink/20 shrink-0"
       >
-        <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2 focus-within:border-cyan-500/50 transition-colors">
+        <div className="flex items-center gap-2 bg-ink/5 border border-ink/20 rounded-xl px-3 py-2 focus-within:border-accent/50 transition-colors">
           <input
             type="text"
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="Spar with your digital twin..."
-            className="flex-1 bg-transparent text-xs text-white placeholder-white/30 focus:outline-none"
+            placeholder="What is on your mind?"
+            className="flex-1 bg-transparent text-xs text-ink placeholder:text-soft focus:outline-none"
           />
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
             aria-label="Send message"
-            className="w-7 h-7 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all"
+            className="w-7 h-7 rounded-lg bg-accent/20 hover:bg-accent/30 text-accent disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center transition-all"
           >
             <svg
               width="12"

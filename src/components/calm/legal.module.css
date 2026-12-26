@@ -1,0 +1,7 @@
+.page { padding-top: calc(2.5rem + env(safe-area-inset-top)); }
+.page h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); margin-bottom: 0.6rem; }
+.page h2 { margin-top: 2.25rem; margin-bottom: 0.5rem; }
+.page p, .page ul { max-width: 38rem; }
+.page p + p { margin-top: 0.8rem; }
+.page ul { margin-top: 0.6rem; padding-left: 1.2rem; list-style: disc; }
+.links { display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; margin-top: 2.5rem; }

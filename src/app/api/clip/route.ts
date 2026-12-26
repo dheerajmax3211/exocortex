@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { dayIn, nowIn } from '@/lib/their-time';
 import { NextResponse, after } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -15,6 +17,7 @@ import {
 import {
   restructureHierarchicalExtraction,
   isDomainHubName,
+  isEmployer,
   isCategoryName,
 } from '@/lib/graph-hierarchy';
 import { placeNewEntity } from '@/lib/graph/layout';
@@ -402,7 +405,8 @@ function buildClipDeterministicExtraction(
   rawText: string,
   meName: string,
   nerSpans: Array<{ text: string; type: string; score?: number }>,
-  candidates: any[]
+  candidates: any[],
+  today: string
 ) {
   const entities: any[] = [
     {
@@ -488,7 +492,7 @@ function buildClipDeterministicExtraction(
   }
 
   return {
-    event_date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+    event_date: today,
     date_end: null,
     date_precision: 'day' as const,
     entities,
@@ -696,9 +700,8 @@ export async function POST(req: Request) {
           return obj;
         });
 
-        const currentIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
         const systemPrompt = `You are the knowledge graph extraction engine for Virtual Brain.
-Current Date & Time in IST: ${currentIst}.
+It is ${nowIn(await theirZone())} where they are.
 The user just clipped a web page into their personal knowledge graph.
 
 EXTRACTION RULES:
@@ -731,7 +734,8 @@ EXTRACTION RULES:
           rawText,
           meEntity.name,
           nerSpans,
-          candidates
+          candidates,
+          dayIn(await theirZone())
         );
       }
     } else {
@@ -742,7 +746,8 @@ EXTRACTION RULES:
         rawText,
         meEntity.name,
         nerSpans,
-        candidates
+        candidates,
+        dayIn(await theirZone())
       );
     }
 
@@ -1025,14 +1030,14 @@ EXTRACTION RULES:
       if (!ent) return false;
       if (ent.props?.is_domain_hub || isDomainHubName(ent.name)) return true;
       if (ent.type === 'person' && /parents|mother|father|mom|dad|wife|husband|brother|sister/i.test(ent.name)) return true;
-      if (ent.type === 'org' && /neustar|transunion/i.test(ent.name)) return true;
-      if (ent.type === 'place' && /bangalore|bengaluru|karnataka/i.test(ent.name)) return true;
+      if (isEmployer(ent)) return true;
+      if (ent.type === 'place' && /\b(?:home|hometown|born|grew up|lives?|lived)\b/i.test(ent.summary || '')) return true;
       if (ent.type === 'event' && /trip|vacation|wedding|graduation|birth/i.test(ent.name)) return true;
       if (ent.name?.toLowerCase().includes('reflection') || ent.name?.toLowerCase().includes('reset')) return true;
       return false;
     };
 
-    const eventDate = extraction.event_date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const eventDate = extraction.event_date || dayIn(await theirZone());
     const edgeWrites: any[] = [];
     const bypassFacts: any[] = [];
 

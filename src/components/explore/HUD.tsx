@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { CameraMode, CameraAngles } from '@/lib/graph/neural-atlas';
+import type { CameraMode } from '@/lib/graph/neural-atlas';
 
 interface HUDProps {
   nodeCount?: number;
@@ -10,7 +10,6 @@ interface HUDProps {
   onSearchClick?: () => void;
   cameraMode?: CameraMode;
   onChangeCameraMode?: (mode: CameraMode) => void;
-  cameraAngles?: CameraAngles;
   showLenses?: boolean;
   onToggleLenses?: () => void;
   showTimeline?: boolean;
@@ -35,7 +34,6 @@ export default function HUD({
   onSearchClick,
   cameraMode = 'orbit',
   onChangeCameraMode,
-  cameraAngles = { yawDeg: 0, pitchDeg: 0 },
   showLenses = false,
   onToggleLenses,
   showTimeline = false,
@@ -83,13 +81,6 @@ export default function HUD({
     };
   }, [isToolsOpen]);
 
-  const rawYaw = Math.round(((cameraAngles.yawDeg % 360) + 360) % 360) % 360;
-  const yawDeg = rawYaw === 0 ? 0 : rawYaw;
-  const rawPitch = Math.round(cameraAngles.pitchDeg);
-  const pitchDeg = rawPitch === 0 ? 0 : rawPitch;
-  const modeLabel = cameraMode === 'inside' ? 'INSIDE 360°' : 'ORBIT';
-  const pitchLabel = pitchDeg >= 0 ? `+${pitchDeg}` : `${pitchDeg}`;
-
   const activeToolCount = [
     showLenses,
     showTimeline,
@@ -104,7 +95,7 @@ export default function HUD({
   return (
     <header className="fixed top-0 left-0 w-full z-20 pointer-events-none">
       <div
-        className="bg-black/35 backdrop-blur-2xl border-b border-white/10 text-white flex items-center justify-between gap-2 py-2 pointer-events-auto transition-all"
+        className="bg-paper/35 border-b border-ink/20 text-ink flex items-center justify-between gap-2 py-2 pointer-events-auto transition-all"
         style={{
           paddingTop: 'calc(env(safe-area-inset-top) + 0.5rem)',
           paddingBottom: '0.5rem',
@@ -115,60 +106,54 @@ export default function HUD({
         {/* Left: Compact Brand */}
         <div
           className="flex items-center gap-2 min-w-0 shrink-0"
-          title={`ONLINE · ${nodeCount} nodes · ${edgeCount} synapses`}
+          title={`${nodeCount} people, places and things, with ${edgeCount} connections`}
         >
-          <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee] animate-pulse shrink-0" />
-          <span className="font-mono text-[11px] tracking-[0.2em] uppercase font-semibold text-cyan-400 whitespace-nowrap">
-            EXOCORTEX
+          <span className="w-2 h-2 rounded-full bg-accent animate-pulse shrink-0" />
+          <span className="text-xs font-semibold text-accent whitespace-nowrap">
+            Exocortex
           </span>
-          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[10px] text-white/65 tabular-nums whitespace-nowrap">
+          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-lg bg-ink/[0.06] border border-ink/20 text-xs text-soft tabular-nums whitespace-nowrap">
             {nodeCount}
           </span>
         </div>
 
-        {/* Center: Camera Mode Segmented Toggle & Optional Angle Readout */}
+        {/* Center: Camera Mode Segmented Toggle */}
         <div className="flex items-center gap-2 min-w-0">
           <div
             role="group"
             aria-label="Camera mode"
-            className="bg-black/45 backdrop-blur-xl border border-white/10 rounded-full p-0.5 flex items-center gap-0.5 shrink-0 whitespace-nowrap shadow-[0_4px_16px_rgba(0,0,0,0.4)]"
+            className="bg-paper/45 border border-ink/20 rounded-full p-0.5 flex items-center gap-0.5 shrink-0 whitespace-nowrap"
           >
             <button
               type="button"
               onClick={() => onChangeCameraMode?.('orbit')}
               aria-pressed={cameraMode === 'orbit'}
               data-testid="camera-mode-orbit"
-              title="Orbit mode"
-              className={`px-2.5 py-1 rounded-full text-[11px] font-mono tracking-wider transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+              title="Look from outside"
+              className={`px-2.5 py-1 rounded-lg text-xs transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 cameraMode === 'orbit'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
-                  : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'bg-accent/20 text-accent border border-accent/40 '
+                  : 'text-soft hover:text-ink hover:bg-ink/5 border border-transparent'
               }`}
             >
-              Orbit
+              Outside
             </button>
             <button
               type="button"
               onClick={() => onChangeCameraMode?.('inside')}
               aria-pressed={cameraMode === 'inside'}
               data-testid="camera-mode-inside"
-              title="Inside 360° first-person mode"
-              className={`px-2.5 py-1 rounded-full text-[11px] font-mono tracking-wider transition-all shrink-0 whitespace-nowrap cursor-pointer ${
+              title="Look from inside"
+              className={`px-2.5 py-1 rounded-lg text-xs transition-all shrink-0 whitespace-nowrap cursor-pointer ${
                 cameraMode === 'inside'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-[0_0_12px_rgba(6,182,212,0.25)]'
-                  : 'text-white/60 hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'bg-accent/20 text-accent border border-accent/40 '
+                  : 'text-soft hover:text-ink hover:bg-ink/5 border border-transparent'
               }`}
             >
-              Inside 360°
+              Inside
             </button>
           </div>
 
-          <div
-            data-testid="camera-telemetry-readout"
-            className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full bg-white/[0.04] border border-white/10 font-mono text-[11px] tracking-wider text-cyan-200/85 tabular-nums shrink-0 whitespace-nowrap"
-          >
-            {modeLabel} · {String(yawDeg).padStart(3, '0')}° / {pitchLabel}°
-          </div>
         </div>
 
         {/* Right: Search & Tools Popover */}
@@ -177,9 +162,9 @@ export default function HUD({
             type="button"
             onClick={onSearchClick}
             data-testid="hud-search-button"
-            className="p-1.5 sm:px-2.5 sm:py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] font-mono text-white/80 hover:text-white transition-all flex items-center gap-1.5 shadow-sm shrink-0 whitespace-nowrap cursor-pointer"
-            aria-label="Search entities"
-            title="Search entities (Cmd+K)"
+            className="p-1.5 sm:px-2.5 sm:py-1 rounded-lg bg-ink/5 hover:bg-ink/10 border border-ink/20 text-xs text-ink hover:text-ink transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer"
+            aria-label="Search"
+            title="Search (Cmd+K)"
           >
             <svg
               width="13"
@@ -194,7 +179,7 @@ export default function HUD({
               <circle cx="11" cy="11" r="8" />
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
-            <kbd className="hidden sm:inline text-[9px] px-1.5 py-0.5 rounded bg-white/10 border border-white/10 text-white/60">
+            <kbd className="hidden sm:inline text-xs px-1.5 py-0.5 rounded bg-ink/10 border border-ink/20 text-soft">
               ⌘K
             </kbd>
           </button>
@@ -206,12 +191,12 @@ export default function HUD({
               aria-expanded={isToolsOpen}
               aria-haspopup="menu"
               data-testid="hud-tools-button"
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-mono tracking-wider transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 rounded-lg border text-xs transition-all flex items-center gap-1.5 shrink-0 whitespace-nowrap cursor-pointer ${
                 isToolsOpen || activeToolCount > 0
-                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 border-cyan-500/40 text-cyan-200 shadow-[0_0_12px_rgba(6,182,212,0.2)]'
-                  : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/80 hover:text-white'
+                  ? 'bg-accent/15 hover:bg-accent/25 border-accent/40 text-accent '
+                  : 'bg-ink/5 hover:bg-ink/10 border-ink/20 text-ink hover:text-ink'
               }`}
-              title="Open Brain Tools"
+              title="Open tools"
             >
               <svg
                 width="13"
@@ -232,16 +217,16 @@ export default function HUD({
               </svg>
               <span>Tools</span>
               {activeToolCount > 0 && (
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#22d3ee]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-accent" />
               )}
             </button>
 
             {isToolsOpen && (
               <div
                 role="menu"
-                aria-label="Brain Tools"
+                aria-label="Tools"
                 data-testid="hud-tools-menu"
-                className="absolute right-0 mt-2 w-64 z-30 bg-[#0a0c16]/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-2 shadow-[0_20px_60px_rgba(0,0,0,0.85)] text-white flex flex-col gap-1"
+                className="absolute right-0 mt-2 w-64 z-30 bg-field border border-ink/20 rounded-2xl p-2 text-ink flex flex-col gap-1"
               >
                 <button
                   type="button"
@@ -249,21 +234,21 @@ export default function HUD({
                   aria-checked={showLenses}
                   data-testid="tool-toggle-lenses"
                   onClick={() => onToggleLenses?.()}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     showLenses
-                      ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/35'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/15 text-accent border border-accent/35'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Lenses &amp; Lobes</span>
+                  <span className="truncate">Show only some kinds</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full border ${
+                    className={`text-xs px-1.5 py-0.5 rounded-lg border ${
                       showLenses
-                        ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200'
-                        : 'bg-white/5 border-white/10 text-white/40'
+                        ? 'bg-accent/20 border-accent/40 text-accent'
+                        : 'bg-ink/5 border-ink/20 text-soft'
                     }`}
                   >
-                    {showLenses ? 'ON' : 'OFF'}
+                    {showLenses ? 'On' : 'Off'}
                   </span>
                 </button>
 
@@ -273,21 +258,21 @@ export default function HUD({
                   aria-checked={showTimeline}
                   data-testid="tool-toggle-timeline"
                   onClick={() => onToggleTimeline?.()}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     showTimeline
-                      ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/35'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/15 text-accent border border-accent/35'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">4D Timeline Scrubber</span>
+                  <span className="truncate">Move through the years</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full border ${
+                    className={`text-xs px-1.5 py-0.5 rounded-lg border ${
                       showTimeline
-                        ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200'
-                        : 'bg-white/5 border-white/10 text-white/40'
+                        ? 'bg-accent/20 border-accent/40 text-accent'
+                        : 'bg-ink/5 border-ink/20 text-soft'
                     }`}
                   >
-                    {showTimeline ? 'ON' : 'OFF'}
+                    {showTimeline ? 'On' : 'Off'}
                   </span>
                 </button>
 
@@ -297,21 +282,21 @@ export default function HUD({
                   aria-checked={isReliving}
                   data-testid="tool-toggle-relive"
                   onClick={() => onToggleRelive?.()}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isReliving
-                      ? 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/35'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/15 text-accent border border-accent/35'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Relive Story Mode</span>
+                  <span className="truncate">Relive a time</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full border ${
+                    className={`text-xs px-1.5 py-0.5 rounded-lg border ${
                       isReliving
-                        ? 'bg-cyan-500/20 border-cyan-400/40 text-cyan-200'
-                        : 'bg-white/5 border-white/10 text-white/40'
+                        ? 'bg-accent/20 border-accent/40 text-accent'
+                        : 'bg-ink/5 border-ink/20 text-soft'
                     }`}
                   >
-                    {isReliving ? 'ON' : 'OFF'}
+                    {isReliving ? 'On' : 'Off'}
                   </span>
                 </button>
 
@@ -323,14 +308,13 @@ export default function HUD({
                     onToggleMind?.();
                     setIsToolsOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isMindOpen
-                      ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-500/40'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/20 text-accent border border-accent/40'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Vectors</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 shadow-[0_0_6px_#818cf8]" />
+                  <span className="truncate">Where life is heading</span>
                 </button>
 
                 <button
@@ -341,14 +325,13 @@ export default function HUD({
                     onToggleSimulator?.();
                     setIsToolsOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isSimulatorOpen
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/20 text-accent border border-accent/40'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Simulate</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#22d3ee]" />
+                  <span className="truncate">Think through a decision</span>
                 </button>
 
                 <button
@@ -359,14 +342,13 @@ export default function HUD({
                     onToggleBriefing?.();
                     setIsToolsOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isBriefingOpen
-                      ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-warn/20 text-warn border border-warn/40'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Briefing</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]" />
+                  <span className="truncate">This morning</span>
                 </button>
 
                 <button
@@ -377,17 +359,16 @@ export default function HUD({
                     onToggleWebClipper?.();
                     setIsToolsOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isWebClipperOpen
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/20 text-accent border border-accent/40'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Web Clipper</span>
-                  <span className="text-[10px] text-cyan-300/80">URL</span>
+                  <span className="truncate">Keep a web page</span>
                 </button>
 
-                <div className="my-1 border-t border-white/10" />
+                <div className="my-1 border-t border-ink/20" />
 
                 <button
                   type="button"
@@ -397,14 +378,14 @@ export default function HUD({
                     onToggleQuickSpar?.();
                     setIsToolsOpen(false);
                   }}
-                  className={`w-full px-3 py-2 rounded-xl text-left text-xs font-mono transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                     isQuickSparOpen
-                      ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/40'
-                      : 'text-white/80 hover:text-white hover:bg-white/5 border border-transparent'
+                      ? 'bg-accent/20 text-accent border border-accent/40'
+                      : 'text-ink hover:text-ink hover:bg-ink/5 border border-transparent'
                   }`}
                 >
-                  <span className="truncate">Quick-Spar</span>
-                  <kbd className="text-[9px] px-1.5 py-0.5 rounded bg-white/10 border border-white/10 text-white/60">
+                  <span className="truncate">Talk it over</span>
+                  <kbd className="text-xs px-1.5 py-0.5 rounded bg-ink/10 border border-ink/20 text-soft">
                     ⌘J
                   </kbd>
                 </button>
@@ -414,10 +395,9 @@ export default function HUD({
                   role="menuitem"
                   data-testid="tool-link-import"
                   onClick={() => setIsToolsOpen(false)}
-                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-mono text-white/80 hover:text-white hover:bg-white/5 transition-all flex items-center justify-between gap-2"
+                  className="w-full px-3 py-2 rounded-xl text-left text-xs text-ink hover:text-ink hover:bg-ink/5 transition-all flex items-center justify-between gap-2"
                 >
-                  <span className="truncate">Bulk Import</span>
-                  <span className="text-[10px] text-white/45">/import</span>
+                  <span className="truncate">Bring in notes and lists</span>
                 </Link>
               </div>
             )}

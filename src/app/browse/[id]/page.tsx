@@ -1,6 +1,6 @@
-import React from 'react'
 import { cookies } from 'next/headers'
-import Navigation from '@/components/ui/Navigation'
+import CalmPage from '@/components/calm/CalmPage'
+import calm from '@/components/calm/calm.module.css'
 import { createClient } from '@/lib/supabase/server'
 import * as db from '@/lib/db'
 import EntityDetailClient from './EntityDetailClient'
@@ -16,7 +16,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   // In Local-First Offline Mode (or when signed out in local mode), hydrate directly from browser IndexedDB
   if (isLocalCookie || !user) {
     return (
-      <main className="flex min-h-screen flex-col bg-[#0a0a0f] text-white p-4 pb-28">
+      <CalmPage><main className={`${calm.column} ${calm.clear}`}>
         <EntityDetailClient
           localEntityId={id}
           entity={null}
@@ -24,8 +24,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
           edges={[]}
           entries={[]}
         />
-        <Navigation />
-      </main>
+      </main></CalmPage>
     )
   }
 
@@ -34,7 +33,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   if (!entity) {
     // Allow client-side fallback in case the user clicked an on-device local entity ID while online
     return (
-      <main className="flex min-h-screen flex-col bg-[#0a0a0f] text-white p-4 pb-28">
+      <CalmPage><main className={`${calm.column} ${calm.clear}`}>
         <EntityDetailClient
           localEntityId={id}
           entity={null}
@@ -42,8 +41,7 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
           edges={[]}
           entries={[]}
         />
-        <Navigation />
-      </main>
+      </main></CalmPage>
     )
   }
 
@@ -55,14 +53,13 @@ export default async function EntityPage({ params }: { params: Promise<{ id: str
   ])
 
   return (
-    <main className="flex min-h-screen flex-col bg-[#0a0a0f] text-white p-4 pb-28">
+    <CalmPage><main className={`${calm.column} ${calm.clear}`}>
       <EntityDetailClient 
         entity={entity}
         facts={facts || []}
         edges={edges || []}
         entries={entries || []}
       />
-      <Navigation />
-    </main>
+    </main></CalmPage>
   )
 }

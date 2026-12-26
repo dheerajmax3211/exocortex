@@ -1,5 +1,6 @@
 'use client';
 
+import { sayError } from '@/lib/say-error';
 import React, { useState, useEffect, useRef } from 'react';
 import { BRAIN_LOBE_LIST, BrainLobeId, EntityCitation } from '@/lib/graph/neural-atlas';
 import {
@@ -147,7 +148,7 @@ export default function BrainOmnibar({
           body: JSON.stringify({ url: trimmed }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Clip failed');
+        if (!res.ok) throw new Error(sayError(data.error, 'The page could not be kept. Try again.'));
 
         onGraphUpdated?.(data.createdEntities || []);
         setActionResult({
@@ -171,7 +172,7 @@ export default function BrainOmnibar({
           body: JSON.stringify({ question: trimmed, speak_as_me: true }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Ask failed');
+        if (!res.ok) throw new Error(sayError(data.error, 'No answer came back. Try again.'));
         const text = data.content || data.answer || 'No answer returned.';
         setActionResult({
           kind: 'answer',
@@ -196,7 +197,7 @@ export default function BrainOmnibar({
           body: JSON.stringify({ text: trimmed, source: 'omnibar' }),
         });
         const ingestData = await ingestRes.json();
-        if (!ingestRes.ok) throw new Error(ingestData.error || 'Ingest failed');
+        if (!ingestRes.ok) throw new Error(sayError(ingestData.error, 'It was not kept. Try again.'));
 
         const ext = ingestData.extraction || {};
         const commitRes = await fetch('/api/ingest/commit', {
@@ -211,7 +212,7 @@ export default function BrainOmnibar({
           }),
         });
         const commitData = await commitRes.json();
-        if (!commitRes.ok) throw new Error(commitData.error || 'Commit failed');
+        if (!commitRes.ok) throw new Error(sayError(commitData.error, 'It was not kept. Try again.'));
 
         onGraphUpdated?.(commitData.createdEntities || []);
         setActionResult({
@@ -232,11 +233,11 @@ export default function BrainOmnibar({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 bg-black/75 backdrop-blur-md p-4"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-20 bg-paper/75 p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-[#0e101c] border border-cyan-500/30 rounded-2xl shadow-[0_24px_80px_rgba(0,0,0,0.85)] overflow-hidden text-white"
+        className="w-full max-w-2xl bg-field border border-accent/30 rounded-2xl overflow-hidden text-ink"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Unified Input Bar */}
@@ -245,22 +246,22 @@ export default function BrainOmnibar({
             e.preventDefault();
             handleExecuteIntent();
           }}
-          className="flex items-center px-4 py-3.5 border-b border-white/10 gap-3"
+          className="flex items-center px-4 py-3.5 border-b border-ink/20 gap-3"
         >
-          <span className="text-cyan-400 text-base">✦</span>
+          <span className="text-accent text-base"></span>
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask anything, save a thought, paste a URL, or jump to a node..."
-            className="w-full bg-transparent text-white placeholder-white/40 outline-none text-sm sm:text-base"
+            placeholder="Ask, find, or write a memory"
+            className="w-full bg-transparent text-ink placeholder:text-soft outline-none text-sm sm:text-base"
           />
           {trimmed && (
             <button
               type="submit"
               disabled={actionBusy}
-              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-black font-mono text-xs font-semibold shrink-0 transition-colors disabled:opacity-50"
+              className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent text-paper text-xs font-semibold shrink-0 transition-colors disabled:opacity-50"
             >
               {actionBusy
                 ? 'Working...'
@@ -274,7 +275,7 @@ export default function BrainOmnibar({
           <button
             type="button"
             onClick={onClose}
-            className="text-xs text-white/40 hover:text-white px-2 py-1 rounded bg-white/5 font-mono shrink-0"
+            className="text-xs text-soft hover:text-ink px-2 py-1 rounded bg-ink/5 shrink-0"
           >
             ESC
           </button>
@@ -282,13 +283,13 @@ export default function BrainOmnibar({
 
         {/* Smart Primary Action Hint */}
         {trimmed && !actionResult && (
-          <div className="px-4 py-2 bg-cyan-500/5 border-b border-white/5 flex items-center justify-between text-xs font-mono">
-            <span className="text-cyan-300">
+          <div className="px-4 py-2 bg-accent/5 border-b border-ink/20 flex items-center justify-between text-xs">
+            <span className="text-accent">
               {intent === 'url'
-                ? '🌐 Press Enter to clip this webpage into your brain'
+                ? 'Press Enter to keep this page'
                 : intent === 'question'
-                  ? '🧠 Press Enter to ask your brain'
-                  : '✦ Press Enter to save this memory to your brain (or pick a node below)'}
+                  ? 'Press Enter to ask'
+                  : 'Press Enter to keep this memory'}
             </span>
           </div>
         )}
@@ -296,12 +297,12 @@ export default function BrainOmnibar({
         {/* Inline Action Result (Ask answer / Saved confirmation) */}
         {actionResult && (
           <div
-            className={`p-4 border-b border-white/10 text-sm space-y-2.5 ${
+            className={`p-4 border-b border-ink/20 text-sm space-y-2.5 ${
               actionResult.kind === 'error'
-                ? 'bg-rose-500/10 text-rose-200'
+                ? 'bg-bad/10 text-bad'
                 : actionResult.kind === 'saved'
-                  ? 'bg-emerald-500/10 text-emerald-200'
-                  : 'bg-white/5 text-slate-100'
+                  ? 'bg-good/10 text-good'
+                  : 'bg-ink/5 text-ink'
             }`}
           >
             <div className="whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
@@ -317,9 +318,9 @@ export default function BrainOmnibar({
                       onFocusEntity?.(cit);
                       onClose();
                     }}
-                    className="px-2.5 py-1 rounded-full bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-xs font-mono transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-accent/15 hover:bg-accent/30 border border-accent/40 text-accent text-xs transition-colors"
                   >
-                    ↗ {cit.name}
+                    {cit.name}
                   </button>
                 ))}
               </div>
@@ -330,25 +331,25 @@ export default function BrainOmnibar({
         {/* Matching Brain Lobes & Entities */}
         <div className="max-h-72 overflow-y-auto">
           {resonance.length > 0 && (
-            <div className="p-2.5 border-b border-white/10 bg-cyan-500/[0.05] space-y-1.5">
-              <div className="px-1.5 text-[10px] font-mono uppercase tracking-wider text-cyan-300">
-                ⚡ Resonant Past Memories
+            <div className="p-2.5 border-b border-ink/20 bg-accent/[0.05] space-y-1.5">
+              <div className="px-1.5 text-xs text-accent">
+                Memories like this one
               </div>
               {resonance.map((r) => (
-                <div key={r.id} className="px-2 py-1.5 rounded-lg bg-black/30 border border-cyan-500/15 text-xs">
-                  <div className="font-mono text-[10px] text-white/45">
+                <div key={r.id} className="px-2 py-1.5 rounded-lg bg-paper/30 border border-accent/15 text-xs">
+                  <div className="text-xs text-soft">
                     [{r.date}] {r.reason}
                   </div>
-                  <div className="text-white/80 line-clamp-2 mt-0.5">{r.excerpt}</div>
+                  <div className="text-ink line-clamp-2 mt-0.5">{r.excerpt}</div>
                 </div>
               ))}
             </div>
           )}
 
           {matchingLobes.length > 0 && onSelectLobe && (
-            <div className="p-2 border-b border-white/10">
-              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-white/40">
-                Jump to Brain Region
+            <div className="p-2 border-b border-ink/20">
+              <div className="px-2.5 py-1 text-xs text-soft">
+                Go to
               </div>
               {matchingLobes.map((lobe) => (
                 <button
@@ -357,7 +358,7 @@ export default function BrainOmnibar({
                     onSelectLobe(lobe.id);
                     onClose();
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-white/5 rounded-xl flex items-center justify-between transition-colors"
+                  className="w-full text-left px-3 py-2 hover:bg-ink/5 rounded-xl flex items-center justify-between transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
@@ -365,11 +366,11 @@ export default function BrainOmnibar({
                       style={{ backgroundColor: lobe.color }}
                     />
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-white truncate">{lobe.name}</div>
-                      <div className="text-[11px] text-white/45 truncate">{lobe.subtitle}</div>
+                      <div className="text-sm font-medium text-ink truncate">{lobe.name}</div>
+                      <div className="text-xs text-soft truncate">{lobe.subtitle}</div>
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/10 text-white/60 shrink-0">
+                  <span className="text-xs px-2 py-0.5 rounded bg-ink/10 text-soft shrink-0">
                     Lobe
                   </span>
                 </button>
@@ -378,27 +379,27 @@ export default function BrainOmnibar({
           )}
 
           {loadingSearch && (
-            <div className="px-4 py-3 text-xs font-mono text-white/40">Searching nodes...</div>
+            <div className="px-4 py-3 text-xs text-soft">Searching</div>
           )}
 
           {!loadingSearch && results.length > 0 && (
             <div className="p-2 space-y-0.5">
-              <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-white/40">
-                Jump to Node
+              <div className="px-2.5 py-1 text-xs text-soft">
+                Found
               </div>
               {results.slice(0, 8).map((item) => (
                 <button
                   key={item.id}
                   onClick={() => onSelectNode(item.id)}
-                  className="w-full text-left px-3 py-2 hover:bg-white/5 rounded-xl flex items-center justify-between transition-colors"
+                  className="w-full text-left px-3 py-2 hover:bg-ink/5 rounded-xl flex items-center justify-between transition-colors"
                 >
                   <div className="min-w-0 pr-3">
-                    <div className="text-sm font-medium text-white truncate">{item.name}</div>
+                    <div className="text-sm font-medium text-ink truncate">{item.name}</div>
                     {item.summary && (
-                      <div className="text-xs text-white/45 truncate">{item.summary}</div>
+                      <div className="text-xs text-soft truncate">{item.summary}</div>
                     )}
                   </div>
-                  <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/10 text-white/60 shrink-0">
+                  <span className="text-xs px-2 py-0.5 rounded bg-ink/10 text-soft shrink-0">
                     {item.type}
                   </span>
                 </button>
@@ -407,11 +408,11 @@ export default function BrainOmnibar({
           )}
 
           {!trimmed && !actionResult && (
-            <div className="p-4 text-xs text-white/45 font-mono space-y-1.5">
-              <div>Examples:</div>
-              <div className="text-white/65">• &quot;What did I do in Ooty?&quot; → Ask your brain</div>
-              <div className="text-white/65">• &quot;Had coffee with Rahul at Toit&quot; → Save memory</div>
-              <div className="text-white/65">• &quot;https://example.com/article&quot; → Clip webpage</div>
+            <div className="p-4 text-xs text-soft space-y-1.5">
+              <div>You could type:</div>
+              <div className="text-soft">What did I do in Ooty?</div>
+              <div className="text-soft">Had coffee with Rahul by the lake</div>
+              <div className="text-soft">The address of a page you want to keep</div>
             </div>
           )}
         </div>

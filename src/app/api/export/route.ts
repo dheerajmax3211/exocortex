@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { dayIn, nowIn } from '@/lib/their-time';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -154,7 +156,7 @@ export async function GET(request: Request) {
 
     // Generate human-readable Markdown summary
     let markdown = `# Exocortex Data Export\n\n`;
-    markdown += `**Export Date:** ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)\n\n`;
+    markdown += `**Export Date:** ${nowIn(await theirZone())}\n\n`;
     markdown += `## Graph Statistics\n`;
     markdown += `- **Total Raw Memories:** ${entries.length}\n`;
     markdown += `- **Total Entities:** ${entities.length}\n`;
@@ -171,7 +173,7 @@ export async function GET(request: Request) {
     for (const entry of entries.slice(0, 50)) {
       const dateStr =
         entry.event_date ||
-        (entry.entered_at ? new Date(entry.entered_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Undated');
+        (entry.entered_at ? dayIn(await theirZone(), new Date(entry.entered_at)) : 'Undated');
       markdown += `### ${dateStr} [${entry.source || 'typed'}]\n`;
       markdown += `> ${entry.raw_text.replace(/\n/g, '\n> ')}\n\n`;
     }

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Navigation from '@/components/ui/Navigation';
+import ToolPage from '@/components/calm/ToolPage';
 import type {
   LossPoint,
   NeocortexBaseModelPreset,
@@ -46,12 +46,12 @@ interface StatusPayload {
 }
 
 const AXIS_LABELS: Record<string, { label: string; color: string }> = {
-  identity: { label: 'Identity & Voice', color: '#38bdf8' },
-  episodic: { label: 'Episodic Memories', color: '#a855f7' },
-  relational: { label: 'People & Graph', color: '#34d399' },
-  reconsolidation: { label: 'Evolved Wisdom', color: '#fbbf24' },
-  tensions: { label: 'Tensions & Vectors', color: '#fb7185' },
-  epistemic_honesty: { label: 'Anti-Hallucination', color: '#94a3b8' },
+  identity: { label: 'Who you are', color: '#38bdf8' },
+  episodic: { label: 'Days', color: '#a855f7' },
+  relational: { label: 'People', color: '#34d399' },
+  reconsolidation: { label: 'What you learned', color: '#fbbf24' },
+  tensions: { label: 'What pulls at you', color: '#fb7185' },
+  epistemic_honesty: { label: 'Saying “I do not know”', color: '#94a3b8' },
 };
 
 function formatBytes(bytes: number): string {
@@ -65,8 +65,8 @@ function LossCurveSvg({ points }: { points: LossPoint[] }) {
   const valPts = points.filter((p) => typeof p.valLoss === 'number');
   if (trainPts.length < 2 && valPts.length < 2) {
     return (
-      <div className="h-32 rounded-xl bg-black/30 border border-white/5 flex items-center justify-center text-xs font-mono text-white/35">
-        Waiting for first training telemetry steps...
+      <div className="h-32 rounded-xl bg-field border border-ink/20 flex items-center justify-center text-sm text-soft">
+        The first results will show here.
       </div>
     );
   }
@@ -99,32 +99,32 @@ function LossCurveSvg({ points }: { points: LossPoint[] }) {
     .join(' ');
 
   return (
-    <div className="rounded-xl bg-black/35 border border-white/10 p-3">
-      <div className="flex items-center justify-between text-[10px] font-mono text-white/45 mb-1">
-        <span>CONSOLIDATION LOSS CURVE</span>
+    <div className="rounded-xl bg-field border border-ink/20 p-3">
+      <div className="flex items-center justify-between text-sm text-soft mb-1">
+        <span>Fewer mistakes as it learns</span>
         <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1 text-cyan-300">
-            <span className="inline-block w-2 h-0.5 bg-cyan-400" /> Train
+          <span className="flex items-center gap-1 text-accent">
+            <span className="inline-block w-2 h-0.5 bg-accent" /> Learning
           </span>
           {valPts.length > 0 && (
-            <span className="flex items-center gap-1 text-violet-300">
-              <span className="inline-block w-2 h-0.5 bg-violet-400" /> Val
+            <span className="flex items-center gap-1 text-accent">
+              <span className="inline-block w-2 h-0.5 bg-accent" /> Tested
             </span>
           )}
         </div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-32">
-        <line x1={padX} y1={padY} x2={W - padX} y2={padY} stroke="rgba(255,255,255,0.06)" />
-        <line x1={padX} y1={H / 2} x2={W - padX} y2={H / 2} stroke="rgba(255,255,255,0.06)" />
-        <line x1={padX} y1={H - padY} x2={W - padX} y2={H - padY} stroke="rgba(255,255,255,0.08)" />
-        <text x={4} y={padY + 4} fill="rgba(255,255,255,0.35)" fontSize="9" fontFamily="monospace">
+        <line x1={padX} y1={padY} x2={W - padX} y2={padY} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" />
+        <line x1={padX} y1={H / 2} x2={W - padX} y2={H / 2} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" />
+        <line x1={padX} y1={H - padY} x2={W - padX} y2={H - padY} stroke="color-mix(in srgb, var(--ink) 12%, transparent)" />
+        <text x={4} y={padY + 4} fill="var(--soft)" fontSize="11">
           {maxLoss.toFixed(1)}
         </text>
-        <text x={4} y={H - padY + 3} fill="rgba(255,255,255,0.35)" fontSize="9" fontFamily="monospace">
+        <text x={4} y={H - padY + 3} fill="var(--soft)" fontSize="11">
           {minLoss.toFixed(1)}
         </text>
         {trainPath && (
-          <path d={trainPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" strokeLinecap="round" />
+          <path d={trainPath} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" />
         )}
         {valPath && (
           <path
@@ -190,8 +190,7 @@ export default function NeocortexPage() {
         cache: 'no-store',
       });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || `HTTP ${res.status}`);
+        throw new Error(res.status === 401 ? 'Sign in first. The AI learns from the memories in your account.' : 'This page could not check your Mac. Reload to try again.');
       }
       const data: StatusPayload = await res.json();
       setStatus((prev) => ({
@@ -200,7 +199,7 @@ export default function NeocortexPage() {
       }));
       setError(null);
     } catch (e: any) {
-      setError(e?.message || 'Unable to load Neocortex status');
+      setError(e?.message || 'This page could not check your Mac. Reload to try again.');
     } finally {
       setLoading(false);
     }
@@ -237,11 +236,11 @@ export default function NeocortexPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Failed to start sleep consolidation');
-      setToast(`Deep Sleep started (${body.job.snapshotId}) — forging local adapters.safetensors on Apple Silicon GPU.`);
+      setToast('Training has started. You can leave this page open.');
       setSnapshotLabel('');
       await fetchStatus(false);
     } catch (e: any) {
-      setError(e?.message || 'Training launch failed');
+      setError(e?.message || 'Training did not start. Try again.');
     } finally {
       setIsLaunching(false);
     }
@@ -249,7 +248,7 @@ export default function NeocortexPage() {
 
   const handleCancelTraining = async () => {
     await fetch('/api/neocortex/train', { method: 'DELETE' });
-    setToast('Sleep consolidation cancelled.');
+    setToast('Training is stopped.');
     await fetchStatus(false);
   };
 
@@ -265,10 +264,10 @@ export default function NeocortexPage() {
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Failed to wake local weights');
-      setToast(`Neocortex weights (${snapshotId}) are now AWAKE and powering /ask locally!`);
+      setToast('It is running. The Ask page uses it now.');
       await fetchStatus(false);
     } catch (e: any) {
-      setError(e?.message || 'Failed to wake Neocortex server');
+      setError(e?.message || 'It did not start. Try again.');
     } finally {
       setServerBusyId(null);
     }
@@ -282,7 +281,7 @@ export default function NeocortexPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'stop' }),
       });
-      setToast('Local Neocortex server put to sleep. GPU memory released.');
+      setToast('It is stopped.');
       await fetchStatus(false);
     } finally {
       setServerBusyId(null);
@@ -302,14 +301,14 @@ export default function NeocortexPage() {
         body: JSON.stringify({ prompt: probePrompt.trim() }),
       });
       const body = await res.json();
-      if (!res.ok) throw new Error(body.error || 'Probe failed');
+      if (!res.ok) throw new Error(body.error || 'It did not answer. Try again.');
       setProbeReply({
         text: body.reply,
         latencyMs: body.latencyMs,
         snapshotId: body.snapshotId,
       });
     } catch (e: any) {
-      setError(e?.message || 'Probe failed');
+      setError(e?.message || 'It did not answer. Try again.');
     } finally {
       setIsProbing(false);
     }
@@ -324,97 +323,54 @@ export default function NeocortexPage() {
   const snapshots = status?.snapshots || [];
 
   return (
-    <main className="min-h-screen bg-[#07080f] text-white p-4 sm:p-6 pb-32">
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Top bar */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/settings"
-              className="text-xs font-mono text-white/55 hover:text-white transition-colors"
-            >
-              &larr; Settings
-            </Link>
-            <span className="text-white/20">/</span>
-            <span className="text-[11px] font-mono uppercase tracking-widest text-emerald-300 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/25">
-              Neocortex · Local Self-LoRA
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/bootstrap"
-              className="text-xs font-mono px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-200 transition-colors"
-            >
-              + ChatGPT Life Bootstrap
-            </Link>
-            <Link
-              href="/ask"
-              className="text-xs font-mono px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 transition-colors"
-            >
-              Talk to Twin &rarr;
-            </Link>
-          </div>
-        </div>
-
-        {/* Hero */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e1424] via-[#101222] to-[#0a0c16] border border-white/10 p-6 sm:p-8 shadow-2xl">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
-            <div className="space-y-2 max-w-xl">
-              <div className="text-[11px] font-mono uppercase tracking-[0.22em] text-cyan-400">
-                Hippocampus &rarr; Neocortex Consolidation
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-serif font-bold tracking-tight text-white">
-                Your Evolving Neural Weights
-              </h1>
-              <p className="text-sm text-white/65 leading-relaxed">
-                Don&apos;t just query a database with a generic cloud AI. During Deep Sleep, Exocortex
-                distills your memories, voice cadence, and evolved perspectives into a portable{' '}
-                <code className="text-emerald-300 font-mono text-xs">adapters.safetensors</code>{' '}
-                weight file trained right on your Mac — 100% private, offline, and versioned across
-                every era of your life.
-              </p>
-            </div>
-
+    <ToolPage
+      wide
+      title="Train an AI on your memories"
+      about="A small AI learns your memories and the way you write, on your own Mac. Nothing leaves it. This is an experiment, and it needs a Mac with an Apple chip."
+    >
+      <div className="space-y-10">
+        <section>
+          <div>
             {/* Hardware & Daemon Card */}
-            <div className="min-w-[230px] rounded-2xl bg-black/45 border border-white/10 p-4 space-y-2.5 text-xs font-mono shrink-0">
+            <div className="min-w-[230px] rounded-2xl bg-field border border-ink/20 p-4 space-y-2.5 text-sm shrink-0">
               <div className="flex items-center justify-between">
-                <span className="text-white/45">HARDWARE</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] ${
-                    hw?.mlxInstalled
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                <span className="text-soft">This Mac</span>
+                {hw && <span
+                  className={`px-2 py-0.5 rounded-lg text-sm ${
+                    hw.mlxInstalled
+                      ? 'bg-good/20 text-good border border-good/30'
+                      : 'bg-warn/20 text-warn border border-warn/30'
                   }`}
                 >
-                  {hw?.mlxInstalled ? 'MLX GPU READY' : 'SETUP NEEDED'}
-                </span>
+                  {hw.mlxInstalled ? 'Ready' : 'Needs setting up'}
+                </span>}
               </div>
-              <div className="text-white font-medium">
-                {hw ? `${hw.chipName} · ${hw.totalMemoryGb} GB` : 'Detecting...'}
+              <div className="text-ink font-medium">
+                {hw ? `${hw.chipName} · ${hw.totalMemoryGb} GB` : loading ? 'Checking' : 'Not checked yet'}
               </div>
-              <div className="text-[11px] text-white/50">
-                {hw?.mlxInstalled
-                  ? `mlx-lm ${hw.mlxLmVersion} · Metal GPU`
-                  : 'Run bash scripts/neocortex/setup.sh'}
+              <div className="text-sm text-soft">
+                {!hw ? '' : hw.mlxInstalled
+                  ? 'The training tools are installed.'
+                  : 'To set it up, run: bash scripts/neocortex/setup.sh'}
               </div>
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between">
-                <span className="text-white/45">LOCAL SERVER</span>
+              <div className="pt-2 border-t border-ink/20 flex items-center justify-between">
+                <span className="text-soft">Your trained AI</span>
                 {server?.running ? (
                   <button
                     type="button"
                     onClick={handleStopServer}
                     disabled={serverBusyId === 'stop'}
-                    className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 text-[10px]"
+                    className="px-2.5 py-1 rounded-lg bg-bad/15 hover:bg-bad/25 border border-bad/30 text-bad text-sm"
                   >
-                    {serverBusyId === 'stop' ? 'Stopping...' : '● Awake · Sleep'}
+                    {serverBusyId === 'stop' ? 'Stopping' : 'Running. Stop it'}
                   </button>
                 ) : (
-                  <span className="text-white/40 text-[10px]">○ Asleep</span>
+                  <span className="text-soft text-sm">Not running</span>
                 )}
               </div>
               {server?.running && server.activeSnapshotId && (
-                <div className="text-[10px] text-emerald-300 truncate">
-                  Active in /ask: {server.activeSnapshotId}
+                <div className="text-sm text-good truncate">
+                  Used on the Ask page: {server.activeSnapshotId}
                 </div>
               )}
             </div>
@@ -422,75 +378,75 @@ export default function NeocortexPage() {
         </section>
 
         {error && (
-          <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-200">
-            ⚠ {error}
+          <div className="p-4 rounded-2xl bg-bad/10 border border-bad/30 text-sm text-bad">
+            {error}
           </div>
         )}
         {toast && (
-          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs font-mono text-emerald-200">
-            ✓ {toast}
+          <div className="p-4 rounded-2xl bg-good/10 border border-good/30 text-sm text-good">
+            {toast}
           </div>
         )}
 
         {loading ? (
-          <div className="h-48 rounded-2xl bg-white/5 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-ink/5 animate-pulse" />
         ) : (
           <>
             {/* 1. Hippocampal Corpus Distillation */}
-            <section className="rounded-2xl bg-[#10121e] border border-white/10 p-6 space-y-5">
+            <section className="space-y-5 pt-4">
               <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                  <h2 className="text-xs font-mono uppercase tracking-wider text-cyan-400 font-semibold">
-                    Step 1 · Hippocampal Corpus Readiness
+                  <h2 className="font-serif text-3xl">
+                    1. What it will learn from
                   </h2>
-                  <p className="text-xs text-white/55 mt-1">
-                    Live distillation of your memories, people, facts, heuristics, and &ldquo;Looking Back&rdquo; reflections into ChatML training pairs.
+                  <p className="text-sm text-soft mt-1">
+                    Your memories, turned into questions and answers.
                   </p>
                 </div>
                 <a
                   href={bundleDownloadUrl}
                   download
-                  className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono text-white/85 transition-colors inline-block"
+                  className="px-3.5 py-2 rounded-xl bg-ink/5 hover:bg-ink/10 border border-ink/20 text-sm text-ink transition-colors inline-block"
                 >
-                  Download Bundle (.zip + Ollama Modelfile)
+                  Download these
                 </a>
               </div>
 
               {dataset && (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <div className="p-3.5 rounded-xl bg-black/35 border border-white/5">
-                      <div className="text-[10px] font-mono text-white/45 uppercase">Training Pairs</div>
-                      <div className="text-2xl font-bold text-white mt-1">{dataset.totalExamples}</div>
-                      <div className="text-[10px] font-mono text-white/45 mt-0.5">
-                        {dataset.trainCount} train · {dataset.validCount} val
+                    <div className="p-3.5 rounded-xl bg-field border border-ink/20">
+                      <div className="text-sm text-soft">Questions and answers</div>
+                      <div className="text-2xl font-bold text-ink mt-1">{dataset.totalExamples}</div>
+                      <div className="text-sm text-soft mt-0.5">
+                        {dataset.trainCount} to learn, {dataset.validCount} to test
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-black/35 border border-white/5">
-                      <div className="text-[10px] font-mono text-white/45 uppercase">Est. Tokens</div>
-                      <div className="text-2xl font-bold text-cyan-300 mt-1">
-                        {(dataset.estimatedTokens / 1000).toFixed(1)}k
+                    <div className="p-3.5 rounded-xl bg-field border border-ink/20">
+                      <div className="text-sm text-soft">Size</div>
+                      <div className="text-2xl font-bold text-accent mt-1">
+                        {(dataset.estimatedTokens / 1000).toFixed(1)}
                       </div>
-                      <div className="text-[10px] font-mono text-white/45 mt-0.5">
-                        Hash {dataset.datasetHash.slice(0, 8)}
+                      <div className="text-sm text-soft mt-0.5">
+                        thousand word pieces
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-black/35 border border-white/5">
-                      <div className="text-[10px] font-mono text-white/45 uppercase">Memory Sources</div>
-                      <div className="text-2xl font-bold text-violet-300 mt-1">
+                    <div className="p-3.5 rounded-xl bg-field border border-ink/20">
+                      <div className="text-sm text-soft">Made from</div>
+                      <div className="text-2xl font-bold text-accent mt-1">
                         {dataset.sourceStats.entitiesUsed + dataset.sourceStats.entriesUsed}
                       </div>
-                      <div className="text-[10px] font-mono text-white/45 mt-0.5">
-                        {dataset.sourceStats.entriesUsed} entries · {dataset.sourceStats.entitiesUsed} nodes
+                      <div className="text-sm text-soft mt-0.5">
+                        {dataset.sourceStats.entriesUsed} memories, {dataset.sourceStats.entitiesUsed} people and places
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-black/35 border border-white/5">
-                      <div className="text-[10px] font-mono text-white/45 uppercase">Corpus Quality</div>
-                      <div className="text-2xl font-bold text-emerald-300 mt-1">
-                        {dataset.qualityScore}/100
+                    <div className="p-3.5 rounded-xl bg-field border border-ink/20">
+                      <div className="text-sm text-soft">Quality</div>
+                      <div className="text-2xl font-bold text-good mt-1">
+                        {dataset.qualityScore} of 100
                       </div>
-                      <div className="text-[10px] font-mono text-white/45 mt-0.5">
-                        6 cognitive axes
+                      <div className="text-sm text-soft mt-0.5">
+                        more memories raise it
                       </div>
                     </div>
                   </div>
@@ -502,22 +458,22 @@ export default function NeocortexPage() {
                       return (
                         <span
                           key={axis}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-mono text-white/80"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ink/5 border border-ink/20 text-sm text-ink"
                         >
                           <span
                             className="w-2 h-2 rounded-full"
                             style={{ backgroundColor: meta.color }}
                           />
                           <span>{meta.label}</span>
-                          <span className="text-white/45">{count}</span>
+                          <span className="text-soft">{count}</span>
                         </span>
                       );
                     })}
                   </div>
 
                   {dataset.qualityNotes.length > 0 && (
-                    <div className="text-xs text-white/60 bg-white/[0.03] border border-white/5 rounded-xl px-3.5 py-2.5">
-                      💡 {dataset.qualityNotes[0]}
+                    <div className="text-sm text-soft bg-ink/[0.03] border border-ink/20 rounded-xl px-3.5 py-2.5">
+                      {dataset.qualityNotes[0]}
                     </div>
                   )}
 
@@ -525,24 +481,24 @@ export default function NeocortexPage() {
                     <button
                       type="button"
                       onClick={() => setShowSamples((v) => !v)}
-                      className="text-xs font-mono text-cyan-300 hover:text-cyan-200 transition-colors"
+                      className="text-sm text-accent hover:text-accent transition-colors"
                     >
-                      {showSamples ? '▾ Hide compiled training pairs' : '▸ Inspect compiled training pairs'}
+                      {showSamples ? 'Hide the examples' : 'Show some examples'}
                     </button>
                     {showSamples && (
                       <div className="mt-3 space-y-2.5">
                         {dataset.samplePreviews.map((s, idx) => (
                           <div
                             key={idx}
-                            className="p-3.5 rounded-xl bg-black/40 border border-white/10 space-y-1.5 text-xs"
+                            className="p-3.5 rounded-xl bg-field border border-ink/20 space-y-1.5 text-sm"
                           >
                             <div className="flex items-center justify-between">
-                              <span className="font-mono text-[10px] uppercase text-cyan-300">
+                              <span className="text-sm text-accent">
                                 {AXIS_LABELS[s.axis]?.label || s.axis}
                               </span>
                             </div>
-                            <div className="text-white/90 font-medium">Q: {s.prompt}</div>
-                            <div className="text-white/65 leading-relaxed">A: {s.response}</div>
+                            <div className="text-ink font-medium">Q: {s.prompt}</div>
+                            <div className="text-soft leading-relaxed">A: {s.response}</div>
                           </div>
                         ))}
                       </div>
@@ -553,14 +509,14 @@ export default function NeocortexPage() {
             </section>
 
             {/* 2. Deep Sleep Training Console */}
-            <section className="rounded-2xl bg-[#10121e] border border-white/10 p-6 space-y-5">
+            <section className="space-y-5 pt-4">
               <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                  <h2 className="text-xs font-mono uppercase tracking-wider text-violet-400 font-semibold">
-                    Step 2 · Enter Deep Sleep (MLX QLoRA Weight Forge)
+                  <h2 className="font-serif text-3xl">
+                    2. Train it
                   </h2>
-                  <p className="text-xs text-white/55 mt-1">
-                    Fine-tunes a compact LoRA adapter directly on your Apple Silicon GPU with prompt-masked loss so the weights absorb your first-person voice and memories.
+                  <p className="text-sm text-soft mt-1">
+                    Choose a starting AI. It is downloaded once, then trained on this Mac.
                   </p>
                 </div>
               </div>
@@ -576,15 +532,15 @@ export default function NeocortexPage() {
                       onClick={() => setSelectedModel(preset.hfRepo)}
                       className={`text-left p-4 rounded-xl border transition-all ${
                         active
-                          ? 'bg-violet-500/15 border-violet-400/50 shadow-[0_0_20px_rgba(139,92,246,0.18)]'
-                          : 'bg-black/30 border-white/10 hover:border-white/25'
+                          ? 'bg-accent/15 border-accent/50 '
+                          : 'bg-field border-ink/20 hover:border-ink/20'
                       }`}
                     >
-                      <div className="text-xs font-semibold text-white">{preset.label}</div>
-                      <div className="text-[10px] font-mono text-cyan-300 mt-1">
+                      <div className="text-sm font-semibold text-ink">{preset.label}</div>
+                      <div className="text-sm text-accent mt-1">
                         ~{preset.approxDownloadGb} GB · {preset.estimatedTrainSec}
                       </div>
-                      <div className="text-[11px] text-white/55 mt-1.5 leading-snug">
+                      <div className="text-sm text-soft mt-1.5">
                         {preset.description}
                       </div>
                     </button>
@@ -593,9 +549,9 @@ export default function NeocortexPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-black/30 border border-white/10">
-                  <label className="block text-[10px] font-mono uppercase text-white/50 mb-1.5">
-                    Sleep Steps ({iters})
+                <div className="p-3 rounded-xl bg-field border border-ink/20">
+                  <label className="block text-sm text-soft mb-1.5">
+                    How long to train ({iters} steps)
                   </label>
                   <input
                     type="range"
@@ -605,41 +561,41 @@ export default function NeocortexPage() {
                     value={iters}
                     disabled={isJobActive}
                     onChange={(e) => setIters(Number(e.target.value))}
-                    className="w-full accent-violet-400"
+                    className="w-full accent-accent"
                   />
-                  <div className="flex justify-between text-[10px] font-mono text-white/40 mt-1">
-                    <span>Quick (20)</span>
-                    <span>Deep (200)</span>
+                  <div className="flex justify-between text-sm text-soft mt-1">
+                    <span>Quick</span>
+                    <span>Thorough</span>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-black/30 border border-white/10">
-                  <label className="block text-[10px] font-mono uppercase text-white/50 mb-1.5">
-                    LoRA Rank
+                <div className="p-3 rounded-xl bg-field border border-ink/20">
+                  <label className="block text-sm text-soft mb-1.5">
+                    How much it can hold
                   </label>
                   <select
                     value={loraRank}
                     disabled={isJobActive}
                     onChange={(e) => setLoraRank(Number(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-ink/5 border border-ink/20 rounded-lg px-2.5 py-1.5 text-sm text-ink"
                   >
-                    <option value={4}>Rank 4 (Ultra-light ~6 MB)</option>
-                    <option value={8}>Rank 8 (Balanced ~12 MB)</option>
-                    <option value={16}>Rank 16 (High-capacity ~24 MB)</option>
+                    <option value={4}>A little (about 6 MB)</option>
+                    <option value={8}>Medium (about 12 MB)</option>
+                    <option value={16}>A lot (about 24 MB)</option>
                   </select>
                 </div>
 
-                <div className="p-3 rounded-xl bg-black/30 border border-white/10">
-                  <label className="block text-[10px] font-mono uppercase text-white/50 mb-1.5">
-                    Era / Snapshot Name (optional)
+                <div className="p-3 rounded-xl bg-field border border-ink/20">
+                  <label className="block text-sm text-soft mb-1.5">
+                    A name for it, if you like
                   </label>
                   <input
                     type="text"
                     value={snapshotLabel}
                     disabled={isJobActive}
                     onChange={(e) => setSnapshotLabel(e.target.value)}
-                    placeholder="e.g. Winter 2026 Mind"
-                    className="w-full bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder:text-white/30"
+                    placeholder="Winter 2026"
+                    className="w-full bg-ink/5 border border-ink/20 rounded-lg px-2.5 py-1.5 text-sm text-ink placeholder:text-soft"
                   />
                 </div>
               </div>
@@ -649,75 +605,75 @@ export default function NeocortexPage() {
                   type="button"
                   onClick={handleStartTraining}
                   disabled={isLaunching || isJobActive || !hw?.mlxInstalled}
-                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-cyan-600 hover:from-violet-500 hover:to-cyan-500 text-white font-semibold text-xs font-mono tracking-wide shadow-lg transition-all disabled:opacity-45"
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-accent to-accent hover:from-accent hover:to-accent text-paper font-semibold text-sm transition-all disabled:opacity-45"
                 >
                   {isJobActive
-                    ? 'Sleep Consolidation Running...'
+                    ? 'Training'
                     : isLaunching
-                      ? 'Launching MLX GPU...'
-                      : '🌙 Enter Deep Sleep & Train My Weights'}
+                      ? 'Starting'
+                      : 'Start training'}
                 </button>
                 {isJobActive && (
                   <button
                     type="button"
                     onClick={handleCancelTraining}
-                    className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 text-xs font-mono"
+                    className="px-3.5 py-2.5 rounded-xl bg-bad/15 hover:bg-bad/25 border border-bad/30 text-bad text-sm"
                   >
-                    Cancel Run
+                    Stop
                   </button>
                 )}
               </div>
 
               {/* Live Job Telemetry */}
               {job && job.state !== 'idle' && (
-                <div className="p-4 rounded-2xl bg-black/45 border border-white/10 space-y-3.5">
-                  <div className="flex items-center justify-between gap-3 flex-wrap text-xs font-mono">
+                <div className="p-4 rounded-2xl bg-field border border-ink/20 space-y-3.5">
+                  <div className="flex items-center justify-between gap-3 flex-wrap text-sm">
                     <div className="flex items-center gap-2">
                       <span
                         className={`h-2 w-2 rounded-full ${
                           isJobActive
-                            ? 'bg-cyan-400 animate-ping'
+                            ? 'bg-accent animate-ping'
                             : job.state === 'complete'
-                              ? 'bg-emerald-400'
-                              : 'bg-rose-400'
+                              ? 'bg-good'
+                              : 'bg-bad'
                         }`}
                       />
-                      <span className="text-white font-semibold">{job.snapshotId}</span>
-                      <span className="text-white/40 uppercase">[{job.state}]</span>
+                      <span className="text-ink font-semibold">{job.snapshotId}</span>
+                      <span className="text-soft">[{job.state}]</span>
                     </div>
-                    <div className="text-white/65">
+                    <div className="text-soft">
                       {job.step}/{job.totalSteps} steps · {job.progressPct}%
                       {job.etaSeconds ? ` · ~${job.etaSeconds}s left` : ''}
                     </div>
                   </div>
 
-                  <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div className="w-full h-2 rounded-full bg-ink/10 overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400 transition-all duration-500"
+                      className="h-full bg-gradient-to-r from-accent via-accent to-good transition-all duration-500"
                       style={{ width: `${Math.max(2, job.progressPct)}%` }}
                     />
                   </div>
 
-                  <div className="text-xs text-white/75">{job.message}</div>
+                  <div className="text-sm text-ink">{job.message}</div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">
-                    <div className="px-3 py-2 rounded-lg bg-white/5">
-                      <span className="text-white/45 block">Train Loss</span>
-                      <span className="text-cyan-300">{job.trainLoss ?? '—'}</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                    <div className="px-3 py-2 rounded-lg bg-ink/5">
+                      <span className="text-soft block">Mistakes while learning</span>
+                      <span className="text-accent">{job.trainLoss ?? '—'}</span>
                     </div>
-                    <div className="px-3 py-2 rounded-lg bg-white/5">
-                      <span className="text-white/45 block">Val Loss</span>
-                      <span className="text-violet-300">{job.valLoss ?? '—'}</span>
+                    <div className="px-3 py-2 rounded-lg bg-ink/5">
+                      <span className="text-soft block">Mistakes when tested</span>
+                      <span className="text-accent">{job.valLoss ?? '—'}</span>
                     </div>
-                    <div className="px-3 py-2 rounded-lg bg-white/5">
-                      <span className="text-white/45 block">Speed</span>
-                      <span className="text-emerald-300">
-                        {job.tokensPerSec ? `${job.tokensPerSec} tok/s` : '—'}
+                    <div className="px-3 py-2 rounded-lg bg-ink/5">
+                      <span className="text-soft block">Speed</span>
+                      <span className="text-good">
+                        {job.tokensPerSec ? `${job.tokensPerSec} word pieces a second` : '—'}
                       </span>
                     </div>
-                    <div className="px-3 py-2 rounded-lg bg-white/5">
-                      <span className="text-white/45 block">Peak GPU RAM</span>
-                      <span className="text-amber-300">
+                    <div className="px-3 py-2 rounded-lg bg-ink/5">
+                      <span className="text-soft block">Memory used</span>
+                      <span className="text-warn">
                         {job.peakMemoryGb ? `${job.peakMemoryGb} GB` : '—'}
                       </span>
                     </div>
@@ -726,7 +682,7 @@ export default function NeocortexPage() {
                   {job.lossCurve.length > 0 && <LossCurveSvg points={job.lossCurve} />}
 
                   {job.logs.length > 0 && (
-                    <pre className="max-h-32 overflow-y-auto rounded-xl bg-black/60 border border-white/5 p-3 text-[10px] font-mono text-white/55 whitespace-pre-wrap">
+                    <pre className="max-h-32 overflow-y-auto rounded-xl bg-field border border-ink/20 p-3 text-sm text-soft whitespace-pre-wrap">
                       {job.logs.slice(-12).join('\n')}
                     </pre>
                   )}
@@ -735,23 +691,19 @@ export default function NeocortexPage() {
             </section>
 
             {/* 3. Versioned Weight Snapshots Vault */}
-            <section className="rounded-2xl bg-[#10121e] border border-white/10 p-6 space-y-5">
+            <section className="space-y-5 pt-4">
               <div>
-                <h2 className="text-xs font-mono uppercase tracking-wider text-emerald-400 font-semibold">
-                  Step 3 · Brain Weight Snapshots Vault (.safetensors)
+                <h2 className="font-serif text-3xl">
+                  3. The AIs you have trained
                 </h2>
-                <p className="text-xs text-white/55 mt-1">
-                  Every sleep cycle produces a portable, versioned neural adapter on disk. Wake any snapshot to power your Virtual Twin in /ask with zero cloud APIs.
+                <p className="text-sm text-soft mt-1">
+                  Each one is a file on this Mac. Start one to use it on the Ask page.
                 </p>
               </div>
 
               {snapshots.length === 0 ? (
-                <div className="p-6 rounded-xl bg-black/30 border border-dashed border-white/15 text-center space-y-1">
-                  <div className="text-sm text-white/75">No Neocortex weight snapshots forged yet</div>
-                  <div className="text-xs text-white/45">
-                    Click &ldquo;Enter Deep Sleep &amp; Train My Weights&rdquo; above to forge your first{' '}
-                    <code className="font-mono text-emerald-300">adapters.safetensors</code>.
-                  </div>
+                <div className="p-6 rounded-xl bg-field border border-dashed border-ink/20 text-center space-y-1">
+                  <div className="text-base text-ink">You have not trained one yet</div>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -764,33 +716,33 @@ export default function NeocortexPage() {
                         key={snap.id}
                         className={`p-5 rounded-2xl border transition-all space-y-3.5 ${
                           isAwakeHere
-                            ? 'bg-emerald-500/[0.08] border-emerald-400/45 shadow-[0_0_25px_rgba(16,185,129,0.12)]'
-                            : 'bg-black/35 border-white/10'
+                            ? 'bg-good/[0.08] border-good/45 '
+                            : 'bg-field border-ink/20'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-4 flex-wrap">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-base font-semibold text-white">
+                              <span className="text-lg font-semibold text-ink">
                                 {snap.label}
                               </span>
-                              <span className="px-2 py-0.5 rounded-full bg-white/10 text-[10px] font-mono text-white/75">
+                              <span className="px-2 py-0.5 rounded-lg bg-ink/10 text-sm text-ink">
                                 {snap.id}
                               </span>
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-mono text-emerald-300">
+                              <span className="px-2 py-0.5 rounded-lg bg-good/15 border border-good/30 text-sm text-good">
                                 {formatBytes(snap.adapterSizeBytes)}
                               </span>
                               {isAwakeHere && (
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-500 text-black font-bold text-[10px] font-mono">
-                                  ● LIVE IN /ASK
+                                <span className="px-2 py-0.5 rounded-lg bg-good text-paper font-bold text-sm">
+                                  In use
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-mono text-white/50 mt-1">
-                              Base: {snap.baseModel} · Rank {snap.loraRank} · {snap.iters} steps in{' '}
-                              {snap.durationSeconds}s · Loss {snap.initialTrainLoss ?? '—'} &rarr;{' '}
-                              <span className="text-cyan-300">{snap.finalTrainLoss ?? '—'}</span>
-                              {snap.finalValLoss != null ? ` (val ${snap.finalValLoss})` : ''}
+                            <div className="text-sm text-soft mt-1">
+                              Made from {snap.baseModel}, {snap.iters} steps in{' '}
+                              {snap.durationSeconds} seconds. Mistakes went from {snap.initialTrainLoss ?? '—'} to{' '}
+                              <span className="text-accent">{snap.finalTrainLoss ?? '—'}</span>
+                              {snap.finalValLoss != null ? ` (${snap.finalValLoss} when tested)` : ''}
                             </div>
                           </div>
 
@@ -799,42 +751,42 @@ export default function NeocortexPage() {
                               type="button"
                               onClick={() => handleActivateSnapshot(snap.id)}
                               disabled={Boolean(serverBusyId)}
-                              className={`px-3.5 py-2 rounded-xl text-xs font-mono font-semibold transition-colors ${
+                              className={`px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors ${
                                 isAwakeHere
-                                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40'
-                                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                  ? 'bg-good/20 text-good border border-good/40'
+                                  : 'bg-good hover:bg-good text-paper'
                               }`}
                             >
                               {busy
-                                ? 'Loading onto GPU...'
+                                ? 'Starting'
                                 : isAwakeHere
-                                  ? '✓ Active on GPU'
-                                  : '⚡ Wake & Use in /ask'}
+                                  ? 'In use'
+                                  : 'Use it on the Ask page'}
                             </button>
                             <a
                               href={`/api/neocortex/probe?snapshotId=${encodeURIComponent(snap.id)}`}
-                              className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono text-white/80"
+                              className="px-3 py-2 rounded-xl bg-ink/5 hover:bg-ink/10 border border-ink/20 text-sm text-ink"
                             >
-                              Download .safetensors
+                              Download
                             </a>
                           </div>
                         </div>
 
                         {snap.evalProbes && snap.evalProbes.length > 0 && (
-                          <div className="pt-3 border-t border-white/10 space-y-2">
-                            <div className="text-[10px] font-mono uppercase tracking-wider text-white/45">
-                              Post-Sleep Autobiographical Self-Probes
+                          <div className="pt-3 border-t border-ink/20 space-y-2">
+                            <div className="text-sm text-soft">
+                              What it said when tested
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                               {snap.evalProbes.slice(0, 2).map((p, i) => (
                                 <div
                                   key={i}
-                                  className="p-3 rounded-xl bg-black/45 border border-white/5 text-xs space-y-1"
+                                  className="p-3 rounded-xl bg-field border border-ink/20 text-sm space-y-1"
                                 >
-                                  <div className="text-cyan-300/90 font-mono text-[11px]">
+                                  <div className="text-accent text-sm">
                                     &ldquo;{p.prompt}&rdquo;
                                   </div>
-                                  <div className="text-white/75 leading-relaxed font-serif">
+                                  <div className="text-ink leading-relaxed font-serif">
                                     {p.response}
                                   </div>
                                 </div>
@@ -851,14 +803,14 @@ export default function NeocortexPage() {
 
             {/* 4. Live Local Weight Probe */}
             {server?.running && (
-              <section className="rounded-2xl bg-[#10121e] border border-emerald-500/25 p-6 space-y-4">
+              <section className="space-y-4 pt-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-xs font-mono uppercase tracking-wider text-emerald-300 font-semibold">
-                      Live Local Weight Probe ({server.activeSnapshotId})
+                    <h2 className="font-serif text-3xl">
+                      Try it
                     </h2>
-                    <p className="text-xs text-white/55 mt-0.5">
-                      Talk directly to your locally trained MLX adapter with zero cloud calls.
+                    <p className="text-sm text-soft mt-0.5">
+                      Ask the AI you trained. The answer is made on this Mac.
                     </p>
                   </div>
                 </div>
@@ -868,25 +820,25 @@ export default function NeocortexPage() {
                     type="text"
                     value={probePrompt}
                     onChange={(e) => setProbePrompt(e.target.value)}
-                    placeholder="Ask your local neural weights something personal..."
-                    className="flex-1 bg-black/45 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-emerald-400"
+                    placeholder="Ask it something"
+                    className="flex-1 bg-field border border-ink/20 rounded-xl px-4 py-2.5 text-base text-ink placeholder:text-soft focus:outline-none focus:border-good"
                   />
                   <button
                     type="submit"
                     disabled={isProbing}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-semibold disabled:opacity-50"
+                    className="px-4 py-2.5 rounded-xl bg-good hover:bg-good text-paper text-sm font-semibold disabled:opacity-50"
                   >
-                    {isProbing ? 'Thinking locally...' : 'Probe Weights'}
+                    {isProbing ? 'Thinking' : 'Ask'}
                   </button>
                 </form>
 
                 {probeReply && (
-                  <div className="p-4 rounded-xl bg-black/50 border border-emerald-500/20 space-y-2">
-                    <div className="flex items-center justify-between text-[10px] font-mono text-emerald-300">
-                      <span>LOCAL METAL GPU RESPONSE · {probeReply.snapshotId}</span>
-                      <span>{probeReply.latencyMs} ms · 0 cloud tokens</span>
+                  <div className="p-4 rounded-xl bg-field border border-good/20 space-y-2">
+                    <div className="flex items-center justify-between text-sm text-good">
+                      <span>Its answer</span>
+                      <span>{(probeReply.latencyMs / 1000).toFixed(1)} seconds</span>
                     </div>
-                    <div className="text-sm font-serif text-slate-100 whitespace-pre-wrap leading-relaxed">
+                    <div className="text-base font-serif text-ink whitespace-pre-wrap leading-relaxed">
                       {probeReply.text}
                     </div>
                   </div>
@@ -896,7 +848,6 @@ export default function NeocortexPage() {
           </>
         )}
       </div>
-      <Navigation />
-    </main>
+    </ToolPage>
   );
 }

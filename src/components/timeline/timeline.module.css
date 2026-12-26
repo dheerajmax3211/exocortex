@@ -1,0 +1,13 @@
+.top { padding-block: calc(2.5rem + env(safe-area-inset-top)) 1.5rem; }
+.top h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); }
+.find { display: flex; gap: 0.6rem; margin-top: 1.25rem; }
+.find input { flex: 1; min-width: 0; }
+.day { margin-top: 2.75rem; }
+.day h2 { position: sticky; top: 0; padding-block: calc(0.7rem + env(safe-area-inset-top)) 0.7rem; margin-top: calc(-1 * env(safe-area-inset-top)); background: var(--paper); }
+.entries { display: grid; gap: 1.75rem; }
+.entries p { max-width: 38rem; font-size: 1.1875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.people { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin-top: 0.4rem; font-size: 1.0625rem; }
+.state { margin-top: 2rem; }
+.people > button { min-height: 2.5rem; }
+.quiet { color: var(--soft); }
+.entries .sure { margin-top: 0.6rem; font-size: 1.125rem; font-weight: 650; }

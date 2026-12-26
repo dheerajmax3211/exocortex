@@ -1,5 +1,12 @@
 'use client';
 
+import { IN_PHONE_APP } from '@/lib/in-phone';
+import { memoryToReturn } from '@/lib/memory-return';
+import { EXCERPT } from '@/lib/storage/forget';
+import { evidenceFrom, type ChatTurn } from '@/lib/memory-reader';
+import { phoneFile, restoreIfEmpty } from '@/lib/native/phone-copy';
+import { readWithFirst } from '@/lib/readers';
+import { availableReaders } from './available-readers';
 import { BrowserIndexedDbStore } from '@/lib/storage/browser-local-store';
 import { computeCompactLocalEmbedding } from '@/lib/storage/local-embeddings';
 import type { LocalStoreStats, PortableBrainSnapshot } from '@/lib/storage/memory-store';
@@ -55,6 +62,8 @@ export async function getBrowserBrainStore(): Promise<BrowserIndexedDbStore> {
     initPromise = (async () => {
       const store = new BrowserIndexedDbStore();
       await store.init();
+      const file = phoneFile();
+      if (file) await restoreIfEmpty(store, file, async (self) => (await (await import('@/lib/brain')).selfStore()).restore(self)).catch((e) => console.error('The phone copy could not be read:', e));
       singletonStore = store;
       return store;
     })();
@@ -74,7 +83,7 @@ export function isNativeWebViewRuntime(): boolean {
 
 export function getStorageMode(): StorageMode {
   if (typeof window === 'undefined') return 'cloud';
-  if (isNativeWebViewRuntime()) return 'local';
+  if (IN_PHONE_APP || isNativeWebViewRuntime()) return 'local';
   const saved = localStorage.getItem(STORAGE_MODE_KEY);
   if (saved === 'local' || saved === 'cloud') return saved;
   return 'cloud';
@@ -148,7 +157,7 @@ function makeSlugId(prefix: string, name: string): string {
 }
 
 async function ensureRootMeEntity(store: BrowserIndexedDbStore): Promise<MemoryEntityRecord> {
-  const entities = await store.listEntities({ limit: 5000 });
+  const entities = await store.listEntities();
   const existing = entities.find((e) => e.id === 'local:me' || e.props?.is_user === true);
   if (existing) return existing;
 
@@ -156,7 +165,7 @@ async function ensureRootMeEntity(store: BrowserIndexedDbStore): Promise<MemoryE
     id: makeDeterministicUuid('local:me', 'root'),
     name: getLocalUserName(),
     type: 'person',
-    summary: 'Your local-first on-device personal brain core.',
+    summary: 'This is you.',
     aliases: ['Me', 'I'],
     props: { is_user: true, domain: 'Identity' },
   };
@@ -319,7 +328,7 @@ export function inferHistoricalEventDate(text: string, referenceDate = new Date(
  */
 export async function ingestMemoryLocally(
   rawText: string,
-  opts?: { eventDate?: string; source?: string }
+  opts?: { eventDate?: string; source?: string; /** Keeps a changed memory in its place. */ as?: { id: string; enteredAt?: string } }
 ): Promise<{
   entry: MemoryEntryRecord;
   createdEntities: MemoryEntityRecord[];
@@ -336,10 +345,10 @@ export async function ingestMemoryLocally(
   const eventDate = (opts?.eventDate && opts.eventDate.trim()) || inferHistoricalEventDate(text);
 
   const entry: MemoryEntryRecord = {
-    id: generateLocalUuid(),
+    id: opts?.as?.id ?? generateLocalUuid(),
     raw_text: text,
     event_date: eventDate,
-    entered_at: nowIso,
+    entered_at: opts?.as?.enteredAt ?? nowIso,
     source: opts?.source || 'local_offline',
     status: 'committed',
   };
@@ -353,7 +362,7 @@ export async function ingestMemoryLocally(
     userName: me.name,
   });
 
-  const existingEntities = await store.listEntities({ limit: 5000 });
+  const existingEntities = await store.listEntities();
   const entityByLower = new Map(existingEntities.map((e) => [e.name.toLowerCase(), e]));
   const createdEntities: MemoryEntityRecord[] = [];
 
@@ -420,7 +429,7 @@ export async function ingestMemoryLocally(
         id: makeSlugId('local:ent', cleanName),
         name: cleanName,
         type: cand.type,
-        summary: text.slice(0, 180),
+        summary: text.slice(0, EXCERPT),
         props: { domain: hubSeed.domain, created_at: nowIso, start_date: eventDate },
       };
       await store.upsertEntity(ent, { recordSync: true });
@@ -485,7 +494,7 @@ export async function ingestMemoryLocally(
     await store.upsertFact(fact, { recordSync: true });
   }
 
-  const allEntries = await store.listEntries({ limit: 5000 });
+  const allEntries = await store.listEntries();
   const resonance = findAssociativeResonance({
     draftText: text,
     entries: allEntries,
@@ -515,9 +524,9 @@ export async function getLocalGraphPayload(): Promise<{
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
   const [entries, entities, edges] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listEdges({ limit: 10000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listEdges(),
   ]);
 
   const degreeMap = new Map<string, number>();
@@ -604,22 +613,25 @@ export async function getLocalGraphPayload(): Promise<{
 }
 
 /**
- * 100% Offline, Zero-API-Key, Zero-Hallucination Ask Engine.
- * Runs Stage 1–2 Symbolic Solver + Hard Abstention Gate, Stage 3 OS-AI / Deterministic Composer,
- * and Stage 4 Post-Generation Fact-Verification Shield completely on-device.
+ * Answers a question from the memories on this device. Exact questions (names,
+ * counts, dates) are worked out directly. Everything else is read by the model
+ * the person connected on this computer, or matched by words when there is none.
  */
 export async function askLocalBrain(
   question: string,
-  speakAsMe = true
+  speakAsMe = true,
+  history: ChatTurn[] = []
 ): Promise<{
   answer: string;
+  /** Whether a connected model read the memories: 'none' when there is none, 'failed' when it did not answer. */
+  model: 'none' | 'used' | 'failed' | 'not_needed';
   entityCitations: EntityCitation[];
   verification: {
     verified: boolean;
     source: 'symbolic' | 'verified_neural' | 'repaired_by_shield' | 'abstained' | 'deterministic_composer';
     receiptCount: number;
     violationsCount: number;
-    receipts: Array<{ id: string; date: string; title: string; quote: string; kind: string }>;
+    receipts: Array<{ id: string; date: string; title: string; quote: string; kind: string; entryId?: string }>;
   };
   backendUsed: string;
   latencyMs: number;
@@ -628,12 +640,12 @@ export async function askLocalBrain(
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
   const [entries, entities, facts] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listFacts({ limit: 8000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listFacts(),
   ]);
 
-  const symbolic = solveQuerySymbolically({
+  const matched = solveQuerySymbolically({
     query: question,
     entries,
     entities,
@@ -641,6 +653,34 @@ export async function askLocalBrain(
     userName: me.name,
     speakAsMe,
   });
+
+  let symbolic = matched;
+  let model: 'none' | 'used' | 'failed' | 'not_needed' = 'not_needed';
+  if (!matched.solved || matched.abstained) {
+    const brainOf = await import('@/lib/brain');
+    // Without its brain the answer still comes from matching words.
+    const brain = await brainOf.openBrain().catch((e) => { console.error('The brain could not be opened:', e); return null; });
+    const mind = brain ? (await brainOf.bringBack(brain, question, { limit: 40 })) : [];
+    const near = mind.filter((r) => r.score > Math.max(0.3, 0.6 * mind[0].score)).slice(0, 3);
+    const sure = near.length > 0 && near[0].score > 0.45;
+    if (near.length > 0) {
+      const memories = near.map(({ memory }, i) => ({ n: i + 1, id: memory.id, date: memory.date, text: memory.text }));
+      symbolic = { ...matched, solved: false, abstained: false, answer: sure ? 'This is what comes to mind.' : 'I am not sure. This is the closest I have.', evidence: evidenceFrom(question, memories) };
+    }
+    const cameToMind = symbolic;
+
+    const readers = await availableReaders({ question, speakAsMe, history });
+    model = 'none';
+    if (readers.length > 0) {
+      const portrait = brain && speakAsMe ? await brainOf.portraitFor(brain, question) : '';
+      const read = await readWithFirst(readers, { question, entries, symbolic: cameToMind, speakAsMe, history, first: mind.map((r) => r.memory.id), portrait });
+      model = read ? 'used' : 'failed';
+      symbolic = read?.answer ?? cameToMind;
+    }
+    if (brain && (symbolic.solved || (sure && !symbolic.abstained))) {
+      await brainOf.theseCameBack(brain, symbolic.evidence.receipts.flatMap((r) => r.sourceEntryId ?? []).slice(0, 4));
+    }
+  }
 
   const bridged = await phraseEvidenceWithBestLocalRuntime({
     question,
@@ -682,6 +722,7 @@ export async function askLocalBrain(
 
   return {
     answer: bridged.answer,
+    model,
     entityCitations,
     verification: {
       verified: !bridged.repairedByShield && bridged.verification.verified,
@@ -694,6 +735,7 @@ export async function askLocalBrain(
         title: r.title,
         quote: r.quote,
         kind: r.kind,
+        entryId: r.sourceEntryId,
       })),
     },
     backendUsed: bridged.backendUsed,
@@ -708,9 +750,9 @@ export async function resonateLocally(draftText: string, limit = 3): Promise<Res
   if (!draftText || draftText.trim().length < 12) return [];
   const store = await getBrowserBrainStore();
   const [entries, entities, facts] = await Promise.all([
-    store.listEntries({ limit: 3000 }),
-    store.listEntities({ limit: 3000 }),
-    store.listFacts({ limit: 5000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listFacts(),
   ]);
   const { canonicalEntries } = deduplicateEntries(entries);
   const { arcs } = extractAtomicClaims({ entries: canonicalEntries, entities, facts });
@@ -724,10 +766,10 @@ export async function getLocalTodayPayload() {
   const store = await getBrowserBrainStore();
   const me = await ensureRootMeEntity(store);
   const [entries, entities, edges, facts] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listEdges({ limit: 10000 }),
-    store.listFacts({ limit: 8000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listEdges(),
+    store.listFacts(),
   ]);
 
   const resolvedRaw = (await store.getMeta('resolved_loops')) || '[]';
@@ -759,10 +801,7 @@ export async function getLocalTodayPayload() {
   });
 
   // Memory Echo + Spreading Activation
-  const sortedDesc = [...canonicalEntries].sort((a, b) =>
-    String(b.event_date || b.entered_at || '').localeCompare(String(a.event_date || a.entered_at || ''))
-  );
-  const echoEntry = sortedDesc[sortedDesc.length - 1] || null;
+  const echoEntry = memoryToReturn(canonicalEntries);
   let memoryEcho: any = null;
   if (echoEntry) {
     const lowerEcho = echoEntry.raw_text.toLowerCase();
@@ -781,7 +820,8 @@ export async function getLocalTodayPayload() {
         .filter((a) => a.id !== me.id)
         .map((a) => {
           const ent = entMap.get(a.id);
-          return ent ? { id: ent.id, name: ent.name, type: ent.type, score: a.score, hop: a.hop } : null;
+          if (!ent || ent.props?.is_domain_hub || ent.props?.is_category) return null;
+          return { id: ent.id, name: ent.name, type: ent.type, score: a.score, hop: a.hop };
         })
         .filter(Boolean)
         .slice(0, 5),
@@ -861,8 +901,8 @@ export async function resolveLocalLoop(loopId: string): Promise<void> {
 export async function getLocalTimelinePayload(searchFilter?: string | null) {
   const store = await getBrowserBrainStore();
   const [entries, entities] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
+    store.listEntries(),
+    store.listEntities(),
   ]);
 
   const lowerFilter = (searchFilter || '').trim().toLowerCase();
@@ -899,7 +939,7 @@ export async function getLocalTimelinePayload(searchFilter?: string | null) {
 
 export async function getLocalEntitiesPayload(type?: string, search?: string) {
   const store = await getBrowserBrainStore();
-  const entities = await store.listEntities({ limit: 5000 });
+  const entities = await store.listEntities();
   const typeLower = (type || 'All').toLowerCase();
   const searchLower = (search || '').trim().toLowerCase();
 
@@ -937,10 +977,10 @@ export async function getLocalEntityDetail(entityId: string): Promise<{
   const store = await getBrowserBrainStore();
   const decodedId = decodeURIComponent(entityId);
   const [entities, facts, edges, entries] = await Promise.all([
-    store.listEntities({ limit: 5000 }),
-    store.listFacts({ limit: 8000 }),
-    store.listEdges({ limit: 10000 }),
-    store.listEntries({ limit: 5000 }),
+    store.listEntities(),
+    store.listFacts(),
+    store.listEdges(),
+    store.listEntries(),
   ]);
 
   const entity = entities.find((e) => e.id === decodedId || e.id === entityId);
@@ -986,9 +1026,9 @@ export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
   const me = await ensureRootMeEntity(store);
   const [entries, entities, facts, resolvedRaw, assignmentsRaw, manualPromisesRaw, hiddenRaw] =
     await Promise.all([
-      store.listEntries({ limit: 5000 }),
-      store.listEntities({ limit: 5000 }),
-      store.listFacts({ limit: 8000 }),
+      store.listEntries(),
+      store.listEntities(),
+      store.listFacts(),
       store.getMeta('resolved_promises'),
       store.getMeta('manual_note_clients'),
       store.getMeta('manual_promises'),
@@ -1014,7 +1054,7 @@ export async function getLocalClientBriefs(): Promise<ClientBriefsPayload> {
 export async function createLocalClient(
   name: string,
   roleOrOrg?: string,
-  category: 'client' | 'work' | 'personal' = 'client'
+  category: 'client' | 'work' | 'personal' = 'personal'
 ): Promise<MemoryEntityRecord> {
   const cleanName = name.trim();
   if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
@@ -1065,7 +1105,7 @@ export async function updateLocalClient(params: {
   const store = await getBrowserBrainStore();
   const cleanName = params.name.trim();
   if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
-  const entities = await store.listEntities({ limit: 5000 });
+  const entities = await store.listEntities();
   const existing = entities.find(
     (e) =>
       (params.entityId && e.id === params.entityId) ||
@@ -1122,7 +1162,7 @@ export async function editLocalNote(entryId: string, newText: string): Promise<v
   const clean = newText.trim();
   if (clean.length < 3) throw new Error('Note text cannot be empty.');
   const store = await getBrowserBrainStore();
-  const entries = await store.listEntries({ limit: 5000 });
+  const entries = await store.listEntries();
   const target = entries.find((e) => e.id === entryId);
   if (!target) throw new Error('Note not found.');
   await store.upsertEntry({ ...target, raw_text: clean }, { recordSync: true });
@@ -1131,7 +1171,7 @@ export async function editLocalNote(entryId: string, newText: string): Promise<v
 
 export async function archiveLocalNote(entryId: string, archive: boolean): Promise<void> {
   const store = await getBrowserBrainStore();
-  const entries = await store.listEntries({ limit: 5000 });
+  const entries = await store.listEntries();
   const target = entries.find((e) => e.id === entryId);
   if (!target) return;
   await store.upsertEntry({ ...target, status: archive ? 'archived' : 'committed' }, { recordSync: true });
@@ -1176,18 +1216,35 @@ export async function resetLocalBrowserBrain(): Promise<void> {
       req.onblocked = () => resolve();
     });
   }
+  await (await import('@/lib/brain')).forgetSelves();
   if (typeof window !== 'undefined') {
     sessionStorage.removeItem('virtual_twin_messages');
     window.dispatchEvent(new CustomEvent('vb:graph-updated', { detail: { source: 'local_reset' } }));
   }
 }
 
+/** Refreshes the phone's second copy after something was kept or brought back. */
+export async function updatePhoneCopy(): Promise<void> {
+  const file = phoneFile();
+  if (!file) return;
+  const store = await getBrowserBrainStore();
+  const { selfStore } = await import('@/lib/brain');
+  // Recordings are too large to write again after every memory; the copy a person makes in Settings has them.
+  await file.write(JSON.stringify({ ...(await store.exportPortableSnapshot(getLocalUserName())), self: await (await selfStore()).snapshot(false) }));
+}
+
+/** Removes every memory from this device, the phone's second copy included. */
+export async function forgetEverything(): Promise<void> {
+  await phoneFile()?.remove();
+  await resetLocalBrowserBrain();
+}
+
 export async function getLocalConsolidationAudit() {
   const store = await getBrowserBrainStore();
   const [entries, entities, facts] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listFacts({ limit: 8000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listFacts(),
   ]);
   const { canonicalEntries } = deduplicateEntries(entries);
   const { claims, arcs } = extractAtomicClaims({ entries: canonicalEntries, entities, facts });
@@ -1261,9 +1318,9 @@ export async function checkAndDispatchOfflineNotifications(opts?: {
 }): Promise<{ plan: OfflineNotificationPlan; dispatchedCount: number }> {
   const store = await getBrowserBrainStore();
   const [entries, entities, facts] = await Promise.all([
-    store.listEntries({ limit: 5000 }),
-    store.listEntities({ limit: 5000 }),
-    store.listFacts({ limit: 8000 }),
+    store.listEntries(),
+    store.listEntities(),
+    store.listFacts(),
   ]);
 
   const plan = computeOfflineNotifications({ entries, entities, facts });
@@ -1318,7 +1375,7 @@ export async function ingestPassiveMemoriesLocally(
   items: Array<Pick<PassiveImportMemory, 'eventDate' | 'text' | 'source'> | { eventDate: string; text: string; source?: string }>
 ): Promise<{ imported: number; skippedDuplicates: number; totalClaims: number }> {
   const store = await getBrowserBrainStore();
-  const existing = await store.listEntries({ limit: 50000 });
+  const existing = await store.listEntries();
   const existingHashes = new Set(
     existing.map((e) => `${(e.event_date || '').slice(0, 10)}|${e.raw_text.trim().slice(0, 80).toLowerCase()}`)
   );
@@ -1354,8 +1411,9 @@ export async function exportEncryptedExocortexArchive(
   passphrase: string
 ): Promise<EncryptedExocortexArchive> {
   const store = await getBrowserBrainStore();
+  const { selfStore } = await import('@/lib/brain');
   const snapshot = await store.exportPortableSnapshot(getLocalUserName());
-  return encryptVaultSnapshot(snapshot, passphrase);
+  return encryptVaultSnapshot({ ...snapshot, self: await (await selfStore()).snapshot(true) }, passphrase);
 }
 
 /**
@@ -1372,6 +1430,8 @@ export async function importEncryptedExocortexArchive(
   for (const e of snapshot.entries || []) {
     await store.saveEmbedding(e.id, computeCompactLocalEmbedding(e.raw_text || ''));
   }
+  if (snapshot.self) await (await (await import('@/lib/brain')).selfStore()).restore(snapshot.self);
+  await updatePhoneCopy();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('vb:graph-updated', { detail: { source: 'encrypted_restore' } }));
   }

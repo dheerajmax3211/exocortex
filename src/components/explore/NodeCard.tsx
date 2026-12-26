@@ -32,14 +32,14 @@ const CATEGORY_COLORS: Record<string, string> = {
   other: '#64748b',
 };
 
-const EMOTION_BADGE_STYLES: Record<string, { icon: string; cls: string }> = {
-  joy: { icon: '✨', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' },
-  pride: { icon: '🏆', cls: 'bg-amber-500/15 text-amber-300 border-amber-400/30' },
-  awe: { icon: '🌌', cls: 'bg-violet-500/15 text-violet-300 border-violet-400/30' },
-  calm: { icon: '🌿', cls: 'bg-teal-500/15 text-teal-300 border-teal-400/30' },
-  stress: { icon: '⚡', cls: 'bg-rose-500/15 text-rose-300 border-rose-400/30' },
-  grief: { icon: '🌧', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/30' },
-  longing: { icon: '⏳', cls: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-400/30' },
+const EMOTION_BADGE_STYLES: Record<string, { cls: string }> = {
+  joy: { cls: 'bg-good/15 text-good border-good/30' },
+  pride: { cls: 'bg-warn/15 text-warn border-warn/30' },
+  awe: { cls: 'bg-accent/15 text-accent border-accent/30' },
+  calm: { cls: 'bg-accent/15 text-accent border-accent/30' },
+  stress: { cls: 'bg-bad/15 text-bad border-bad/30' },
+  grief: { cls: 'bg-accent/15 text-accent border-accent/30' },
+  longing: { cls: 'bg-accent/15 text-accent border-accent/30' },
 };
 
 export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCardProps) {
@@ -141,7 +141,7 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
   return (
     <div
       ref={cardRef}
-      className={`fixed z-30 w-80 bg-[#070812]/90 backdrop-blur-2xl border border-white/15 rounded-2xl p-4 shadow-[0_16px_50px_rgba(0,0,0,0.85)] transition-all duration-200 ease-out overflow-hidden ${mounted ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-2'}`}
+      className={`fixed z-30 w-80 bg-field border border-ink/20 rounded-2xl p-4 transition-all duration-200 ease-out overflow-hidden ${mounted ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-2'}`}
       style={{
         left: clampedPos.x,
         top: clampedPos.y,
@@ -158,8 +158,8 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
       {onClose && (
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 w-6 h-6 rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors flex items-center justify-center text-sm"
-          aria-label="Close fact card"
+          className="absolute top-3 right-3 w-6 h-6 rounded-full bg-ink/5 hover:bg-ink/10 text-soft hover:text-ink transition-colors flex items-center justify-center text-sm"
+          aria-label="Close"
         >
           &times;
         </button>
@@ -170,51 +170,51 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
           className="w-2 h-2 rounded-full"
           style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }}
         />
-        <span className="text-[10px] font-mono font-semibold text-white/60 uppercase tracking-[0.18em]">
+        <span className="text-xs font-semibold text-soft">
           {node.type}
         </span>
 
         {recallCount > 0 && (
           <span
-            title="Recall Long-Term Potentiation: revisiting strengthens this synapse"
-            className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/25 text-cyan-300"
+            title="Mark that you remembered this"
+            className="text-xs px-1.5 py-0.5 rounded-lg bg-accent/15 border border-accent/25 text-accent"
           >
-            ⚡ {recallCount}× recalled
+            {recallCount}× recalled
           </span>
         )}
 
         {affect?.isFlashbulb ? (
-          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200">
-            🔥 flashbulb
+          <span className="text-xs px-1.5 py-0.5 rounded-lg bg-warn/20 border border-warn/40 text-warn">
+            vivid
           </span>
         ) : emotionMeta ? (
           <span
-            className={`text-[9px] font-mono px-1.5 py-0.5 rounded-full border ${emotionMeta.cls}`}
+            className={`text-xs px-1.5 py-0.5 rounded-lg border ${emotionMeta.cls}`}
           >
-            {emotionMeta.icon} {affect?.emotion}
+            {affect?.emotion}
           </span>
         ) : null}
       </div>
 
-      <h3 className="text-base font-sans font-bold text-white mb-2 leading-snug tracking-tight">
+      <h3 className="text-base font-bold text-ink mb-2">
         {node.label}
       </h3>
 
       {node.isTension && (
-        <div className="bg-rose-500/10 border border-rose-500/25 text-rose-300 rounded-xl p-2.5 mb-2.5 text-xs flex items-start gap-2 font-mono">
-          <span className="text-rose-400">⚠️</span>
+        <div className="bg-bad/10 border border-bad/25 text-bad rounded-xl p-2.5 mb-2.5 text-xs flex items-start gap-2">
+          <span className="text-bad">️</span>
           <span className="leading-tight">Tension: {node.tensionHeadline || 'Requires attention'}</span>
         </div>
       )}
 
-      <div className="bg-white/5 rounded-xl p-3 border border-white/5 mb-2.5">
+      <div className="bg-ink/5 rounded-xl p-3 border border-ink/20 mb-2.5">
         {isLoading ? (
           <div className="space-y-1.5 animate-pulse">
-            <div className="h-3.5 bg-white/10 rounded w-3/4"></div>
-            <div className="h-3.5 bg-white/10 rounded w-1/2"></div>
+            <div className="h-3.5 bg-ink/10 rounded w-3/4"></div>
+            <div className="h-3.5 bg-ink/10 rounded w-1/2"></div>
           </div>
         ) : (
-          <p className="text-xs text-white/80 leading-relaxed font-sans font-normal">
+          <p className="text-xs text-ink leading-relaxed font-normal">
             {factLine}
           </p>
         )}
@@ -222,11 +222,11 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
 
       {/* Latest Perspective Reconsolidation Layer */}
       {latestPerspective && !isAddingPerspective && (
-        <div className="bg-violet-500/10 border border-violet-400/20 rounded-xl p-2.5 mb-2.5">
-          <div className="text-[9px] font-mono uppercase tracking-wider text-violet-300/80 mb-1">
+        <div className="bg-accent/10 border border-accent/20 rounded-xl p-2.5 mb-2.5">
+          <div className="text-xs text-accent mb-1">
             Looking back ({new Date(latestPerspective.createdAt).toLocaleDateString()})
           </div>
-          <p className="text-xs text-violet-100/90 italic leading-snug line-clamp-2">
+          <p className="text-xs text-accent italic line-clamp-2">
             &ldquo;{latestPerspective.text}&rdquo;
           </p>
         </div>
@@ -240,21 +240,21 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
             onChange={(e) => setReflectionText(e.target.value)}
             placeholder="How do you see this memory looking back today?"
             rows={2}
-            className="w-full rounded-xl bg-black/50 border border-violet-400/35 px-2.5 py-2 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-violet-400"
+            className="w-full rounded-xl bg-paper/50 border border-accent/35 px-2.5 py-2 text-xs text-ink placeholder:text-soft focus:outline-none focus:border-accent"
             autoFocus
           />
           <div className="flex items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={() => setIsAddingPerspective(false)}
-              className="px-2.5 py-1 rounded-lg text-[11px] font-mono text-white/55 hover:text-white"
+              className="px-2.5 py-1 rounded-lg text-xs text-soft hover:text-ink"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={savingReflection || reflectionText.trim().length < 3}
-              className="px-3 py-1 rounded-lg text-[11px] font-mono bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 disabled:opacity-40"
+              className="px-3 py-1 rounded-lg text-xs bg-accent/25 hover:bg-accent/35 border border-accent/40 text-accent disabled:opacity-40"
             >
               {savingReflection ? 'Saving…' : 'Save Layer'}
             </button>
@@ -264,19 +264,19 @@ export default function NodeCard({ node, x, y, onClose, onViewProfile }: NodeCar
         <button
           type="button"
           onClick={() => setIsAddingPerspective(true)}
-          className="w-full mb-2 text-[11px] font-mono py-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-violet-200 border border-violet-400/25 transition-all"
+          className="w-full mb-2 text-xs py-1.5 rounded-xl bg-accent/10 hover:bg-accent/20 text-accent border border-accent/25 transition-all"
         >
-          + Add &ldquo;Looking Back&rdquo; Perspective
+          Look back at this
         </button>
       )}
 
       {onViewProfile && (
         <button
           onClick={() => onViewProfile(node.id)}
-          className="w-full text-xs font-mono font-medium py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white/90 hover:text-white transition-all flex items-center justify-center gap-2 border border-white/10 shadow-sm"
+          className="w-full text-xs font-medium py-2 rounded-xl bg-ink/10 hover:bg-ink/15 text-ink hover:text-ink transition-all flex items-center justify-center gap-2 border border-ink/20"
         >
-          <span>View Dossier</span>
-          <span className="text-cyan-400">&rarr;</span>
+          <span>See everything</span>
+          <span className="text-accent"></span>
         </button>
       )}
     </div>

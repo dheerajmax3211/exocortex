@@ -7,10 +7,10 @@ import dynamic from 'next/dynamic';
 const ForceGraph3D = dynamic(() => import('react-force-graph-3d'), {
   ssr: false,
   loading: () => (
-    <div className="flex items-center justify-center h-full w-full bg-[#0a0a0f]">
+    <div className="flex items-center justify-center h-full w-full bg-field">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-8 h-8 border-2 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
-        <span className="text-white/40 text-xs font-mono tracking-wider">LOADING NEURAL MAP</span>
+        <div className="w-8 h-8 border-2 border-accent/30 border-t-accent rounded-full animate-spin" />
+        <span className="text-soft text-xs">Opening the map</span>
       </div>
     </div>
   ),

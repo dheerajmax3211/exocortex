@@ -1,0 +1,47 @@
+.section { margin-top: 3.25rem; display: grid; gap: 1rem; justify-items: start; }
+.section ul, .section ol, .after ul { list-style: none; padding: 0; }
+
+.ask h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); max-width: 24ch; }
+.ask, .table { max-width: 60rem !important; }
+.table { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 2rem; align-items: center; margin-top: 1.5rem; }
+.options { display: grid; gap: 0.75rem; width: 100%; max-width: 34rem; }
+.option { width: 100%; min-height: 4rem; justify-content: flex-start; text-align: left; font-size: 1.1875rem; line-height: 1.3; }
+.option:disabled { cursor: default; }
+.option[data-chosen] { opacity: 1; background: var(--ink); color: var(--paper); }
+
+/* A folded piece of paper. Answering lifts the flap. */
+.note { position: relative; aspect-ratio: 1.75; max-width: 22rem; width: 100%; justify-self: center; rotate: -2.5deg; perspective: 60rem; color: #141b4e; }
+.inside { position: absolute; inset: 0; display: grid; place-content: center; padding: 1.2rem 1.4rem; background: #fffdf6; border-radius: 0.2rem; box-shadow: 0 0.5rem 1.4rem rgb(11 17 71 / 0.28); font-size: 1.125rem; }
+.inside strong { font-family: var(--display); font-weight: 400; font-size: 1.4rem; line-height: 1.2; }
+.flap { position: absolute; inset: 0; display: grid; place-content: center; padding: 26% 1.4rem 0; background: linear-gradient(#ffc53d 0 49.6%, #e9a51d 49.6% 50.2%, #ffcf5c 50.2%); border-radius: 0.2rem; font-family: var(--display); font-size: 1.35rem; line-height: 1.2; text-align: center; transform-origin: top; backface-visibility: hidden; }
+.note[data-open] .flap { transform: rotateX(178deg); visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) { .flap { transition: transform 0.55s cubic-bezier(0.5, 0, 0.2, 1), visibility 0s 0.3s; } }
+
+.after { display: grid; gap: 0.8rem; justify-items: start; margin-top: 1.5rem; }
+.after > p { font-size: 1.25rem; font-weight: 650; }
+.after ul { display: grid; gap: 0.4rem; color: var(--soft); }
+
+.marks { display: flex; flex-wrap: wrap; gap: 0.4rem; max-width: 34rem; }
+.marks span { width: 0.95rem; height: 0.95rem; border-radius: 0.2rem 0.45rem 0.25rem 0.4rem; box-shadow: inset 0 0 0 2px var(--edge); }
+.marks span[data-right] { background: var(--rule); box-shadow: none; }
+
+.own { width: 100%; display: grid; gap: 0.75rem; justify-items: start; }
+.would { width: 100%; display: grid; gap: 1.1rem; }
+.would li + li { margin-top: 0.4rem; }
+.verdict { font-family: var(--display); font-size: 1.5rem; line-height: 1.3; }
+
+.beliefs, .chapters { display: grid; gap: 1.6rem; }
+.beliefs h3, .chapters h3 { font-family: var(--display); font-weight: 400; font-size: 1.375rem; line-height: 1.3; overflow-wrap: anywhere; }
+.beliefs p { margin-top: 0.3rem; overflow-wrap: anywhere; }
+.beliefs span { color: var(--soft); white-space: nowrap; }
+.beliefs button { min-height: 2.5rem; }
+.chapters { width: 100%; border-left: 3px solid var(--rule); }
+.section .chapters { padding-left: 1.4rem; }
+
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.25rem 2.5rem; width: 100%; }
+.pair + .pair { margin-top: 1rem; }
+
+@media (max-width: 760px) {
+  .table { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .note { max-width: 17rem; grid-row: 1; aspect-ratio: 2.2; }
+}

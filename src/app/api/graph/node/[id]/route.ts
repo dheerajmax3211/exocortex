@@ -1,3 +1,4 @@
+import { theirZone } from '@/lib/server/their-zone';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -145,8 +146,8 @@ export async function GET(
     }
 
     if (!factLine) {
-      factLine = `Added to brain on ${new Date(entity.created_at).toLocaleDateString('en-IN', {
-        timeZone: 'Asia/Kolkata',
+      factLine = `Added to brain on ${new Date(entity.created_at).toLocaleDateString('en-GB', {
+        timeZone: await theirZone(),
         month: 'short',
         day: 'numeric',
         year: 'numeric',

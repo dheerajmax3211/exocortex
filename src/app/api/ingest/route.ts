@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { dayIn, nowIn } from '@/lib/their-time';
 import { NextResponse } from 'next/server';
 import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -143,7 +145,8 @@ function buildDeterministicExtraction(
   text: string,
   meName: string,
   nerSpans: Array<{ text: string; type: string; score?: number }>,
-  candidates: any[]
+  candidates: any[],
+  today: string
 ) {
   const entities: any[] = [
     { temp_id: 'me', type: 'person', name: meName, aliases: ['me', 'i', 'myself'], summary: null, props: {} }
@@ -282,7 +285,7 @@ function buildDeterministicExtraction(
   }
 
   return {
-    event_date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+    event_date: today,
     event_time: null,
     event_time_precision: 'unknown' as const,
     date_end: null,
@@ -441,11 +444,9 @@ export async function POST(req: Request) {
           .eq('type', 'period')
           .is('deleted_at', null);
 
-        const currentIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-        const currentDay = new Date().toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'Asia/Kolkata' });
 
         const systemPrompt = `You are the knowledge graph extraction engine for Virtual Brain.
-Current Date & Time in IST: ${currentIst} (${currentDay}).
+It is ${nowIn(await theirZone())} where they are.
 
 EXTRACTION RULES:
 1. ROOT USER IDENTITY ('me'):
@@ -469,7 +470,7 @@ EXTRACTION RULES:
 - If the input is purely personal attributes, entities array should contain ONLY 'me'.
 
 5. TEMPORAL DATES & FACTS:
-- Resolve relative dates ("yesterday", "last Friday") relative to current IST date.
+- Resolve relative dates ("yesterday", "last Friday") relative to that date.
 - Extract all specific facts, numbers, dates, statuses, and specs into facts.`;
 
         const chunks = chunkText(text, 2500);
@@ -521,7 +522,7 @@ EXTRACTION RULES:
           allExtractions = await Promise.all(extractionPromises);
         } catch (llmErr: any) {
           console.warn('[ingest] External LLM extraction failed, falling back to local NER/candidate breakdown:', llmErr?.message || llmErr);
-          allExtractions = [buildDeterministicExtraction(text, me.name, nerSpans, candidates)];
+          allExtractions = [buildDeterministicExtraction(text, me.name, nerSpans, candidates, dayIn(await theirZone()))];
         }
         timing.end("llm_extraction");
         timing.start("chunk_merge");

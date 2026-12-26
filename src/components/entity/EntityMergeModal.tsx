@@ -60,12 +60,12 @@ export default function EntityMergeModal({ isOpen, onClose, primaryEntity }: Ent
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-[#1a1a24] border border-white/10 rounded-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-paper animate-in fade-in duration-200">
+      <div className="bg-field border border-ink/20 rounded-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="p-6 space-y-4">
-          <h2 className="text-2xl font-serif text-white">Merge Entities</h2>
-          <p className="text-sm text-white/60">
-            Merge another entity into <strong className="text-white">{primaryEntity.name}</strong>.
+          <h2 className="text-2xl font-serif text-ink">Join two together</h2>
+          <p className="text-base text-soft">
+            Choose what is the same as <strong className="text-ink">{primaryEntity.name}</strong>.
           </p>
 
           {!secondaryEntity ? (
@@ -73,60 +73,60 @@ export default function EntityMergeModal({ isOpen, onClose, primaryEntity }: Ent
               <div>
                 <input
                   type="text"
-                  placeholder="Search entity to merge..."
+                  placeholder="Find a name"
                   value={search}
                   onChange={e => handleSearch(e.target.value)}
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-ink/5 border border-ink/20 rounded-lg px-4 py-3 text-ink focus:outline-none focus:border-accent"
                 />
               </div>
               
               <div className="max-h-40 overflow-y-auto space-y-2">
-                {isSearching && <p className="text-white/50 text-sm">Searching...</p>}
+                {isSearching && <p className="text-soft text-base">Searching</p>}
                 {results.map(entity => (
                   <button
                     key={entity.id}
                     onClick={() => setSecondaryEntity(entity)}
-                    className="w-full text-left px-4 py-3 rounded-lg hover:bg-white/5 text-white border border-transparent hover:border-white/10 transition-colors"
+                    className="w-full text-left px-4 py-3 rounded-lg hover:bg-ink/5 text-ink border border-transparent hover:border-ink/20 transition-colors"
                   >
                     <div className="font-medium">{entity.name}</div>
-                    {entity.summary && <div className="text-xs text-white/50 truncate">{entity.summary}</div>}
+                    {entity.summary && <div className="text-sm text-soft truncate">{entity.summary}</div>}
                   </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-4 text-amber-200/90 text-sm space-y-2">
+            <div className="bg-warn/10 border border-warn/20 rounded-xl p-4 text-warn text-base space-y-2">
               <p>
-                <strong>{secondaryEntity.name}</strong> will be merged into <strong>{primaryEntity.name}</strong>.
+                <strong>{secondaryEntity.name}</strong> will become part of <strong>{primaryEntity.name}</strong>.
               </p>
               <ul className="list-disc pl-4 space-y-1">
                 <li>All connections to {secondaryEntity.name} will be repointed to {primaryEntity.name}.</li>
                 <li>{secondaryEntity.name} will be added as an alias.</li>
                 <li>{secondaryEntity.name} will be deleted.</li>
               </ul>
-              <p className="font-medium mt-2">This action cannot be undone.</p>
+              <p className="font-medium mt-2">This cannot be undone.</p>
               
               <button 
                 onClick={() => setSecondaryEntity(null)}
-                className="text-amber-400 hover:text-amber-300 underline text-xs mt-2"
+                className="text-warn hover:text-warn underline text-sm mt-2"
               >
-                Choose a different entity
+                Choose another
               </button>
             </div>
           )}
         </div>
 
-        <div className="p-4 bg-black/20 border-t border-white/10 flex gap-2 justify-end">
+        <div className="p-4 bg-paper border-t border-ink/20 flex gap-2 justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 rounded-lg text-white/70 hover:bg-white/5 transition-colors"
+            className="px-4 py-2 rounded-lg text-ink hover:bg-ink/5 transition-colors"
           >
             Cancel
           </button>
           <button
             onClick={handleMerge}
             disabled={!secondaryEntity || isMerging}
-            className="px-6 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 py-2 rounded-lg bg-accent text-paper hover:bg-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {isMerging ? 'Merging...' : 'Confirm Merge'}
           </button>

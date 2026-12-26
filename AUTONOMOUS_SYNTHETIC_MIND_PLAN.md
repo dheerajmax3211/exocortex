@@ -105,7 +105,7 @@ CREATE INDEX idx_soc_user_unread ON stream_of_consciousness(user_id, read_by_use
 #### 4. UI & Interaction Hook
 - When the user opens the application, the HUD does not greet with a blank prompt.
 - If unread monologues exist from the last idle period:
-  > *"While you were gone, I was turning over that conversation with Rahul about the Indiranagar prototype. That was 6 months ago, yet we haven't touched the codebase. Did we drop it because of TruAudience workloads, or did the conviction fade?"*
+  > *"While you were gone, I was turning over that conversation with Rahul about the Indiranagar prototype. That was 6 months ago, yet we haven't touched the codebase. Did we drop it because of work, or did the conviction fade?"*
 - Tapping the greeting opens the **Stream of Consciousness Timeline**, showing the graph walk visualization and the thoughts generated while away.
 
 ---
@@ -370,7 +370,7 @@ Given an arbitrary temporal target $T$ (e.g., *October 14, 2021*):
 
 3. **Reliving Output**:
    The engine renders a high-fidelity first-person experiential stream:
-   > *"It is Tuesday, October 14, 2021. You are 25. You are living in Bengaluru, working on TruAudience. Your target weight is 64 kg. You haven't yet met Aditya. Your biggest obsession this month is learning Rust, and you are feeling intense impatience about career progression. Here is what you wrote in your journal that evening..."*
+   > *"It is Tuesday, October 14, 2021. You are 25. You are living in Bengaluru, working at your first job. Your target weight is 64 kg. You haven't yet met Aditya. Your biggest obsession this month is learning Rust, and you are feeling intense impatience about career progression. Here is what you wrote in your journal that evening..."*
 
 4. **Counterfactual Prospection (Future Time Travel)**:
    - The engine allows the user to say: *"Project my world-state to October 2028 if I maintain my current execution vector vs if I burn out."*

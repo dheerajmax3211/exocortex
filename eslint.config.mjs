@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // The phone apps: Swift, Kotlin and copies of the built screens.
+    "ios/**",
+    "android/**",
+    ".phone-build/**",
   ]),
   {
     rules: {

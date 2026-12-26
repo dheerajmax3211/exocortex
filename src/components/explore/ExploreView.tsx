@@ -25,7 +25,6 @@ import { playNodeTone } from '@/lib/audio/soundscapes'
 import type {
   BrainLobeId,
   CameraMode,
-  CameraAngles,
   EntityCitation,
   NodeFocusRequest,
 } from '@/lib/graph/neural-atlas'
@@ -75,7 +74,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
 
   // Camera Mode ("Orbit" vs "Inside 360°") & HUD Angle Telemetry
   const [cameraMode, setCameraMode] = useState<CameraMode>('orbit')
-  const [cameraAngles, setCameraAngles] = useState<CameraAngles>({ yawDeg: 0, pitchDeg: 0 })
 
   // Deep-link capture (/?capture=...), onboarding (/?onboarding=1), and macOS Tauri Option+Space quick-capture
   useEffect(() => {
@@ -306,7 +304,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     return () => clearInterval(interval)
   }, [isPlayingEvolution, graphStats])
 
-  // Close Web Clipper modal on Escape
+  // Close modal on Escape
   useEffect(() => {
     if (!isWebClipperOpen) return
     const handleEscape = (e: KeyboardEvent) => {
@@ -350,10 +348,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
     : nodeCount
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-between bg-[#030308] text-white overflow-hidden relative selection:bg-cyan-500/30">
-      {/* Subtle cosmic vignette & atmosphere */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(56,189,248,0.08),rgba(0,0,0,0))] pointer-events-none z-10" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_left,rgba(129,140,248,0.05),rgba(0,0,0,0))] pointer-events-none z-10" />
+    <main className="night flex min-h-screen flex-col items-center justify-between bg-paper text-ink overflow-hidden relative selection:bg-accent/30">
 
       {/* Top Telemetry & Control HUD */}
       <HUD
@@ -362,7 +357,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         onSearchClick={() => setIsSearchOpen(true)}
         cameraMode={cameraMode}
         onChangeCameraMode={setCameraMode}
-        cameraAngles={cameraAngles}
         showLenses={showLenses}
         onToggleLenses={handleToggleLenses}
         showTimeline={showTimeline}
@@ -409,7 +403,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
           onStatsChange={handleStatsChange}
           cameraMode={cameraMode}
           onChangeCameraMode={setCameraMode}
-          onCameraAnglesChange={setCameraAngles}
           isInputBlocked={isAnyOverlayOpen}
         />
       </div>
@@ -489,7 +482,6 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         isOpen={isQuickSparOpen}
         onClose={() => setIsQuickSparOpen(false)}
         onHighlightEntities={entities => setHighlightedEntities(entities)}
-        nodeCount={hasLoadedGraph ? graphStats.totalNodesCount : nodeCount}
         onFocusEntity={handleFocusEntity}
       />
 
@@ -498,11 +490,10 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
         <button
           type="button"
           onClick={() => setIsSearchOpen(true)}
-          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-2xl border border-white/15 hover:border-cyan-500/40 text-xs font-mono text-white/65 hover:text-white shadow-[0_8px_32px_rgba(0,0,0,0.6)] flex items-center gap-2.5 transition-all pointer-events-auto max-w-[90vw]"
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg bg-paper/55 hover:bg-paper/75 border border-ink/20 hover:border-accent/40 text-xs text-soft hover:text-ink flex items-center gap-2.5 transition-all pointer-events-auto max-w-[90vw]"
         >
-          <span className="text-cyan-400">✦</span>
-          <span className="truncate">Ask anything, save a thought, or paste a URL...</span>
-          <kbd className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded bg-white/10 border border-white/10 text-white/60">
+          <span className="truncate">Ask, find, or write a memory</span>
+          <kbd className="hidden sm:inline text-xs px-1.5 py-0.5 rounded bg-ink/10 border border-ink/20 text-soft">
             ⌘K
           </kbd>
         </button>
@@ -589,11 +580,11 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       {isWebClipperOpen && (
         <div
           data-testid="web-clipper-modal"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-paper/80"
           onClick={() => setIsWebClipperOpen(false)}
         >
           <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#0c0d18]/95 backdrop-blur-2xl border border-white/15 rounded-2xl p-3 shadow-[0_20px_60px_rgba(0,0,0,0.85)]"
+            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-field border border-ink/20 rounded-2xl p-3"
             onClick={e => {
               e.stopPropagation()
               const target = e.target as HTMLElement | null
@@ -603,15 +594,15 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
             }}
           >
             <div className="flex items-center justify-between px-1 pb-2">
-              <span className="font-mono text-[11px] tracking-[0.18em] uppercase text-cyan-300/80">
-                Web Clipper
+              <span className="text-xs text-accent">
+                Keep a web page
               </span>
               <button
                 type="button"
                 onClick={() => setIsWebClipperOpen(false)}
-                aria-label="Close Web Clipper"
+                aria-label="Close"
                 data-testid="web-clipper-modal-close"
-                className="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-white/70 hover:text-white flex items-center justify-center text-xs transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-full bg-ink/5 hover:bg-ink/15 border border-ink/20 text-ink hover:text-ink flex items-center justify-center text-xs transition-colors cursor-pointer"
               >
                 ✕
               </button>
@@ -638,7 +629,7 @@ export default function ExploreView({ nodeCount, edgeCount }: ExploreViewProps) 
       )}
 
       <BrainDropzone disabled={isAnyOverlayOpen} />
-      <FloatingAddButton />
+      {!isAnyOverlayOpen && <FloatingAddButton />}
       <Navigation />
     </main>
   )

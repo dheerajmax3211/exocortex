@@ -149,7 +149,7 @@ test('2. Parses ChatGPT DAG tree format and applies Salience Firewall cleanly', 
   assert.ok(preview.eraHistogram.length >= 4, 'Should span multiple historical quarters');
 
   const keptTitles = preview.conversations.filter((c) => c.recommended).map((c) => c.title);
-  assert.ok(keptTitles.some((t) => t.includes('Bangalore')));
+  assert.ok(keptTitles.some((t) => t.includes('Bristol')));
   assert.ok(keptTitles.some((t) => t.includes('Kyoto')));
   assert.ok(!keptTitles.some((t) => t.includes('TypeScript')));
   assert.ok(!keptTitles.some((t) => t.includes('Kazakhstan')));
@@ -217,7 +217,7 @@ test('6. Parses Anthropic 2026 Claude memories-000.zip format & weighted domain 
   const claudeMemories = {
     account_uuid: 'acc-1',
     conversations_memory:
-      '**Work context**\nDheeraj is a software developer at TransUnion working on backend systems.\n\n**Personal context**\nPassionate about photography, fitness, and building Exocortex.',
+      '**Work context**\nWorks as a software developer at Example Company, on backend systems.\n\n**Personal context**\nPassionate about photography, fitness, and building Exocortex.',
     memory_files: [
       {
         path: '/people/mother.md',

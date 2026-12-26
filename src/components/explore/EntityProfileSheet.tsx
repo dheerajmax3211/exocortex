@@ -74,39 +74,39 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
         <div className="flex flex-col space-y-6 pt-2 pb-8">
           {isLoading ? (
             <div className="space-y-4 py-8 animate-pulse">
-              <div className="h-8 bg-white/10 rounded w-1/2"></div>
-              <div className="h-4 bg-white/10 rounded w-1/3"></div>
-              <div className="h-24 bg-white/10 rounded"></div>
+              <div className="h-8 bg-ink/10 rounded w-1/2"></div>
+              <div className="h-4 bg-ink/10 rounded w-1/3"></div>
+              <div className="h-24 bg-ink/10 rounded"></div>
             </div>
           ) : entity ? (
             <>
               <header className="flex flex-wrap justify-between items-start gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-mono uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+                    <span className="text-xs px-2 py-0.5 rounded bg-accent/20 text-accent border border-accent/30">
                       {entity.type}
                     </span>
                     {Number(entity.props?.recall_count || 0) > 0 && (
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
-                        ⚡ {entity.props.recall_count}× recalled (LTP)
+                      <span className="text-xs px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
+                        {entity.props.recall_count}× recalled (LTP)
                       </span>
                     )}
                     {entity.props?.affect?.isFlashbulb && (
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35">
-                        🔥 Flashbulb Memory
+                      <span className="text-xs px-2 py-0.5 rounded bg-warn/20 text-warn border border-warn/35">
+                        A vivid memory
                       </span>
                     )}
                     {entity.props?.affect?.emotion && entity.props.affect.emotion !== 'neutral' && (
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-violet-500/15 text-violet-200 border border-violet-400/30">
+                      <span className="text-xs px-2 py-0.5 rounded bg-accent/15 text-accent border border-accent/30">
                         {entity.props.affect.emotion}
                       </span>
                     )}
                   </div>
-                  <h2 className="text-3xl font-serif font-bold text-white mt-2">
+                  <h2 className="text-3xl font-serif text-ink mt-2">
                     {entity.name}
                   </h2>
                   {entity.aliases && entity.aliases.length > 0 && (
-                    <p className="text-xs text-white/50 mt-1 font-mono">
+                    <p className="text-xs text-soft mt-1">
                       Also known as: {entity.aliases.join(', ')}
                     </p>
                   )}
@@ -114,36 +114,36 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
                 <div className="flex items-center gap-2">
                   <button 
                     onClick={() => setIsEditOpen(true)}
-                    className="text-xs px-3.5 py-1.5 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 transition-colors flex items-center gap-1.5 font-medium"
+                    className="text-xs px-3.5 py-1.5 rounded-lg bg-accent/30 hover:bg-accent/50 border border-accent/40 text-accent transition-colors flex items-center gap-1.5 font-medium"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
                     </svg>
-                    Edit / Delete Node
+                    Edit
                   </button>
                   <Link 
                     href={`/browse/${entity.id}`}
-                    className="text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                    className="text-xs px-3 py-1.5 rounded-lg bg-ink/10 hover:bg-ink/20 text-ink transition-colors"
                   >
-                    Full Page &rarr;
+                    Open its page
                   </Link>
                 </div>
               </header>
 
             {entity.summary && (
-              <section className="bg-white/5 border border-white/10 rounded-xl p-4">
-                <p className="text-sm text-white/80 leading-relaxed">{entity.summary}</p>
+              <section className="bg-ink/5 border border-ink/20 rounded-xl p-4">
+                <p className="text-sm text-ink leading-relaxed">{entity.summary}</p>
               </section>
             )}
 
             {/* Memory Reconsolidation ("Looking Back") */}
-            <section className="space-y-3 bg-violet-500/[0.06] border border-violet-400/20 rounded-xl p-4">
+            <section className="space-y-3 bg-accent/[0.06] border border-accent/20 rounded-xl p-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-violet-300">
-                  Memory Reconsolidation · Looking Back
+                <h3 className="text-xs text-accent">
+                  Looking back
                 </h3>
-                <span className="text-[10px] font-mono text-white/40">
-                  Original memory stays untouched
+                <span className="text-xs text-soft">
+                  What you first wrote never changes
                 </span>
               </div>
 
@@ -152,19 +152,19 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
                   {entity.props.perspectives.map((p: any) => (
                     <div
                       key={p.id || p.createdAt}
-                      className="bg-black/30 border border-violet-400/20 rounded-lg p-3 text-xs space-y-1"
+                      className="bg-paper/30 border border-accent/20 rounded-lg p-3 text-xs space-y-1"
                     >
-                      <div className="flex items-center justify-between text-[10px] font-mono text-violet-300/75">
+                      <div className="flex items-center justify-between text-xs text-accent">
                         <span>{new Date(p.createdAt).toLocaleDateString()}</span>
                         {p.mood && p.mood !== 'neutral' && <span>{p.mood}</span>}
                       </div>
-                      <p className="text-white/85 leading-relaxed italic">&ldquo;{p.text}&rdquo;</p>
+                      <p className="text-ink leading-relaxed italic">&ldquo;{p.text}&rdquo;</p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-white/50">
-                  No updated perspectives yet. Add how this memory looks through who you are today.
+                <p className="text-xs text-soft">
+                  You have not looked back at this yet.
                 </p>
               )}
 
@@ -174,12 +174,12 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
                   value={reflectionInput}
                   onChange={(e) => setReflectionInput(e.target.value)}
                   placeholder="Looking back today, what does this mean to you now?"
-                  className="flex-1 rounded-lg bg-black/40 border border-white/15 px-3 py-2 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-violet-400"
+                  className="flex-1 rounded-lg bg-paper/40 border border-ink/20 px-3 py-2 text-xs text-ink placeholder:text-soft focus:outline-none focus:border-accent"
                 />
                 <button
                   type="submit"
                   disabled={savingReflection || reflectionInput.trim().length < 3}
-                  className="px-3.5 py-2 rounded-lg text-xs font-mono bg-violet-500/25 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 disabled:opacity-40 transition-colors shrink-0"
+                  className="px-3.5 py-2 rounded-lg text-xs bg-accent/25 hover:bg-accent/35 border border-accent/40 text-accent disabled:opacity-40 transition-colors shrink-0"
                 >
                   {savingReflection ? 'Saving…' : 'Save Layer'}
                 </button>
@@ -189,12 +189,12 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             {/* Facts */}
             {facts.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-white/60">Grounded Facts</h3>
+                <h3 className="text-xs text-soft">What you wrote down</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {facts.map((f: any) => (
-                    <div key={f.id} className="bg-white/5 border border-white/5 rounded-lg p-3 text-sm">
-                      <span className="text-white/40 font-mono text-xs block">{f.key}</span>
-                      <span className="text-white font-medium">{f.value}</span>
+                    <div key={f.id} className="bg-ink/5 border border-ink/20 rounded-lg p-3 text-sm">
+                      <span className="text-soft text-xs block">{f.key}</span>
+                      <span className="text-ink font-medium">{f.value}</span>
                     </div>
                   ))}
                 </div>
@@ -204,17 +204,17 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             {/* Belief Evolution / Superseded Fact History */}
             {data?.fact_history && data.fact_history.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-amber-300/80">
-                  Belief Evolution (Past Truths)
+                <h3 className="text-xs text-warn">
+                  What used to be true
                 </h3>
                 <div className="space-y-1.5">
                   {data.fact_history.map((fh: any) => (
-                    <div key={fh.id} className="bg-amber-500/5 border border-amber-500/15 rounded-lg p-2.5 text-xs flex items-center justify-between gap-3">
+                    <div key={fh.id} className="bg-warn/5 border border-warn/15 rounded-lg p-2.5 text-xs flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <span className="text-white/40 font-mono mr-2">{fh.key}:</span>
-                        <span className="text-white/60 line-through">{fh.value}</span>
+                        <span className="text-soft mr-2">{fh.key}:</span>
+                        <span className="text-soft line-through">{fh.value}</span>
                       </div>
-                      <span className="text-[10px] font-mono text-amber-400/70 shrink-0">
+                      <span className="text-xs text-warn shrink-0">
                         superseded {new Date(fh.invalidated_at).toLocaleDateString()}
                       </span>
                     </div>
@@ -226,15 +226,15 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             {/* Model-Audited Sentiment Grounding */}
             {data?.sentiment_scores && data.sentiment_scores.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-white/60">
-                  ML Sentiment Grounding (Audited Evidence)
+                <h3 className="text-xs text-soft">
+                  How you felt about it
                 </h3>
                 <div className="space-y-1.5">
                   {data.sentiment_scores.map((s: any, idx: number) => (
-                    <div key={idx} className="bg-white/5 border border-white/10 rounded-lg p-2.5 text-xs flex items-center justify-between gap-3">
-                      <span className="text-white/80 italic truncate">"{s.clause}"</span>
-                      <span className={`px-2 py-0.5 rounded font-mono font-medium shrink-0 ${
-                        s.label === 'POSITIVE' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                    <div key={idx} className="bg-ink/5 border border-ink/20 rounded-lg p-2.5 text-xs flex items-center justify-between gap-3">
+                      <span className="text-ink italic truncate">"{s.clause}"</span>
+                      <span className={`px-2 py-0.5 rounded font-medium shrink-0 ${
+                        s.label === 'POSITIVE' ? 'bg-good/20 text-good border border-good/30' : 'bg-bad/20 text-bad border border-bad/30'
                       }`}>
                         {(s.score * 100).toFixed(1)}% {s.label}
                       </span>
@@ -247,15 +247,15 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             {/* Connections */}
             {edges.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-white/60">
+                <h3 className="text-xs text-soft">
                   Connections ({edges.length})
                 </h3>
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {edges.map((e: any) => (
-                    <div key={e.id} className="bg-white/5 border border-white/5 rounded-lg px-3 py-2 text-sm flex items-center justify-between">
-                      <span className="text-indigo-400 font-mono text-xs">{e.relation.replace(/_/g, ' ')}</span>
+                    <div key={e.id} className="bg-ink/5 border border-ink/20 rounded-lg px-3 py-2 text-sm flex items-center justify-between">
+                      <span className="text-accent text-xs">{e.relation.replace(/_/g, ' ')}</span>
                       {e.props?.rating_10 && (
-                        <span className="text-amber-400 text-xs font-mono">★ {e.props.rating_10}/10</span>
+                        <span className="text-warn text-xs">{e.props.rating_10} out of 10</span>
                       )}
                     </div>
                   ))}
@@ -266,13 +266,13 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             {/* Source entries */}
             {entries.length > 0 && (
               <section className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wider text-white/60">
+                <h3 className="text-xs text-soft">
                   Source Memories ({entries.length})
                 </h3>
                 <div className="space-y-2 max-h-48 overflow-y-auto">
                   {entries.map((entry: any) => (
-                    <div key={entry.id} className="bg-white/5 border border-white/5 rounded-lg p-3 text-xs text-white/70 space-y-1">
-                      <div className="font-mono text-white/40">
+                    <div key={entry.id} className="bg-ink/5 border border-ink/20 rounded-lg p-3 text-xs text-ink space-y-1">
+                      <div className="text-soft">
                         {entry.event_date || new Date(entry.entered_at).toLocaleDateString()}
                       </div>
                       <p className="line-clamp-2 italic">"{entry.raw_text}"</p>
@@ -283,7 +283,7 @@ export default function EntityProfileSheet({ entityId, isOpen, onClose }: Entity
             )}
           </>
         ) : (
-          <p className="text-white/50 text-sm py-8 text-center">Entity details could not be loaded.</p>
+          <p className="text-soft text-sm py-8 text-center">This could not be opened.</p>
         )}
       </div>
     </BottomSheet>

@@ -128,19 +128,19 @@ export const DEMO_ENTITIES: DemoEntitySpec[] = [
     lobe: 'frontal'
   },
   {
-    key: 'ent_ananya',
-    name: 'Ananya Rao',
+    key: 'ent_clara',
+    name: 'Clara Rowe',
     type: 'person',
-    aliases: ['ananya'],
+    aliases: ['clara'],
     summary: 'Staff Systems Architect and architecture sparring partner on distributed ML.',
     props: { domain: 'Career & Professional', role: 'mentor_colleague', demo_seed: true },
     lobe: 'frontal'
   },
   {
-    key: 'ent_nifty_sip',
-    name: 'Nifty 50 Index SIP',
+    key: 'ent_index_fund',
+    name: 'World Index Fund',
     type: 'other',
-    aliases: ['nifty sip', 'index fund'],
+    aliases: ['index fund'],
     summary: 'Automated monthly equity index allocation for long-term compounding.',
     props: { domain: 'Finance & Wealth', monthly_inr: 45000, demo_seed: true },
     lobe: 'frontal'
@@ -210,11 +210,11 @@ export const DEMO_ENTITIES: DemoEntitySpec[] = [
     start_date: '2025-11-05'
   },
   {
-    key: 'ent_bangalore',
-    name: 'Bangalore',
+    key: 'ent_bristol',
+    name: 'Bristol',
     type: 'place',
-    aliases: ['bengaluru', 'bangalore', 'indiranagar'],
-    summary: 'Home base in Indiranagar with filter coffee mornings and late-night code.',
+    aliases: ['bristol', 'clifton'],
+    summary: 'Home base in Clifton with filter coffee mornings and late-night code.',
     props: { domain: 'Travel & Places', role: 'home_base', demo_seed: true },
     lobe: 'parietal'
   },
@@ -237,37 +237,37 @@ export const DEMO_ENTITIES: DemoEntitySpec[] = [
     lobe: 'occipital'
   },
   {
-    key: 'ent_rohan',
-    name: 'Rohan Verma',
+    key: 'ent_owen',
+    name: 'Owen Marsh',
     type: 'person',
-    aliases: ['rohan'],
-    summary: 'Close college friend, deadlift training partner, and weekend biryani co-conspirator.',
+    aliases: ['owen'],
+    summary: 'Close college friend, deadlift training partner, and weekend pizza co-conspirator.',
     props: { domain: 'Dating & Relationships', sentiment: 'good', demo_seed: true },
     lobe: 'limbic'
   },
   {
-    key: 'ent_meera',
-    name: 'Meera Nair',
+    key: 'ent_maya',
+    name: 'Maya Lindqvist',
     type: 'person',
-    aliases: ['meera'],
-    summary: 'Thoughtful product designer met over specialty pour-over coffee in Indiranagar.',
+    aliases: ['maya'],
+    summary: 'Thoughtful product designer met over specialty pour-over coffee in Clifton.',
     props: { domain: 'Dating & Relationships', sentiment: 'good', demo_seed: true },
     lobe: 'limbic'
   },
   {
-    key: 'ent_nagarjuna',
-    name: 'Nagarjuna',
+    key: 'ent_copper_oven',
+    name: 'Copper Oven',
     type: 'restaurant',
-    aliases: ['nagarjuna indiranagar', 'nagarjuna'],
-    summary: 'Iconic Andhra restaurant in Bangalore known for fiery meals and biryani.',
+    aliases: ['copper oven'],
+    summary: 'Small pizza place in Bristol with a wood oven and a queue.',
     props: { domain: 'Food Preferences', rating_10: 8.9, sentiment: 'good', demo_seed: true },
     lobe: 'limbic'
   },
   {
-    key: 'ent_biryani',
-    name: 'Andhra Chicken Biryani',
+    key: 'ent_pizza',
+    name: 'Sourdough Margherita',
     type: 'dish',
-    aliases: ['chicken biryani', 'andhra biryani'],
+    aliases: ['margherita', 'sourdough pizza'],
     summary: 'Post-PR celebratory comfort dish shared with friends after heavy leg days.',
     props: { domain: 'Food Preferences', rating_10: 9.4, sentiment: 'good', demo_seed: true },
     lobe: 'limbic'
@@ -284,7 +284,7 @@ export const DEMO_ENTITIES: DemoEntitySpec[] = [
   },
   {
     key: 'ent_goldsgym',
-    name: "Gold's Gym Indiranagar",
+    name: "Riverside Gym",
     type: 'org',
     aliases: ['golds gym', "gold's gym"],
     summary: 'Primary strength training facility for 6:30 AM barbell sessions.',
@@ -324,8 +324,8 @@ export const DEMO_EDGES: DemoEdgeSpec[] = [
   // Level 2 -> Level 3 (Categories -> Leaf Entities)
   { srcKey: 'cat_tech_stack', dstKey: 'ent_typescript', relation: 'skill', occurred_on: '2025-02-10' },
   { srcKey: 'cat_tech_stack', dstKey: 'ent_nextjs', relation: 'skill', occurred_on: '2025-05-18' },
-  { srcKey: 'cat_colleagues', dstKey: 'ent_ananya', relation: 'colleague', occurred_on: '2026-03-14' },
-  { srcKey: 'cat_investments', dstKey: 'ent_nifty_sip', relation: 'asset', occurred_on: '2025-01-05' },
+  { srcKey: 'cat_colleagues', dstKey: 'ent_clara', relation: 'colleague', occurred_on: '2026-03-14' },
+  { srcKey: 'cat_investments', dstKey: 'ent_index_fund', relation: 'asset', occurred_on: '2025-01-05' },
   { srcKey: 'cat_target_countries', dstKey: 'ent_japan', relation: 'target_country', occurred_on: '2026-08-20' },
   { srcKey: 'cat_reflection', dstKey: 'ent_deep_work', relation: 'reflection', occurred_on: '2026-09-14' },
   { srcKey: 'cat_films', dstKey: 'ent_bladerunner', relation: 'movie', occurred_on: '2024-09-21', props: { rating_10: 9.5, sentiment: 'good' } },
@@ -333,13 +333,13 @@ export const DEMO_EDGES: DemoEdgeSpec[] = [
   { srcKey: 'cat_tv', dstKey: 'ent_severance', relation: 'series', occurred_on: '2026-02-19', props: { rating_10: 9.1, sentiment: 'good' } },
   { srcKey: 'cat_books', dstKey: 'ent_atomic_habits', relation: 'platform', occurred_on: '2024-07-08', props: { rating_10: 8.4, sentiment: 'good' } },
   { srcKey: 'cat_destinations', dstKey: 'ent_kyoto', relation: 'destination', occurred_on: '2025-11-08', props: { rating_10: 9.6, sentiment: 'good' } },
-  { srcKey: 'cat_destinations', dstKey: 'ent_bangalore', relation: 'destination', occurred_on: '2024-06-22' },
+  { srcKey: 'cat_destinations', dstKey: 'ent_bristol', relation: 'destination', occurred_on: '2024-06-22' },
   { srcKey: 'cat_camera', dstKey: 'ent_nikon_z50', relation: 'equipment', occurred_on: '2024-06-22', props: { rating_10: 9.0, sentiment: 'good' } },
   { srcKey: 'cat_camera', dstKey: 'ent_35mm_lens', relation: 'equipment', occurred_on: '2025-11-08', props: { rating_10: 9.3, sentiment: 'good' } },
-  { srcKey: 'cat_connections', dstKey: 'ent_rohan', relation: 'connection', occurred_on: '2026-04-12', props: { sentiment: 'good' } },
-  { srcKey: 'cat_connections', dstKey: 'ent_meera', relation: 'connection', occurred_on: '2026-07-04', props: { sentiment: 'good' } },
-  { srcKey: 'cat_restaurants', dstKey: 'ent_nagarjuna', relation: 'restaurant', occurred_on: '2026-04-12', props: { rating_10: 8.9, sentiment: 'good' } },
-  { srcKey: 'cat_restaurants', dstKey: 'ent_biryani', relation: 'favorite_dish', occurred_on: '2026-04-12', props: { rating_10: 9.4, sentiment: 'good' } },
+  { srcKey: 'cat_connections', dstKey: 'ent_owen', relation: 'connection', occurred_on: '2026-04-12', props: { sentiment: 'good' } },
+  { srcKey: 'cat_connections', dstKey: 'ent_maya', relation: 'connection', occurred_on: '2026-07-04', props: { sentiment: 'good' } },
+  { srcKey: 'cat_restaurants', dstKey: 'ent_copper_oven', relation: 'restaurant', occurred_on: '2026-04-12', props: { rating_10: 8.9, sentiment: 'good' } },
+  { srcKey: 'cat_restaurants', dstKey: 'ent_pizza', relation: 'favorite_dish', occurred_on: '2026-04-12', props: { rating_10: 9.4, sentiment: 'good' } },
   { srcKey: 'cat_strength', dstKey: 'ent_deadlift', relation: 'exercise', occurred_on: '2026-04-12', props: { rating_10: 9.1, sentiment: 'good' } },
   { srcKey: 'cat_strength', dstKey: 'ent_goldsgym', relation: 'facility', occurred_on: '2026-06-02', props: { rating_10: 5.5, sentiment: 'bad', quote: 'Too crowded after 7:30 AM' } },
 
@@ -348,13 +348,13 @@ export const DEMO_EDGES: DemoEdgeSpec[] = [
   { srcKey: 'ent_nikon_z50', dstKey: 'ent_kyoto', relation: 'photographed_in', occurred_on: '2025-11-08' },
   { srcKey: 'ent_35mm_lens', dstKey: 'ent_bladerunner', relation: 'inspired_by', occurred_on: '2025-11-12' },
   { srcKey: 'ent_kyoto', dstKey: 'ent_japan', relation: 'located_in', occurred_on: '2025-11-08' },
-  { srcKey: 'ent_rohan', dstKey: 'ent_goldsgym', relation: 'trains_at', occurred_on: '2026-04-12' },
-  { srcKey: 'ent_rohan', dstKey: 'ent_nagarjuna', relation: 'dined_at', occurred_on: '2026-04-12' },
-  { srcKey: 'ent_nagarjuna', dstKey: 'ent_biryani', relation: 'served', occurred_on: '2026-04-12', props: { rating_10: 9.4, sentiment: 'good' } },
-  { srcKey: 'ent_ananya', dstKey: 'ent_nextjs', relation: 'collaborated_on', occurred_on: '2026-03-14' },
-  { srcKey: 'ent_meera', dstKey: 'ent_severance', relation: 'recommended', occurred_on: '2026-02-19' },
+  { srcKey: 'ent_owen', dstKey: 'ent_goldsgym', relation: 'trains_at', occurred_on: '2026-04-12' },
+  { srcKey: 'ent_owen', dstKey: 'ent_copper_oven', relation: 'dined_at', occurred_on: '2026-04-12' },
+  { srcKey: 'ent_copper_oven', dstKey: 'ent_pizza', relation: 'served', occurred_on: '2026-04-12', props: { rating_10: 9.4, sentiment: 'good' } },
+  { srcKey: 'ent_clara', dstKey: 'ent_nextjs', relation: 'collaborated_on', occurred_on: '2026-03-14' },
+  { srcKey: 'ent_maya', dstKey: 'ent_severance', relation: 'recommended', occurred_on: '2026-02-19' },
   { srcKey: 'ent_deep_work', dstKey: 'ent_atomic_habits', relation: 'grounded_in', occurred_on: '2026-09-14' },
-  { srcKey: 'ent_bangalore', dstKey: 'ent_goldsgym', relation: 'contains_venue', occurred_on: '2024-08-10' }
+  { srcKey: 'ent_bristol', dstKey: 'ent_goldsgym', relation: 'contains_venue', occurred_on: '2024-08-10' }
 ];
 
 function getOnThisDayPastDate(yearsBack = 1): string {
@@ -371,10 +371,10 @@ export function buildDemoEntries(): DemoEntrySpec[] {
   return [
     {
       key: 'entry_1',
-      raw_text: 'Picked up my Nikon Z50 in Bangalore and walked Cubbon Park testing manual shutter speeds in golden hour.',
+      raw_text: 'Picked up my Nikon Z50 in Bristol and walked the Downs testing manual shutter speeds in golden hour.',
       event_date: '2024-06-22',
       source: 'demo_seed',
-      entityKeys: ['me', 'ent_nikon_z50', 'ent_bangalore']
+      entityKeys: ['me', 'ent_nikon_z50', 'ent_bristol']
     },
     {
       key: 'entry_2',
@@ -385,7 +385,7 @@ export function buildDemoEntries(): DemoEntrySpec[] {
     },
     {
       key: 'entry_3',
-      raw_text: "Locked in 6:30 AM barbell sessions at Gold's Gym Indiranagar, hitting 110kg x 5 on deadlifts cleanly.",
+      raw_text: "Locked in 6:30 AM barbell sessions at Riverside Gym, hitting 110kg x 5 on deadlifts cleanly.",
       event_date: '2024-08-10',
       source: 'demo_seed',
       entityKeys: ['me', 'ent_goldsgym', 'ent_deadlift']
@@ -399,10 +399,10 @@ export function buildDemoEntries(): DemoEntrySpec[] {
     },
     {
       key: 'entry_5',
-      raw_text: 'Started automating Rs 45,000/month into Nifty 50 Index SIP while mapping out long-term international relocation options.',
+      raw_text: 'Started automating Rs 45,000/month into World Index Fund while mapping out long-term international relocation options.',
       event_date: '2025-01-05',
       source: 'demo_seed',
-      entityKeys: ['me', 'ent_nifty_sip']
+      entityKeys: ['me', 'ent_index_fund']
     },
     {
       key: 'entry_6',
@@ -434,24 +434,24 @@ export function buildDemoEntries(): DemoEntrySpec[] {
     },
     {
       key: 'entry_10',
-      raw_text: 'Meera Nair recommended Severance over pour-over coffee — binged three episodes and felt weirdly inspired for my memory graph.',
+      raw_text: 'Maya Lindqvist recommended Severance over pour-over coffee — binged three episodes and felt weirdly inspired for my memory graph.',
       event_date: '2026-02-19',
       source: 'demo_seed',
-      entityKeys: ['me', 'ent_meera', 'ent_severance']
+      entityKeys: ['me', 'ent_maya', 'ent_severance']
     },
     {
       key: 'entry_11',
-      raw_text: 'Whiteboarded the Next.js GraphRAG architecture with Ananya Rao; cutting out redundant LLM hops made recall feel instant.',
+      raw_text: 'Whiteboarded the Next.js GraphRAG architecture with Clara Rowe; cutting out redundant LLM hops made recall feel instant.',
       event_date: '2026-03-14',
       source: 'demo_seed',
-      entityKeys: ['me', 'ent_ananya', 'ent_nextjs']
+      entityKeys: ['me', 'ent_clara', 'ent_nextjs']
     },
     {
       key: 'entry_12',
-      raw_text: 'Pulled a clean Deadlift 140kg x 3 with Rohan Verma spotting, then celebrated with Andhra Chicken Biryani at Nagarjuna.',
+      raw_text: 'Pulled a clean Deadlift 140kg x 3 with Owen Marsh spotting, then celebrated with Sourdough Margherita at Copper Oven.',
       event_date: '2026-04-12',
       source: 'demo_seed',
-      entityKeys: ['me', 'ent_deadlift', 'ent_rohan', 'ent_nagarjuna', 'ent_biryani', 'ent_goldsgym']
+      entityKeys: ['me', 'ent_deadlift', 'ent_owen', 'ent_copper_oven', 'ent_pizza', 'ent_goldsgym']
     },
     {
       key: 'entry_13',
@@ -518,17 +518,17 @@ export const DEMO_FACTS: DemoFactSpec[] = [
   },
 
   // 12 Active Discrete Facts across domains
-  { entityKey: 'me', key: 'city_base', value: 'Bangalore (Indiranagar)', as_of: '2024-06-22', valid_from: '2024-06-22' },
+  { entityKey: 'me', key: 'city_base', value: 'Bristol (Clifton)', as_of: '2024-06-22', valid_from: '2024-06-22' },
   { entityKey: 'me', key: 'primary_stack', value: 'TypeScript, Next.js, Postgres pgvector', as_of: '2025-05-18', valid_from: '2025-05-18' },
-  { entityKey: 'me', key: 'monthly_sip_target', value: 'Rs 45,000/month in Nifty 50 Index SIP', as_of: '2025-01-05', valid_from: '2025-01-05' },
+  { entityKey: 'me', key: 'monthly_sip_target', value: 'Rs 45,000/month in World Index Fund', as_of: '2025-01-05', valid_from: '2025-01-05' },
   { entityKey: 'me', key: 'gym_cadence', value: '4x weekly strength training at 6:30 AM', as_of: '2026-04-12', valid_from: '2026-04-12' },
   { entityKey: 'me', key: 'photography_style', value: 'Low-light street & architectural minimalism', as_of: '2025-11-08', valid_from: '2025-11-08' },
   { entityKey: 'me', key: 'cinema_taste', value: 'Atmospheric sci-fi and deliberate Kurosawa pacing', as_of: '2025-11-12', valid_from: '2025-11-12' },
   { entityKey: 'me', key: 'focus_ritual', value: '90-minute Deep Work Sprint before noon', as_of: '2026-09-14', valid_from: '2026-09-14' },
   { entityKey: 'ent_nikon_z50', key: 'sensor', value: '20.9MP APS-C DX CMOS', as_of: '2024-06-22', valid_from: '2024-06-22' },
   { entityKey: 'ent_japan', key: 'language_prep', value: 'JLPT N4 conversational study', as_of: '2026-08-20', valid_from: '2026-08-20' },
-  { entityKey: 'ent_nifty_sip', key: 'allocation', value: 'Core long-term equity compounding', as_of: '2025-01-05', valid_from: '2025-01-05' },
-  { entityKey: 'ent_nagarjuna', key: 'go_to_order', value: 'Andhra Chicken Biryani + chilli chicken', as_of: '2026-04-12', valid_from: '2026-04-12' },
+  { entityKey: 'ent_index_fund', key: 'allocation', value: 'Core long-term equity compounding', as_of: '2025-01-05', valid_from: '2025-01-05' },
+  { entityKey: 'ent_copper_oven', key: 'go_to_order', value: 'Sourdough Margherita + burrata', as_of: '2026-04-12', valid_from: '2026-04-12' },
   { entityKey: 'ent_goldsgym', key: 'peak_crowd_friction', value: 'Squat racks congested after 7:30 AM', as_of: '2026-06-02', valid_from: '2026-06-02' }
 ];
 
@@ -540,13 +540,13 @@ export const DEMO_CLUSTER_SPECS = [
   },
   {
     name: 'Systems Engineering & Tokyo Horizon',
-    summary: 'Linking TypeScript, Next.js, Ananya Rao, Deep Work Sprint, and Japan Q4 2026 relocation.',
-    entityKeys: ['ent_typescript', 'ent_nextjs', 'ent_ananya', 'ent_deep_work', 'ent_japan']
+    summary: 'Linking TypeScript, Next.js, Clara Rowe, Deep Work Sprint, and Japan Q4 2026 relocation.',
+    entityKeys: ['ent_typescript', 'ent_nextjs', 'ent_clara', 'ent_deep_work', 'ent_japan']
   },
   {
-    name: 'Barbell Rituals & Indiranagar Circle',
-    summary: "Morning strength blocks at Gold's Gym Indiranagar with Rohan Verma followed by Nagarjuna meals.",
-    entityKeys: ['ent_deadlift', 'ent_goldsgym', 'ent_rohan', 'ent_nagarjuna', 'ent_biryani']
+    name: 'Barbell Rituals & Clifton Circle',
+    summary: "Morning strength blocks at Riverside Gym with Owen Marsh followed by Copper Oven meals.",
+    entityKeys: ['ent_deadlift', 'ent_goldsgym', 'ent_owen', 'ent_copper_oven', 'ent_pizza']
   }
 ];
 
@@ -583,30 +583,30 @@ export function buildDemoMindState(entityIdByKey: Map<string, string>): MindStat
         dimension: 'health_vitality',
         headline: '140kg Strength Peak vs. Morning Gym Congestion',
         analysis:
-          "You hit a clean 140kg deadlift PR with Rohan Verma, but Gold's Gym Indiranagar rack congestion after 7:30 AM creates friction whenever morning sessions slip.",
-        actionable_directive: 'Lock barbell warmups at 6:30 AM sharp on lifting days with Rohan.',
+          "You hit a clean 140kg deadlift PR with Owen Marsh, but Riverside Gym rack congestion after 7:30 AM creates friction whenever morning sessions slip.",
+        actionable_directive: 'Lock barbell warmups at 6:30 AM sharp on lifting days with Owen.',
         severity: 'moderate',
-        related_entities: ['Deadlift 140kg', "Gold's Gym Indiranagar", 'Rohan Verma']
+        related_entities: ['Deadlift 140kg', "Riverside Gym", 'Owen Marsh']
       },
       {
         id: 'tension-demo-3',
         dimension: 'career_wealth',
         headline: 'Index Compounding vs. International Move Liquidity',
         analysis:
-          'Automated Nifty 50 Index SIP builds long-term equity, while a Q4 Japan relocation requires liquid runway reserves alongside investments.',
-        actionable_directive: 'Pair your monthly SIP with a dedicated Tokyo relocation cash buffer.',
+          'Automated World Index Fund builds long-term equity, while a Q4 Japan relocation requires liquid runway reserves alongside investments.',
+        actionable_directive: 'Pair your monthly investing with a dedicated Tokyo relocation cash buffer.',
         severity: 'observation',
-        related_entities: ['Nifty 50 Index SIP', 'Japan']
+        related_entities: ['World Index Fund', 'Japan']
       }
     ],
     prediction_errors: [
       {
         id: 'pe-demo-1',
-        title: "Gold's Gym Indiranagar: schedule friction",
+        title: "Riverside Gym: schedule friction",
         expected: '4x weekly 6:30 AM barbell consistency',
         observed: 'Peak crowd friction logged after 7:30 AM (rating 5.5/10)',
         delta_severity: 'medium',
-        related_entities: ["Gold's Gym Indiranagar", 'Deadlift 140kg'],
+        related_entities: ["Riverside Gym", 'Deadlift 140kg'],
         detected_at: nowIso
       },
       {
@@ -640,21 +640,21 @@ export function buildDemoMindState(entityIdByKey: Map<string, string>): MindStat
       },
       {
         id: 'pat-demo-2',
-        pattern_name: 'Social Ritual: Heavy Lifts → Biryani Reward',
+        pattern_name: 'Social Ritual: Heavy Lifts → Pizza Reward',
         signal_strength: '3 entries · recurring',
         summary:
-          'Rohan Verma consistently anchors both Cerebellum barbell milestones and Limbic celebratory dinners at Nagarjuna.',
+          'Owen Marsh consistently anchors both Cerebellum barbell milestones and Limbic celebratory dinners at Copper Oven.',
         lobe: 'limbic',
-        related_entities: ['Rohan Verma', 'Deadlift 140kg', 'Nagarjuna', 'Andhra Chicken Biryani']
+        related_entities: ['Owen Marsh', 'Deadlift 140kg', 'Copper Oven', 'Sourdough Margherita']
       },
       {
         id: 'pat-demo-3',
         pattern_name: 'Cognitive Gravity in Frontal Lobe',
         signal_strength: '6 active nodes · dominant',
         summary:
-          'Your strongest executive cluster connects TypeScript, Next.js, Ananya Rao, Nifty 50 Index SIP, and Japan relocation strategy.',
+          'Your strongest executive cluster connects TypeScript, Next.js, Clara Rowe, World Index Fund, and Japan relocation strategy.',
         lobe: 'frontal',
-        related_entities: ['TypeScript', 'Next.js', 'Ananya Rao', 'Japan']
+        related_entities: ['TypeScript', 'Next.js', 'Clara Rowe', 'Japan']
       }
     ],
     reconsolidation_diffs: [

@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { PAID_PRICE } from '../price';
 
 export const FREE_CLOUD_NOTE_LIMIT = 50;
 export const FREE_CLOUD_CLIENT_LIMIT = 5;
@@ -38,7 +39,7 @@ export function getBillingConfig(): BillingConfigStatus {
   return {
     configured: Boolean(secretKey && priceId),
     webhookConfigured: Boolean(webhookSecret),
-    priceLabel: '$29/mo',
+    priceLabel: PAID_PRICE,
     planName: 'Exocortex Pro',
   };
 }
@@ -260,7 +261,7 @@ export async function checkCloudNoteEntitlement(
       plan: 'free',
       count: currentCount,
       limit: ent.maxCloudNotes,
-      reason: `Free Cloud tier includes up to ${ent.maxCloudNotes} cloud notes. Upgrade to Exocortex Pro ($29/mo) in Settings for unlimited cloud sync, or switch to unlimited Free Local Mode.`,
+      reason: `The free plan keeps up to ${ent.maxCloudNotes} memories in your account. The paid plan (${PAID_PRICE}) has no limit, and keeping memories only on this device is always free. You can choose in Settings.`,
     };
   }
 

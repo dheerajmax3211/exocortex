@@ -3,7 +3,7 @@ import { NextResponse, after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import * as db from '@/lib/db';
 import { placeNewEntity } from '@/lib/graph/layout';
-import { isDomainHubName } from '@/lib/graph-hierarchy';
+import { isDomainHubName, isEmployer } from '@/lib/graph-hierarchy';
 import { resolveEntitiesBatch, generateClarificationQuestions } from '@/lib/entity-resolution';
 import { analyzeEmotionalAffect } from '@/lib/cognitive-memory';
 
@@ -210,8 +210,8 @@ export async function POST(req: Request) {
       if (!ent) return false;
       if (ent.props?.is_domain_hub || isDomainHubName(ent.name)) return true;
       if (ent.type === 'person' && /parents|mother|father|mom|dad|wife|husband|brother|sister/i.test(ent.name)) return true;
-      if (ent.type === 'org' && /neustar|transunion/i.test(ent.name)) return true;
-      if (ent.type === 'place' && /bangalore|bengaluru|karnataka/i.test(ent.name)) return true;
+      if (isEmployer(ent)) return true;
+      if (ent.type === 'place' && /\b(?:home|hometown|born|grew up|lives?|lived)\b/i.test(ent.summary || '')) return true;
       if (ent.type === 'event' && /trip|vacation|wedding|graduation|birth/i.test(ent.name)) return true;
       if (ent.name?.toLowerCase().includes('reflection') || ent.name?.toLowerCase().includes('reset')) return true;
       return false;

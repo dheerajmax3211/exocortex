@@ -1,3 +1,5 @@
+import { theirZone } from '@/lib/server/their-zone';
+import { nowIn } from '@/lib/their-time';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { chatJSON } from '@/lib/llm';
@@ -51,10 +53,9 @@ export async function POST() {
       .is('deleted_at', null)
       .limit(40);
 
-    const currentIst = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
 
     const systemPrompt = `You are the Subconscious Consolidation Engine of Virtual Brain — the user's mind replaying memories during deep REM sleep.
-Current Date in IST: ${currentIst}.
+It is ${nowIn(await theirZone())} where they are.
 Your mission is to discover ONE unexpected pattern, emotional rhythm, or hidden synchronicity connecting past and recent events.
 Speak strictly in the FIRST PERSON ("I noticed...", "My mind tends to...", "Looking across my life...").
 Be psychologically sharp, observant, candid, and warm.`;

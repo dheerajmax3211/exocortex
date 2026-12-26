@@ -1,3 +1,4 @@
+import type { SelfSnapshot } from '@/lib/brain/self-store';
 import type {
   MemoryEdgeRecord,
   MemoryEntityRecord,
@@ -42,6 +43,8 @@ export interface PortableBrainSnapshot {
   entities: MemoryEntityRecord[];
   edges: MemoryEdgeRecord[];
   facts: MemoryFactRecord[];
+  /** What the brain learned about the person. Copies made before it existed have none. */
+  self?: SelfSnapshot;
 }
 
 /**

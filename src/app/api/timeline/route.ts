@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { timelinePage } from '@/lib/timeline-page';
 
 export async function GET(req: Request) {
   try {
@@ -13,9 +14,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const date = searchParams.get('date');
     const search = searchParams.get('search');
-    const page = parseInt(searchParams.get('page') || '1', 10);
-    const limit = parseInt(searchParams.get('limit') || '30', 10);
-    const offset = (page - 1) * limit;
+    const { page, limit, from, to } = timelinePage(searchParams.get('page'), searchParams.get('limit'));
 
     let query = supabase
       .from('entries')
@@ -36,7 +35,8 @@ export async function GET(req: Request) {
       query = query.ilike('raw_text', `%${search}%`);
     }
 
-    query = query.order('event_date', { ascending: false, nullsFirst: false }).range(offset, offset + limit - 1);
+    // Many memories share a date. Without a second order, a later page could repeat some and miss others.
+    query = query.order('event_date', { ascending: false, nullsFirst: false }).order('id').range(from, to);
 
     const { data, count, error } = await query;
 

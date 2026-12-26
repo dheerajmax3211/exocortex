@@ -1,6 +1,7 @@
 import { extractAtomicClaims, normalizeDateIso } from './claims';
 import { buildCanonicalEpisodes, deduplicateEntries } from './consolidator';
 import { extractUpcomingPlans } from './future-plans';
+import { describeSelf, identityIntent, plainQuotes } from './identity';
 import type {
   AtomicClaim,
   CanonicalEpisode,
@@ -38,13 +39,15 @@ const STOPWORDS = new Set([
   'should', 'there', 'their', 'they', 'them', 'just', 'like', 'some', 'more',
   'current', 'currently', 'right', 'now', 'really', 'actually', 'thing', 'things',
   'over', 'between', 'during', 'ever', 'still', 'open', 'any', 'are', 'for',
+  'and', 'then', 'you', 'can', 'she', 'her', 'his', 'him', 'our', 'not', 'but', 'please', 'name',
 ]);
 
 function extractTerms(text: string): string[] {
   return Array.from(
     new Set(
-      String(text || '')
+      plainQuotes(String(text || ''))
         .toLowerCase()
+        .replace(/\b(what|who|where|when|how|why|it|that|there)'?s\b/g, '$1')
         .replace(/[^a-z0-9\s-]/g, ' ')
         .split(/\s+/)
         .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
@@ -52,7 +55,7 @@ function extractTerms(text: string): string[] {
   );
 }
 
-function collectAllowedNumbersAndDates(
+export function collectAllowedNumbersAndDates(
   receipts: EvidenceReceipt[],
   extraNumbers: Array<{ value: number; raw: string; unit?: string }> = [],
   extraDates: string[] = []
@@ -82,7 +85,7 @@ function collectAllowedNumbersAndDates(
       }
     }
     // Extract numbers + optional units
-    for (const m of hay.matchAll(/(?:₹|\$)?(\d+(?:,\d+)*(?:\.\d+)?)\s*(kg|kgs|cm|km|kms|miles|days?|hours?|hrs?|lpa|lakhs?|l|%|pm|am)?/gi)) {
+    for (const m of hay.matchAll(/[$£€₹]?(\d+(?:,\d+)*(?:\.\d+)?)\s*(kg|kgs|cm|km|kms|miles|days?|hours?|hrs?|lpa|lakhs?|l|%|pm|am)?/gi)) {
       const val = parseFloat(m[1].replace(/,/g, ''));
       if (Number.isFinite(val)) {
         nums.push({
@@ -108,6 +111,8 @@ export function classifyQueryIntent(query: string): QueryIntent {
   ) {
     return 'out_of_scope_coding';
   }
+  const identity = identityIntent(q);
+  if (identity) return identity;
   if (/\b(how many days|how long was|duration of|days long)\b/i.test(lower)) {
     return 'duration_count';
   }
@@ -133,7 +138,7 @@ export function classifyQueryIntent(query: string): QueryIntent {
   if (/\b(who came|who went|who joined|who was with me|companions)\b/i.test(lower)) {
     return 'companions_or_people';
   }
-  if (/\b(promise|promises|open loops?|need to do|owed|owe|unfinished|todo|upcoming|coming up|plans|birthdays?|scheduled)\b/i.test(lower)) {
+  if (/\b(promise|promises|open loops?|need to do|owed|owe|unfinished|todo|upcoming|coming up|plans|birthdays|(next|soon).*birthday|birthday.*soon|scheduled)\b/i.test(lower)) {
     return 'open_loops';
   }
   if (/\b(what is my (?:current |latest )?(?:weight|salary|ctc|savings|role|job|employer|height|goal weight|fitness goal))\b/i.test(lower)) {
@@ -141,9 +146,6 @@ export function classifyQueryIntent(query: string): QueryIntent {
   }
   if (/\b(why did i|reason (?:i|for))\b/i.test(lower)) {
     return 'reason_why';
-  }
-  if (/\b(who am i|summarize me|summary of me|about me)\b/i.test(lower)) {
-    return 'identity_overview';
   }
   return 'general_recall';
 }
@@ -322,6 +324,45 @@ export function solveQuerySymbolically(params: {
         speakAsMe ? "I'm my Exocortex memory brain" : `I'm ${userName}'s Exocortex memory brain`
       } — built for grounded personal recall and reflection, not general code generation.${bg} For writing code with your memory attached, pair Exocortex with Claude or Cursor via MCP (\`npm run mcp\`).`,
       evidence: buildBundle([], 1.0),
+    };
+  }
+
+  // =========================================================================
+  // 0b. WHO THE PERSON IS ("what's my name?", "who am I?")
+  // =========================================================================
+  if (intent === 'identity_name' || intent === 'identity_overview') {
+    const self = describeSelf(canonicalEntries, claims, userName);
+    const my = speakAsMe ? 'My' : 'Your';
+    const nameLine = self.name ? `${my} name is **${self.name}**.` : '';
+    const found = intent === 'identity_name' ? Boolean(self.name) : Boolean(self.name || self.work || self.lines.length);
+    if (!found) {
+      return {
+        solved: true,
+        intent,
+        abstained: true,
+        confidence: 0,
+        answer:
+          intent === 'identity_name'
+            ? 'You haven’t told me your name yet. Write “My name is …” and I’ll remember it.'
+            : 'You haven’t written anything about yourself yet. Start with your name, where you grew up and who matters to you.',
+        evidence: buildBundle([], 0),
+      };
+    }
+    if (intent === 'identity_name') {
+      const receipts = self.receipts.filter((r) => r.title === 'Your name');
+      return { solved: true, intent, abstained: false, confidence: 0.99, answer: nameLine, evidence: buildBundle(receipts, 0.99) };
+    }
+    const parts = [nameLine, self.work ? `${speakAsMe ? 'I work' : 'You work'} as ${self.work}.` : ''].filter(Boolean);
+    const own = self.lines.length
+      ? `In ${speakAsMe ? 'my' : 'your'} own words:\n${self.lines.map((r) => `• [${r.date}] ${r.quote}`).join('\n')}`
+      : '';
+    return {
+      solved: true,
+      intent,
+      abstained: false,
+      confidence: 0.95,
+      answer: [parts.join(' '), own].filter(Boolean).join('\n\n'),
+      evidence: buildBundle(self.receipts, 0.95),
     };
   }
 
@@ -884,7 +925,7 @@ export function solveQuerySymbolically(params: {
         intent,
         abstained: false,
         confidence: 0.9,
-        answer: "I don't see any unresolved promises or open loops right now.",
+        answer: wantsUpcoming ? 'There is nothing coming up in your memories.' : 'There are no unfinished promises in your memories.',
         evidence: buildBundle([], 0.9),
       };
     }
@@ -957,14 +998,14 @@ export function solveQuerySymbolically(params: {
 
   // HARD ABSTENTION GATE:
   // If no strong lexical/claim/entity match exists for an empirical question, DO NOT GUESS!
-  if (intent !== 'identity_overview' && topScore < 0.45) {
+  if (topScore < 0.45) {
     return {
       solved: true,
       intent,
       abstained: true,
       confidence: Number(topScore.toFixed(2)),
       answer:
-        "I haven't recorded anything about that in memory yet. If you tell me about it, I'll save it and link it to your brain.",
+        'I can’t find that in your memories yet.',
       evidence: buildBundle([], topScore),
     };
   }
@@ -992,10 +1033,7 @@ export function solveQuerySymbolically(params: {
 
   // Deterministic Evidence Composer reply (0 MB, 0 API keys, 0% hallucination!)
   const topLines = receipts.slice(0, 3).map((r) => `• [${r.date}] ${r.quote}`);
-  const composed =
-    topLines.length > 0
-      ? `From ${speakAsMe ? 'my' : 'your'} recorded memories:\n${topLines.join('\n')}`
-      : `${speakAsMe ? "I'm" : 'This is'} ${userName}'s living memory graph (${canonicalEntries.length} canonical memories, ${claims.length} verified claims).`;
+  const composed = `From ${speakAsMe ? 'my' : 'your'} memories:\n${topLines.join('\n')}`;
 
   return {
     solved: false, // Allows OS-native / local MLX / cloud phraser to polish prose — guarded by Fact-Verifier Shield!

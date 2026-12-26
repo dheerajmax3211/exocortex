@@ -1,5 +1,6 @@
 'use client';
 
+import { sayError } from '@/lib/say-error';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { importMarkdownNotes } from '@/lib/import-markdown';
 
@@ -180,7 +181,7 @@ export default function BrainDropzone({
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data?.success) {
-              errors.push(data?.error || `Failed to import ${f.name}.`);
+              errors.push(sayError(data?.error, `${f.name} could not be read.`));
             } else {
               importedFileCount += 1;
               if (Array.isArray(data.createdEntities)) {
@@ -189,7 +190,7 @@ export default function BrainDropzone({
             }
           } catch (err) {
             errors.push(
-              err instanceof Error ? err.message : `Failed to import ${f.name}.`
+              err instanceof Error ? err.message : `${f.name} could not be read.`
             );
           }
         }
@@ -215,7 +216,7 @@ export default function BrainDropzone({
             });
             const ingestJson = await ingestRes.json().catch(() => ({}));
             if (!ingestRes.ok || !ingestJson?.entry_id) {
-              errors.push(ingestJson?.error || `Failed to extract ${f.name}.`);
+              errors.push(sayError(ingestJson?.error, `${f.name} could not be read.`));
               continue;
             }
 
@@ -233,7 +234,7 @@ export default function BrainDropzone({
             });
             const commitJson = await commitRes.json().catch(() => ({}));
             if (!commitRes.ok || !commitJson?.success) {
-              errors.push(commitJson?.error || `Failed to commit ${f.name}.`);
+              errors.push(sayError(commitJson?.error, `${f.name} was not kept.`));
               continue;
             }
 
@@ -388,10 +389,10 @@ export default function BrainDropzone({
             e.dataTransfer.dropEffect = 'copy';
           }}
           onDrop={handleOverlayDrop}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#03050d]/80 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-field"
         >
-          <div className="pointer-events-none relative mx-4 max-w-md rounded-3xl border-2 border-dashed border-cyan-400/80 bg-[#070b18]/90 px-10 py-12 text-center shadow-[0_0_80px_rgba(34,211,238,0.35),inset_0_0_40px_rgba(34,211,238,0.12)]">
-            <div className="pointer-events-none mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-cyan-400/40 bg-cyan-500/15 text-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.35)]">
+          <div className="pointer-events-none relative mx-4 max-w-md rounded-2xl border-2 border-dashed border-accent/80 bg-field px-10 py-12 text-center">
+            <div className="pointer-events-none mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-accent/40 bg-accent/15 text-accent">
               <svg
                 width="28"
                 height="28"
@@ -408,17 +409,17 @@ export default function BrainDropzone({
                 <line x1="12" y1="3" x2="12" y2="15" />
               </svg>
             </div>
-            <h2 className="pointer-events-none font-serif text-xl font-semibold tracking-wide text-white">
-              Drop onto Your 3D Brain
+            <h2 className="pointer-events-none font-serif text-xl text-ink">
+              Drop your files here
             </h2>
-            <p className="pointer-events-none mt-2 text-xs leading-relaxed text-white/65">
-              Release files to extract entities, link synapses, and fly directly to new nodes.
+            <p className="pointer-events-none mt-2 text-xs leading-relaxed text-soft">
+              They are read, and what is in them is added to your map.
             </p>
             <div className="pointer-events-none mt-5 flex flex-wrap items-center justify-center gap-2">
               {['.md', '.ics', '.txt', '.csv'].map((ext) => (
                 <span
                   key={ext}
-                  className="pointer-events-none rounded-lg border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 font-mono text-[11px] text-cyan-200"
+                  className="pointer-events-none rounded-lg border border-accent/30 bg-accent/10 px-2.5 py-1 text-xs text-accent"
                 >
                   {ext}
                 </span>
@@ -433,22 +434,22 @@ export default function BrainDropzone({
           data-testid="brain-dropzone-toast"
           role="status"
           aria-live="polite"
-          className={`fixed bottom-24 right-6 z-40 flex max-w-sm items-center gap-3 rounded-2xl border px-4 py-3 font-mono text-xs shadow-[0_12px_40px_rgba(0,0,0,0.65)] backdrop-blur-xl ${
+          className={`fixed bottom-24 right-6 z-40 flex max-w-sm items-center gap-3 rounded-2xl border px-4 py-3 text-xs ${
             toast.type === 'loading'
-              ? 'border-cyan-400/40 bg-[#071020]/90 text-cyan-200 shadow-[0_0_30px_rgba(34,211,238,0.2)]'
+              ? 'border-accent/40 bg-field text-accent '
               : toast.type === 'success'
-                ? 'border-emerald-400/40 bg-[#061812]/90 text-emerald-200 shadow-[0_0_30px_rgba(16,185,129,0.2)]'
-                : 'border-rose-400/40 bg-[#1c0910]/90 text-rose-200 shadow-[0_0_30px_rgba(244,63,94,0.2)]'
+                ? 'border-good/40 bg-field text-good '
+                : 'border-bad/40 bg-field text-bad '
           }`}
         >
           {toast.type === 'loading' ? (
-            <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-cyan-300 border-t-transparent" />
+            <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-accent border-t-transparent" />
           ) : toast.type === 'success' ? (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
-              ✓
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-good/20 text-good">
+              
             </span>
           ) : (
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-rose-500/20 text-rose-300">
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-bad/20 text-bad">
               !
             </span>
           )}
@@ -457,8 +458,8 @@ export default function BrainDropzone({
             <button
               type="button"
               onClick={() => setToast(null)}
-              aria-label="Dismiss notification"
-              className="ml-1 shrink-0 rounded-md px-1 text-white/50 transition-colors hover:text-white"
+              aria-label="Close"
+              className="ml-1 shrink-0 rounded-md px-1 text-soft transition-colors hover:text-ink"
             >
               ×
             </button>

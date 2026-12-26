@@ -91,14 +91,14 @@ export default function SearchOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4 bg-paper/60 animate-in fade-in duration-200"
       onClick={handleClose}
     >
       <div
-        className="bg-[#12131d]/95 border border-white/15 rounded-2xl w-full max-w-xl overflow-hidden shadow-2xl animate-in slide-in-from-top-10 duration-200"
+        className="bg-field border border-ink/20 rounded-2xl w-full max-w-xl overflow-hidden animate-in slide-in-from-top-10 duration-200"
         onClick={e => e.stopPropagation()}
       >
-        <div className="p-4 border-b border-white/10 flex items-center gap-3">
+        <div className="p-4 border-b border-ink/20 flex items-center gap-3">
           <svg
             width="20"
             height="20"
@@ -108,7 +108,7 @@ export default function SearchOverlay({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="text-white/50 shrink-0"
+            className="text-soft shrink-0"
           >
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -116,35 +116,35 @@ export default function SearchOverlay({
           <input
             ref={inputRef}
             type="text"
-            placeholder="Search memories, entities, or brain regions..."
+            placeholder="Find a memory, a person or a place"
             value={search}
             onChange={e => handleSearch(e.target.value)}
-            className="w-full bg-transparent border-none text-white text-base sm:text-lg focus:outline-none placeholder-white/30"
+            className="w-full bg-transparent border-none text-ink text-base sm:text-lg focus:outline-none placeholder:text-soft"
           />
           <button
             type="button"
             onClick={handleClose}
-            className="text-xs border border-white/20 rounded px-1.5 py-0.5 text-white/50 hover:bg-white/10 hover:text-white transition-colors"
+            className="text-xs border border-ink/20 rounded px-1.5 py-0.5 text-soft hover:bg-ink/10 hover:text-ink transition-colors"
           >
             ESC
           </button>
         </div>
 
         <div className="max-h-[65vh] overflow-y-auto p-3 space-y-4">
-          {/* Jump to Brain Region Quick-Select Grid */}
+          {/* Go to Quick-Select Grid */}
           {onSelectLobe && matchingLobes.length > 0 && (
             <div data-testid="search-lobe-grid">
               <div className="flex items-center justify-between px-1 mb-2">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-white/45">
-                  Jump to Brain Region
+                <span className="text-xs text-soft">
+                  Go to
                 </span>
                 {trimmedQuery.length < 2 && (
                   <button
                     type="button"
                     onClick={() => handleLobeJump(null)}
-                    className="text-[10px] font-mono text-cyan-300 hover:text-white px-2 py-0.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+                    className="text-xs text-accent hover:text-ink px-2 py-0.5 rounded-lg bg-ink/5 hover:bg-ink/10 border border-ink/20 transition-colors cursor-pointer"
                   >
-                    All Regions
+                    Everything
                   </button>
                 )}
               </div>
@@ -155,7 +155,7 @@ export default function SearchOverlay({
                     key={lobe.id}
                     type="button"
                     onClick={() => handleLobeJump(lobe.id)}
-                    className="text-left p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 hover:border-white/25 transition-all flex items-start gap-2.5 cursor-pointer group"
+                    className="text-left p-2.5 rounded-xl bg-ink/[0.03] hover:bg-ink/[0.08] border border-ink/20 hover:border-ink/20 transition-all flex items-start gap-2.5 cursor-pointer group"
                   >
                     <span
                       className="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
@@ -165,10 +165,10 @@ export default function SearchOverlay({
                       }}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-mono font-semibold text-white group-hover:text-cyan-200 transition-colors flex items-center gap-1.5">
+                      <div className="text-xs font-semibold text-ink group-hover:text-accent transition-colors flex items-center gap-1.5">
                         <span>{lobe.name}</span>
                       </div>
-                      <div className="text-[11px] text-white/50 truncate mt-0.5">
+                      <div className="text-xs text-soft truncate mt-0.5">
                         {lobe.subtitle}
                       </div>
                     </div>
@@ -182,19 +182,19 @@ export default function SearchOverlay({
           {trimmedQuery.length >= 2 && (
             <div className="space-y-1">
               <div className="px-1 mb-1">
-                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-white/45">
-                  Memory Nodes
+                <span className="text-xs text-soft">
+                  Found
                 </span>
               </div>
 
               {isSearching && results.length === 0 && (
-                <div className="p-4 text-white/50 text-center text-sm">
-                  Searching neural pathways...
+                <div className="p-4 text-soft text-center text-sm">
+                  Searching
                 </div>
               )}
 
               {!isSearching && results.length === 0 && (
-                <div className="p-4 text-white/50 text-center text-sm">
+                <div className="p-4 text-soft text-center text-sm">
                   No memory nodes found for &quot;{search}&quot;
                 </div>
               )}
@@ -207,16 +207,16 @@ export default function SearchOverlay({
                     onSelectNode(entity.id);
                     handleClose();
                   }}
-                  className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-white/5 text-white flex flex-col gap-1 transition-colors cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-ink/5 text-ink flex flex-col gap-1 transition-colors cursor-pointer"
                 >
                   <div className="font-medium flex items-center justify-between gap-2">
                     <span className="truncate">{entity.name}</span>
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-white/45 bg-white/5 px-2 py-0.5 rounded-full shrink-0">
+                    <span className="text-xs text-soft bg-ink/5 px-2 py-0.5 rounded-lg shrink-0">
                       {entity.type}
                     </span>
                   </div>
                   {entity.summary && (
-                    <div className="text-xs text-white/50 truncate">
+                    <div className="text-xs text-soft truncate">
                       {entity.summary}
                     </div>
                   )}
@@ -226,8 +226,8 @@ export default function SearchOverlay({
           )}
 
           {trimmedQuery.length < 2 && (
-            <div className="px-2 pt-1 text-white/35 text-center text-xs font-mono">
-              Type 2+ characters to search memory nodes, or select a lobe above
+            <div className="px-2 pt-1 text-soft text-center text-xs">
+              Type two letters or more, or choose a part of the map.
             </div>
           )}
         </div>

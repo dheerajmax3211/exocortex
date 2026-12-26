@@ -15,6 +15,11 @@ import { getEmbedding } from './embeddings';
  * 3. SINGLE CANONICAL DOWNWARD DIRECTION
  */
 
+/** A workplace may link straight to the person, like close family does. */
+export function isEmployer(ent: { type?: string | null; summary?: string | null }): boolean {
+  return ent.type === 'org' && /employer|company|workplace/i.test(ent.summary || '');
+}
+
 export interface RawEntity {
   temp_id: string;
   type: string;
@@ -423,7 +428,7 @@ export async function restructureHierarchicalExtraction(
   const isPermittedDirectAnchor = (ent: RawEntity): boolean => {
     if (domainHubIds.has(ent.temp_id) || isDomainHubName(ent.name)) return true;
     if (ent.type === 'person' && /parents|mother|father|mom|dad|wife|husband|partner|brother|sister/i.test(ent.name)) return true;
-    if (ent.type === 'org' && /employer|company|workplace/i.test(ent.summary || '')) return true;
+    if (isEmployer(ent)) return true;
     if (ent.type === 'place' && /hometown|home city|residence/i.test(ent.summary || '')) return true;
     if (ent.type === 'event' && /trip|vacation|wedding|graduation|birth/i.test(ent.name)) return true;
     if (ent.name.toLowerCase().includes('reflection') || ent.name.toLowerCase().includes('reset')) return true;

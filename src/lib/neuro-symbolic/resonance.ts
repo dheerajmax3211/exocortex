@@ -17,7 +17,7 @@ const RESONANCE_STOPWORDS = new Set([
 const SEMANTIC_FAMILIES: string[][] = [
   ['tired', 'exhausted', 'drained', 'burnout', 'burnt', 'fatigued', 'sleep', 'insomnia', 'midnight', 'late', 'scrolling'],
   ['gym', 'workout', 'fitness', 'strength', 'running', 'muscle', 'weight', 'protein', 'diet', 'slump', 'skipped'],
-  ['career', 'job', 'work', 'transunion', 'salary', 'promotion', 'startup', 'project', 'founder', 'quit', 'coding'],
+  ['career', 'job', 'work', 'salary', 'promotion', 'startup', 'project', 'founder', 'quit', 'coding'],
   ['money', 'savings', 'debt', 'invest', 'investing', 'sip', 'budget', 'finance', 'portfolio'],
   ['trip', 'travel', 'mountains', 'beach', 'ooty', 'gokarna', 'munnar', 'coorg', 'resort', 'road', 'offline'],
   ['family', 'parents', 'mom', 'dad', 'mother', 'father', 'birthday', 'home'],

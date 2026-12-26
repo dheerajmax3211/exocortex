@@ -68,5 +68,17 @@ brag-output/composition/assets/clips/
 # Native build artifacts (Rust Tauri / Capacitor)
 /src-tauri/target/
 /src-tauri/gen/
-/ios/
-/android/
+/.phone-build/
+/ios/App/App/public/
+/ios/App/App/capacitor.config.json
+/ios/App/App/config.xml
+/ios/App/build/
+/ios/DerivedData/
+/ios/capacitor-cordova-ios-plugins/
+/android/app/build/
+/android/app/src/main/assets/
+/android/app/src/main/res/xml/config.xml
+/android/build/
+/android/.gradle/
+/android/local.properties
+/android/capacitor-cordova-android-plugins/

@@ -1,0 +1,52 @@
+.scene { min-height: 22rem; padding-block: calc(2.5rem + env(safe-area-inset-top)) 4rem; }
+.scene > div { width: min(76rem, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.scene h1 { max-width: 11ch; font-family: var(--display); font-size: clamp(2.2rem, 5vw, 3.6rem); line-height: 1.05; letter-spacing: -0.015em; }
+.ideas { display: grid; justify-items: start; gap: 0.2rem; padding-bottom: 1.5rem; }
+.ideas button { min-height: 2.75rem; text-align: left; font-size: 1.25rem; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; padding-block: 1.1rem; font-size: 1.0625rem; }
+.bar > * { min-height: 2.5rem; display: inline-flex; align-items: center; }
+/* With no picture above it, the bar is the first thing under the phone's status bar. */
+.barTop { padding-top: calc(1.1rem + env(safe-area-inset-top)); }
+.panel { margin-block: 0.5rem 2rem; padding: 1.4rem 1.5rem 1.6rem; border-radius: 0.6rem 1.6rem 0.8rem 1.4rem; background: var(--field); }
+.panel h2 { margin-bottom: 0.6rem; }
+.panel p + p, .panel ol, .panel dl { margin-top: 0.8rem; }
+.panel ol { display: grid; gap: 0.7rem; padding-left: 1.4rem; list-style: decimal; }
+.panel dl { display: grid; gap: 0.8rem; }
+.panel dt { font-weight: 700; }
+.command { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-top: 0.3rem; }
+.command code { padding: 0.3rem 0.7rem; border-radius: 0.3rem; background: var(--paper); font-family: ui-monospace, Menlo, monospace; font-size: 1rem; user-select: all; }
+.models { display: grid; justify-items: start; gap: 0.25rem; margin-top: 0.8rem; }
+.models label { display: flex; align-items: center; gap: 0.7rem; min-height: 2.5rem; cursor: pointer; }
+.models input { width: 1.2rem; height: 1.2rem; accent-color: var(--press); }
+
+.talk { display: grid; gap: 3rem; padding-block: 1rem 2rem; }
+.turn h2 { font-size: clamp(1.5rem, 2.8vw, 2rem); overflow-wrap: anywhere; }
+.turn img { max-width: min(20rem, 100%); max-height: 16rem; margin-top: 0.8rem; border-radius: 0.5rem 1.2rem 0.6rem 1rem; }
+.answer { margin-top: 0.9rem; font-family: var(--display); font-size: 1.375rem; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer strong { font-weight: 400; }
+.found { display: grid; gap: 1.2rem; margin-top: 1.2rem; }
+.aside { margin-top: 1rem; font-size: 1.0625rem; color: var(--soft); }
+.people { display: flex; flex-wrap: wrap; gap: 0.2rem 1.2rem; margin-top: 1rem; }
+.write { margin-top: 1.3rem; }
+.end { scroll-margin-bottom: 11rem; }
+.waiting { margin-top: 0.9rem; font-size: 1.3125rem; color: var(--soft); }
+
+.dock { position: sticky; bottom: calc(5.1rem + env(safe-area-inset-bottom)); z-index: 5; padding-block: 0.6rem; background: linear-gradient(transparent, var(--paper) 0.8rem); }
+.dock::after { content: ''; position: absolute; inset: 100% 0 auto; height: 6rem; background: var(--paper); }
+.dock form { display: flex; align-items: center; gap: 0.6rem; }
+.dock .box { flex: 1; min-width: 0; }
+.attached { position: relative; display: inline-block; margin-bottom: 0.5rem; }
+.attached img { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: 0.5rem; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 760px) {
+  .scene { min-height: 21rem; padding-block: calc(1.75rem + env(safe-area-inset-top)) 0; }
+}
+
+.choice { margin-top: 1.5rem; }
+.choice h3 { font-weight: 700; }
+.choice p { margin-top: 0.3rem; }
+.choice > label { display: flex; align-items: center; gap: 0.7rem; min-height: 2.75rem; margin-top: 0.5rem; cursor: pointer; }
+.choice > label input { flex: none; width: 1.3rem; height: 1.3rem; accent-color: var(--press); }
+.choice summary { min-height: 2.75rem; padding-top: 0.6rem; cursor: pointer; }

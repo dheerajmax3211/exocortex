@@ -1,0 +1,18 @@
+.scene { min-height: round(down, min(34rem, 62svh), 1px); padding-block: calc(2.5rem + env(safe-area-inset-top)) 4.5rem; }
+.scene > div { width: min(76rem, 100% - 2 * var(--gutter)); margin-inline: auto; }
+.returned { max-width: 34rem; }
+.returned p, .returned h1 { font-family: var(--display); font-size: clamp(1.5rem, 2.9vw, 2.3rem); line-height: 1.22; text-wrap: pretty; overflow-wrap: anywhere; }
+.returned h1 { font-size: clamp(2rem, 4.4vw, 3.4rem); line-height: 1.08; }
+.returned h2 { margin-bottom: 0.6rem; font-weight: 700; font-size: 1.125rem; }
+.section { margin-top: 3.25rem; }
+.section > h2 { margin-bottom: 1.25rem; }
+.list { display: grid; gap: 1.75rem; }
+.list blockquote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.plans { display: grid; gap: 0.6rem; }
+.plans strong { font-weight: 700; }
+.more { display: inline-block; margin-top: 1.75rem; }
+.kept { margin-top: 1rem; font-weight: 650; }
+@media (max-width: 760px) {
+  .scene { min-height: 29rem; padding-block: calc(2rem + env(safe-area-inset-top)) 0; }
+}
+.reminded { margin-top: 2rem; padding: 1.4rem 1.5rem 1.6rem; border-radius: 0.6rem 1.6rem 0.8rem 1.4rem; background: var(--field); display: grid; gap: 0.8rem; }

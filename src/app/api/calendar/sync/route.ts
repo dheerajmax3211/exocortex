@@ -1,3 +1,4 @@
+import { PAID_PRICE } from '@/lib/price';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
       const sub = await getUserSubscription(supabase, user.id);
       if (sub.plan !== 'pro') {
         return NextResponse.json(
-          { error: 'Google Calendar sync requires Exocortex Pro ($29/mo).', upgradeRequired: true },
+          { error: `Google Calendar is part of the paid plan (${PAID_PRICE}).`, upgradeRequired: true },
           { status: 402 }
         );
       }

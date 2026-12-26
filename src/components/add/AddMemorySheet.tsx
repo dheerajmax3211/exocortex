@@ -1,5 +1,6 @@
 'use client'
 
+import { sayError } from '@/lib/say-error';
 import { useState, useRef, useEffect } from 'react'
 import BottomSheet from '../ui/BottomSheet'
 import ReviewSheet from './ReviewSheet'
@@ -110,7 +111,7 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
       
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Failed to ingest memory');
+        throw new Error(sayError(errData.error, 'It was not kept. Try again.'));
       }
       
       let data = await res.json()
@@ -142,7 +143,7 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
             consecutiveErrors++
             if (consecutiveErrors > 6) {
               const errJson = await statusRes.json().catch(() => ({}))
-              throw new Error(errJson.error || 'Failed to check status')
+              throw new Error(sayError(errJson.error, 'It was not kept. Try again.'))
             }
             continue
           }
@@ -158,7 +159,7 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
             }
             break
           } else if (statusData.status === 'error' || statusData.status === 'failed') {
-            throw new Error(statusData.error || 'Extraction failed')
+            throw new Error(sayError(statusData.error, 'It was not kept. Try again.'))
           }
         }
 
@@ -208,7 +209,7 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
     } catch (err: any) {
       console.error(err)
       setIsPolling(false)
-      setErrorMessage(err?.message || 'Failed to save memory. Please try again.')
+      setErrorMessage(err?.message || 'It was not kept. Try again.')
     } finally {
       setIsProcessing(false)
     }
@@ -218,20 +219,19 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
     return (
       <BottomSheet isOpen={isOpen} onClose={onClose}>
         <div className="flex flex-col items-center justify-center h-full space-y-6 text-center pb-20">
-          <div className="text-4xl animate-pulse">🧠</div>
-          <h3 className="text-xl font-medium text-[var(--foreground)]">Neural Graph Extraction in progress...</h3>
-          <div className="flex flex-col items-start space-y-3 text-sm text-[var(--muted)] w-64 mx-auto">
-            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 1 ? 'text-[var(--foreground)] opacity-100' : 'opacity-40'}`}>
+          <h3 className="text-xl font-medium text-[var(--ink)]">Reading what you wrote</h3>
+          <div className="flex flex-col items-start space-y-3 text-base text-[var(--soft)] w-64 mx-auto">
+            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 1 ? 'text-[var(--ink)] opacity-100' : 'opacity-40'}`}>
               <span className="text-lg">{pollStep >= 2 ? '✓' : '•'}</span>
-              <span>Chunking text</span>
+              <span>Reading</span>
             </div>
-            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 2 ? 'text-[var(--foreground)] opacity-100' : 'opacity-40'}`}>
+            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 2 ? 'text-[var(--ink)] opacity-100' : 'opacity-40'}`}>
               <span className="text-lg">{pollStep >= 3 ? '✓' : '•'}</span>
-              <span>Extracting semantic entities</span>
+              <span>Finding people and places</span>
             </div>
-            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 3 ? 'text-[var(--foreground)] opacity-100' : 'opacity-40'}`}>
-              <span className="text-lg text-[var(--accent)] animate-pulse">⏳</span>
-              <span>Resolving candidates</span>
+            <div className={`flex items-center space-x-3 transition-opacity duration-300 ${pollStep >= 3 ? 'text-[var(--ink)] opacity-100' : 'opacity-40'}`}>
+              <span className="text-lg text-[var(--accent)]">•</span>
+              <span>Connecting them</span>
             </div>
           </div>
         </div>
@@ -265,25 +265,25 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
   return (
     <BottomSheet isOpen={isOpen} onClose={onClose}>
       <div className="flex flex-col h-full space-y-4 pt-2">
-        <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] font-mono text-white/50">
+        <div className="flex items-center justify-between gap-2 flex-wrap text-sm text-soft">
           <span>
-            Log today, a past memory (&ldquo;July 2016…&rdquo;), or a future plan (&ldquo;birthday in 4 days&rdquo;)
+            Today, long ago (“July 2016”), or still to come (“birthday in 4 days”)
           </span>
-          <label className="flex items-center gap-1.5 text-[10px] text-cyan-300/80 bg-white/5 border border-white/10 rounded-full px-2.5 py-1">
+          <label className="flex items-center gap-1.5 text-sm text-accent bg-ink/5 border border-ink/20 rounded-lg px-2.5 py-1">
             <span>Date:</span>
             <input
               type="date"
               value={customEventDate}
               onChange={(e) => setCustomEventDate(e.target.value)}
               aria-label="Memory date (optional)"
-              className="bg-transparent text-white/90 focus:outline-none text-[10px] font-mono"
+              className="bg-transparent text-ink focus:outline-none text-sm"
             />
             {customEventDate && (
               <button
                 type="button"
                 onClick={() => setCustomEventDate('')}
-                className="text-white/50 hover:text-white ml-0.5"
-                title="Reset to auto-detect"
+                className="text-soft hover:text-ink ml-0.5"
+                title="Find the date for me"
               >
                 ×
               </button>
@@ -292,18 +292,16 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
         </div>
 
         {detectedFutureDueDate && (
-          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-mono text-emerald-200">
-            <span>📅</span>
+          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-lg bg-good/15 border border-good/35 text-sm text-good">
             <span>
-              Future plan tracked for <strong>{detectedFutureDueDate}</strong> — will surface automatically in <strong>/today</strong>
+              A plan for <strong>{detectedFutureDueDate}</strong>. It will show on <strong>Your day</strong>
             </span>
           </div>
         )}
 
         {showDetectedPastBadge && (
-          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-mono text-indigo-200">
-            <span>🕰</span>
-            <span>Auto-dated to past timeline: <strong>{detectedHistoricalDate}</strong></span>
+          <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-lg bg-accent/15 border border-accent/30 text-sm text-accent">
+            <span>This happened on <strong>{detectedHistoricalDate}</strong></span>
           </div>
         )}
 
@@ -312,23 +310,23 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="What happened today?"
-          className="w-full h-40 resize-none bg-transparent border-none outline-none text-xl md:text-2xl font-inter leading-relaxed placeholder-[var(--muted)] text-[var(--foreground)]"
+          className="w-full h-40 resize-none bg-transparent border-none outline-none text-xl md:text-2xl leading-relaxed placeholder-[var(--soft)] text-[var(--ink)]"
           disabled={isProcessing}
         />
 
         {resonanceMatches.length > 0 && (
-          <div className="rounded-xl bg-cyan-500/[0.06] border border-cyan-500/20 p-3 space-y-2">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-              <span>⚡</span>
-              <span>Resonant Past Memories</span>
+          <div className="rounded-xl bg-accent/[0.06] border border-accent/20 p-3 space-y-2">
+            <div className="text-sm text-accent flex items-center gap-1.5">
+              <span></span>
+              <span>Memories like this one</span>
             </div>
             <div className="space-y-1.5">
               {resonanceMatches.map((m) => (
-                <div key={m.id} className="text-xs border-l-2 border-cyan-400/40 pl-2.5">
-                  <div className="font-mono text-[10px] text-white/50">
+                <div key={m.id} className="text-sm border-l-2 border-accent/40 pl-2.5">
+                  <div className="text-sm text-soft">
                     [{m.date}] {m.reason}
                   </div>
-                  <div className="text-white/80 line-clamp-2">{m.excerpt}</div>
+                  <div className="text-ink line-clamp-2">{m.excerpt}</div>
                 </div>
               ))}
             </div>
@@ -336,18 +334,18 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
         )}
 
         {errorMessage && (
-          <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono">
+          <div className="px-3 py-2 rounded-lg bg-bad/15 border border-bad/30 text-bad text-sm">
             {errorMessage}
           </div>
         )}
 
         {interimVoice && (
-          <div className="px-3 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-xs font-mono text-cyan-200/80 italic">
-            🎙 {interimVoice}…
+          <div className="px-3 py-1.5 rounded-lg bg-accent/10 border border-accent/20 text-sm text-accent italic">
+            {interimVoice}…
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-2 flex-wrap mt-auto pt-4 border-t border-[var(--border)]">
+        <div className="flex items-center justify-between gap-2 flex-wrap mt-auto pt-4 border-t border-[var(--edge)]">
           <div className="flex items-center gap-2">
             <InstantVoiceMic
               onTranscript={(chunk) => setText(prev => prev ? `${prev.trim()} ${chunk}` : chunk)}
@@ -366,9 +364,9 @@ export default function AddMemorySheet({ isOpen, onClose, initialText = '' }: Ad
           <button
             onClick={handleSubmit}
             disabled={isProcessing || !text.trim()}
-            className="px-6 py-2.5 rounded-full bg-[var(--accent)] text-white font-medium flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-6 py-2.5 rounded-lg bg-[var(--accent)] text-ink font-medium flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isProcessing ? <span>Processing...</span> : <span>Save Memory</span>}
+            {isProcessing ? <span>Keeping it</span> : <span>Keep this memory</span>}
           </button>
         </div>
       </div>

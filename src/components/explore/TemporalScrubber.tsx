@@ -48,16 +48,16 @@ export default function TemporalScrubber({
   return (
     <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-20 pointer-events-auto flex flex-col items-center">
       {/* Compact / Expanded Glass Visor */}
-      <div className="bg-black/60 hover:bg-black/75 backdrop-blur-2xl border border-white/15 rounded-full px-4 py-2 text-white shadow-[0_12px_40px_rgba(0,0,0,0.6)] flex items-center gap-3 transition-all duration-300">
+      <div className="bg-paper/60 hover:bg-paper/75 border border-ink/20 rounded-lg px-4 py-2 text-ink flex items-center gap-3 transition-all duration-300">
         {/* Play/Pause Auto-Evolution Button */}
         <button
           onClick={onTogglePlay}
           className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${
             isPlaying 
-              ? 'bg-cyan-500 text-black shadow-[0_0_15px_#00f0ff]' 
-              : 'bg-white/10 hover:bg-white/20 text-white/90'
+              ? 'bg-accent text-paper ' 
+              : 'bg-ink/10 hover:bg-ink/20 text-ink'
           }`}
-          title={isPlaying ? 'Pause Neural Evolution' : 'Auto-Play Neural Evolution across Time'}
+          title={isPlaying ? 'Pause' : 'Play through the years'}
         >
           {isPlaying ? (
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -73,11 +73,11 @@ export default function TemporalScrubber({
 
         {/* Current Date Badge */}
         <div className="flex items-center gap-2 min-w-[130px]">
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_#00f0ff] animate-pulse" />
-          <span className="font-mono text-xs font-semibold tracking-wider text-cyan-300">
+          <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
+          <span className="text-xs font-semibold text-accent">
             {formatDate(currentTimestamp)}
           </span>
-          <span className="text-[10px] font-mono text-white/40">
+          <span className="text-xs text-soft">
             ({activeCount}/{totalCount})
           </span>
         </div>
@@ -91,7 +91,7 @@ export default function TemporalScrubber({
             step="0.005"
             value={progress}
             onChange={handleSliderChange}
-            className="w-full h-1.5 bg-white/15 rounded-lg appearance-none cursor-pointer accent-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400"
+            className="w-full h-1.5 bg-ink/15 rounded-lg appearance-none cursor-pointer accent-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
@@ -99,12 +99,12 @@ export default function TemporalScrubber({
         <button
           onClick={() => onChange(maxTimestamp)}
           disabled={progress >= 0.99}
-          className={`px-2.5 py-1 rounded-full text-[10px] font-mono tracking-wider transition-all ${
+          className={`px-2.5 py-1 rounded-lg text-xs transition-all ${
             progress >= 0.99
-              ? 'text-white/30 cursor-default'
-              : 'bg-white/10 hover:bg-white/20 text-white/80 hover:text-white'
+              ? 'text-soft cursor-default'
+              : 'bg-ink/10 hover:bg-ink/20 text-ink hover:text-ink'
           }`}
-          title="Fast-forward to present state"
+          title="Go to today"
         >
           NOW
         </button>
@@ -113,21 +113,21 @@ export default function TemporalScrubber({
         {onToggleRelive && (
           <button
             onClick={onToggleRelive}
-            className={`px-3 py-1 rounded-full text-[10px] font-mono tracking-wider transition-all flex items-center gap-1 border ${
+            className={`px-3 py-1 rounded-lg text-xs transition-all flex items-center gap-1 border ${
               isReliving
-                ? 'bg-cyan-500 text-black border-cyan-300 font-bold shadow-[0_0_15px_#00f0ff]'
-                : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border-cyan-500/35'
+                ? 'bg-accent text-paper border-accent font-bold '
+                : 'bg-accent/15 hover:bg-accent/25 text-accent border-accent/35'
             }`}
-            title="Cinematic Relive Story Tour across your memories"
+            title="Relive this time"
           >
-            <span>✦</span>
+            <span></span>
             <span className="hidden sm:inline">{isReliving ? 'RELIVING' : 'RELIVE'}</span>
           </button>
         )}
       </div>
 
-      <div className="text-[9px] font-mono tracking-[0.2em] text-white/40 mt-1 uppercase">
-        Chronesthesia 4D Engine
+      <div className="text-xs text-soft mt-1">
+        Your years
       </div>
     </div>
   );

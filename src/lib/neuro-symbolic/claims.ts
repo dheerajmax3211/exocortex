@@ -7,6 +7,8 @@ import type {
   MemoryFactRecord,
 } from './types';
 
+const CURRENCY: Record<string, string> = { $: 'USD', '£': 'GBP', '€': 'EUR', '₹': 'INR' };
+
 const MONTHS: Record<string, number> = {
   jan: 1, january: 1,
   feb: 2, february: 2,
@@ -282,12 +284,12 @@ export function extractAtomicClaims(params: {
       }
 
       const salaryMatch = sentence.match(
-        /\b(?:salary|ctc|compensation|package|pay)\s+(?:is|of|bumped\s+to|increased\s+to|raised\s+to|now|hit|at)\s*(?:about|around|~)?\s*(₹\s*\d+(?:\.\d+)?\s*(?:LPA|L|lakhs?|cr)?|\$\s*\d+(?:,\d+)*(?:k)?|\d+(?:\.\d+)?\s*(?:LPA|lakhs?))\b/i
+        /\b(?:salary|ctc|compensation|package|pay)\s+(?:is|of|bumped\s+to|increased\s+to|raised\s+to|now|hit|at)\s*(?:about|around|~)?\s*(₹\s*\d+(?:\.\d+)?\s*(?:LPA|L|lakhs?|cr)?|[$£€]\s*\d+(?:,\d+)*(?:k)?|\d+(?:\.\d+)?\s*(?:LPA|lakhs?))\b/i
       );
       if (salaryMatch) {
         const rawVal = salaryMatch[1].replace(/\s+/g, '');
         const num = parseFloat(rawVal.replace(/[^0-9.]/g, ''));
-        const unit = /\$/.test(rawVal) ? 'USD' : /lpa|l|lakh/i.test(rawVal) ? 'LPA' : 'INR';
+        const unit = /l/i.test(rawVal) ? 'LPA' : CURRENCY[rawVal[0]];
         pushClaim({
           category: 'finance',
           subject: userName,
@@ -303,7 +305,7 @@ export function extractAtomicClaims(params: {
       }
 
       const savingsMatch = sentence.match(
-        /\b(?:savings|emergency\s+fund|bank\s+balance|net\s+worth|portfolio)\s+(?:hit|reached|is\s+now|is\s+at|crossed|at)\s*(?:about|around|~)?\s*(₹\s*\d+(?:,\d+)*(?:\.\d+)?\s*(?:L|lakhs?|k|cr)?|\$\s*\d+(?:,\d+)*(?:k)?)\b/i
+        /\b(?:savings|emergency\s+fund|bank\s+balance|net\s+worth|portfolio)\s+(?:hit|reached|is\s+now|is\s+at|crossed|at)\s*(?:about|around|~)?\s*(₹\s*\d+(?:,\d+)*(?:\.\d+)?\s*(?:L|lakhs?|k|cr)?|[$£€]\s*\d+(?:,\d+)*(?:k)?)\b/i
       );
       if (savingsMatch) {
         const rawVal = savingsMatch[1].replace(/\s+/g, '');
@@ -314,7 +316,7 @@ export function extractAtomicClaims(params: {
           predicate: 'savings',
           value: rawVal,
           numericValue: Number.isFinite(num) ? num : undefined,
-          unit: /\$/.test(rawVal) ? 'USD' : 'INR',
+          unit: CURRENCY[rawVal[0]],
           eventDate,
           exactQuote: sentence.slice(0, 260),
           sourceEntryId: entry.id,

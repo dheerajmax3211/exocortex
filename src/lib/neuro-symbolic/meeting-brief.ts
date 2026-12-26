@@ -960,7 +960,9 @@ export function buildClientMeetingBriefs(params: {
         ? 'personal'
         : /\b(arr|mrr|retainer|client|coaching|board|investor|runway|churn|deal|budget)\b/.test(combinedText)
           ? 'client'
-          : 'work');
+          : /\b(work|office|job|project|colleague|coworker|manager|boss|team|company|meeting)\b/.test(combinedText)
+            ? 'work'
+            : 'personal');
 
     briefs.push({
       id: info.entityId || `client:${info.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,

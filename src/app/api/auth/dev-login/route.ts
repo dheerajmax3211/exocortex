@@ -26,7 +26,7 @@ export async function GET(request: Request) {
       type: 'magiclink',
       email: targetEmail,
       options: {
-        redirectTo: `${origin}/brief`,
+        redirectTo: `${origin}/memories`,
       },
     });
 
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       return NextResponse.redirect(data.properties.action_link);
     }
 
-    return NextResponse.redirect(`${origin}/brief`);
+    return NextResponse.redirect(`${origin}/memories`);
   } catch (err: any) {
     console.error('Dev login exception:', err);
     return NextResponse.redirect(`${origin}/auth/login?error=exception`);

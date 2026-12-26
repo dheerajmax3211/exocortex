@@ -135,6 +135,7 @@ export type QueryIntent =
   | 'reason_why'
   | 'open_loops'
   | 'belief_reversal'
+  | 'identity_name'
   | 'identity_overview'
   | 'out_of_scope_coding'
   | 'general_recall';

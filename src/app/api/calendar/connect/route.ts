@@ -1,3 +1,4 @@
+import { PAID_PRICE } from '@/lib/price';
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     if (sub.plan !== 'pro') {
       return NextResponse.json(
         {
-          error: 'Google Calendar live sync is included in Exocortex Pro ($29/mo). Upgrade in Settings to connect your calendar.',
+          error: `Google Calendar is part of the paid plan (${PAID_PRICE}). You can upgrade in Settings.`,
           upgradeRequired: true,
         },
         { status: 402 }

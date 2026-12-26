@@ -1,3 +1,4 @@
+import { theirZone } from '@/lib/server/their-zone';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { getLlmConfig } from '@/lib/server/llm-settings';
@@ -19,7 +20,7 @@ export async function GET() {
       model,
       baseUrl,
       isLocal: provider === 'ollama' || provider === 'local' || provider === 'lmstudio' || baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1'),
-      timezone: 'Asia/Kolkata',
+      timezone: await theirZone(),
       backupRepo: process.env.GITHUB_BACKUP_REPO || 'Not configured'
     });
   } catch (e: any) {

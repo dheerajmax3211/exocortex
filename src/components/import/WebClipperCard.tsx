@@ -1,5 +1,6 @@
 'use client';
 
+import { sayError } from '@/lib/say-error';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 
@@ -124,7 +125,7 @@ export default function WebClipperCard({
 
         const data = await res.json();
         if (!res.ok || !data.success) {
-          setError(data.error || 'Failed to clip URL into your brain.');
+          setError(sayError(data.error, 'The page could not be kept. Try again.'));
           return;
         }
 
@@ -149,7 +150,7 @@ export default function WebClipperCard({
           createdEntities: clipped.createdEntities,
         });
       } catch (err: any) {
-        setError(err?.message || 'Network error while clipping URL.');
+        setError(err?.message || 'The page could not be kept. Try again.');
       } finally {
         setIsClipping(false);
       }
@@ -174,10 +175,10 @@ export default function WebClipperCard({
     try {
       await navigator.clipboard.writeText(code);
       setCopiedBookmarklet(true);
-      setBookmarkletHint('Bookmarklet copied! Create a new bookmark and paste this as its URL.');
+      setBookmarkletHint('Copied. Make a new bookmark and paste this as its address.');
       setTimeout(() => setCopiedBookmarklet(false), 2500);
     } catch {
-      setBookmarkletHint('Drag the "+ Clip to Exocortex" button directly to your bookmarks bar.');
+      setBookmarkletHint('Drag the button to your bookmarks bar.');
     }
   };
 
@@ -188,32 +189,25 @@ export default function WebClipperCard({
   return (
     <section
       data-testid="web-clipper-card"
-      className={`bg-[#12121c] border border-white/10 rounded-2xl shadow-xl ${
-        compact ? 'p-4 space-y-4' : 'p-6 space-y-5'
-      }`}
+      className={compact ? 'bg-field border border-ink/20 rounded-2xl p-4 space-y-4' : 'space-y-5'}
     >
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]" />
-            <h2 className={`${compact ? 'text-lg' : 'text-xl'} font-serif font-bold text-white`}>
-              Web Clipper &amp; Bookmarklet
+            <h2 className={`${compact ? 'text-xl' : 'text-3xl'} font-serif text-ink`}>
+              A web page
             </h2>
           </div>
-          <p className="text-xs text-white/55 mt-1">
-            Paste any article, repo, or reference URL to extract entities, summary, and links into your 3D brain.
+          <p className="text-sm text-soft mt-1">
+            Keep an article or a page you want to remember.
           </p>
         </div>
-
-        <span className="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 px-2.5 py-0.5 rounded border border-cyan-500/20">
-          1-Click Capture
-        </span>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
-          <label className="block text-[11px] font-mono uppercase text-white/60 mb-1.5">
-            Page URL
+          <label className="block text-sm text-soft mb-1.5">
+            Its address
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
@@ -223,15 +217,15 @@ export default function WebClipperCard({
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://..."
               data-testid="web-clipper-url-input"
-              className="flex-1 bg-white/5 border border-white/10 px-3.5 py-2.5 rounded-xl text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400"
+              className="flex-1 bg-field border border-ink/20 px-3.5 py-2.5 rounded-xl text-base text-ink placeholder:text-soft focus:outline-none focus:border-accent"
             />
             <button
               type="submit"
               disabled={isClipping || !url.trim()}
               data-testid="web-clipper-submit"
-              className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
+              className="px-5 py-2.5 rounded-xl bg-accent hover:bg-accent text-paper text-base font-medium transition-colors disabled:opacity-50 whitespace-nowrap"
             >
-              {isClipping ? 'Clipping...' : 'Clip to Brain'}
+              {isClipping ? 'Keeping it' : 'Keep this page'}
             </button>
           </div>
         </div>
@@ -240,38 +234,38 @@ export default function WebClipperCard({
           <button
             type="button"
             onClick={() => setShowOptionalFields(true)}
-            className="text-[11px] font-mono text-cyan-300/80 hover:text-cyan-200 transition-colors"
+            className="text-sm text-accent hover:text-accent transition-colors"
           >
-            + Add optional title or quote
+            Add a title or a quote
           </button>
         )}
 
         <div className={showOptionalFields ? 'grid grid-cols-1 gap-3' : 'hidden'}>
           <div>
-            <label className="block text-[11px] font-mono uppercase text-white/55 mb-1">
-              Title <span className="text-white/35">(optional override)</span>
+            <label className="block text-sm text-soft mb-1">
+              Title <span className="text-soft">(if you want your own)</span>
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Auto-detected from page metadata if blank"
+              placeholder="Taken from the page if you leave it empty"
               data-testid="web-clipper-title-input"
-              className="w-full bg-white/5 border border-white/10 px-3 py-2 rounded-xl text-xs text-white placeholder-white/30 focus:outline-none focus:border-cyan-400"
+              className="w-full bg-field border border-ink/20 px-3 py-2 rounded-xl text-sm text-ink placeholder:text-soft focus:outline-none focus:border-accent"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-mono uppercase text-white/55 mb-1">
-              Selected Quote / Notes <span className="text-white/35">(optional)</span>
+            <label className="block text-sm text-soft mb-1">
+              A quote, or why you kept it <span className="text-soft">(optional)</span>
             </label>
             <textarea
               rows={compact ? 2 : 3}
               value={selectedText}
               onChange={(e) => setSelectedText(e.target.value)}
-              placeholder="Highlighted snippet or personal takeaway..."
+              placeholder=""
               data-testid="web-clipper-text-input"
-              className="w-full bg-white/5 border border-white/10 px-3 py-2 rounded-xl text-xs text-white placeholder-white/30 focus:outline-none focus:border-cyan-400 resize-none"
+              className="w-full bg-field border border-ink/20 px-3 py-2 rounded-xl text-sm text-ink placeholder:text-soft focus:outline-none focus:border-accent resize-none"
             />
           </div>
         </div>
@@ -281,7 +275,7 @@ export default function WebClipperCard({
         <div
           role="alert"
           data-testid="web-clipper-error"
-          className="bg-rose-500/15 border border-rose-500/30 text-rose-200 px-3.5 py-2.5 rounded-xl text-xs font-mono"
+          className="bg-bad/15 border border-bad/30 text-bad px-3.5 py-2.5 rounded-xl text-sm"
         >
           {error}
         </div>
@@ -290,14 +284,14 @@ export default function WebClipperCard({
       {result && (
         <div
           data-testid="web-clipper-result"
-          className="bg-emerald-500/10 border border-emerald-500/25 rounded-xl p-4 space-y-3"
+          className="bg-good/10 border border-good/25 rounded-xl p-4 space-y-3"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[11px] font-mono uppercase text-emerald-300">
-                Clipped to Memory
+              <div className="text-sm text-good">
+                Kept
               </div>
-              <h3 className="text-sm font-semibold text-white truncate mt-0.5">
+              <h3 className="text-base font-semibold text-ink truncate mt-0.5">
                 {result.title}
               </h3>
             </div>
@@ -312,14 +306,14 @@ export default function WebClipperCard({
                     }
                   : undefined
               }
-              className="shrink-0 text-xs font-mono px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/30 transition-colors"
+              className="shrink-0 text-sm px-3 py-1.5 rounded-lg bg-accent/20 hover:bg-accent/30 text-accent border border-accent/30 transition-colors"
             >
-              View in 3D Brain &rarr;
+              See it on the map
             </Link>
           </div>
 
           {result.summary && (
-            <p className="text-xs text-white/75 leading-relaxed">
+            <p className="text-sm text-ink leading-relaxed">
               {result.summary}
             </p>
           )}
@@ -329,9 +323,9 @@ export default function WebClipperCard({
               {result.entities.map((ent) => (
                 <span
                   key={ent.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono bg-white/5 border border-white/10 text-white/85"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm bg-ink/5 border border-ink/20 text-ink"
                 >
-                  <span className="text-cyan-300/80 uppercase text-[10px]">{ent.type}</span>
+                  <span className="text-accent text-sm">{ent.type}</span>
                   <span>{ent.name}</span>
                 </span>
               ))}
@@ -340,15 +334,15 @@ export default function WebClipperCard({
         </div>
       )}
 
-      {/* 1-Click Browser Bookmarklet */}
-      <div className="border-t border-white/10 pt-4 space-y-2.5">
+      {/* 1-Click Keep pages from anywhere */}
+      <div className="border-t border-ink/20 pt-4 space-y-2.5">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <div className="text-xs font-mono uppercase text-white/70">
-              Browser Bookmarklet
+            <div className="text-sm text-ink">
+              Keep pages from anywhere
             </div>
-            <p className="text-[11px] text-white/45 mt-0.5">
-              Drag this button to your bookmarks bar to clip any webpage in 1 click.
+            <p className="text-sm text-soft mt-0.5">
+              Drag this button to your bookmarks bar, then press it on any page.
             </p>
           </div>
 
@@ -361,27 +355,27 @@ export default function WebClipperCard({
               onClick={(e) => {
                 e.preventDefault();
                 setBookmarkletHint(
-                  'Drag "+ Clip to Exocortex" to your browser bookmarks bar, or click Copy Bookmarklet.'
+                  'Drag this to your bookmarks bar, or press Copy it.'
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600/80 hover:bg-indigo-500 text-white text-xs font-mono border border-indigo-400/40 shadow-[0_0_15px_rgba(99,102,241,0.3)] cursor-grab active:cursor-grabbing transition-colors select-none"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent hover:bg-accent text-paper text-sm border border-accent/40 cursor-grab active:cursor-grabbing transition-colors select-none"
             >
-              + Clip to Exocortex
+              Keep in Exocortex
             </a>
 
             <button
               type="button"
               onClick={handleCopyBookmarklet}
               data-testid="web-clipper-copy-bookmarklet"
-              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/80 text-xs font-mono border border-white/10 transition-colors"
+              className="px-3 py-1.5 rounded-xl bg-ink/5 hover:bg-ink/10 text-ink text-sm border border-ink/20 transition-colors"
             >
-              {copiedBookmarklet ? 'Copied!' : 'Copy Bookmarklet'}
+              {copiedBookmarklet ? 'Copied' : 'Copy it'}
             </button>
           </div>
         </div>
 
         {bookmarkletHint && (
-          <p className="text-[11px] font-mono text-cyan-300/80">
+          <p className="text-sm text-accent">
             {bookmarkletHint}
           </p>
         )}
