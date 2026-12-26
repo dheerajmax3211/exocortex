@@ -7,11 +7,15 @@ export const metadata = {
 
 export default function AskPage() {
   return (
-    <div className="flex flex-col h-screen bg-[#030308] text-white overflow-hidden pb-[80px] relative">
-      {/* Ambient Atmospheric Lighting */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 left-10 w-96 h-96 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
-      
+    <div className="flex flex-col h-screen bg-[#040507] text-[#f5f4f0] overflow-hidden pb-[84px] relative">
+      {/* Subtle Obsidian Atmospheric Glow */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 65% 45% at 50% 0%, rgba(125,211,252,0.07) 0%, rgba(4,5,7,0) 70%)',
+        }}
+      />
       <div className="flex-1 overflow-hidden relative z-10">
         <AskChat />
       </div>

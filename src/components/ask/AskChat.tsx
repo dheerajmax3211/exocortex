@@ -2,6 +2,18 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  ArrowUpRight,
+  Camera,
+  CheckCircle2,
+  FileText,
+  Repeat,
+  Send,
+  Sparkles,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { AudioRecorder } from '@/components/add/AudioRecorder';
 import { BRAIN_LOBES, type EntityCitation } from '@/lib/graph/neural-atlas';
 import {
@@ -470,20 +482,20 @@ export default function AskChat() {
   ];
 
   return (
-    <div className="flex flex-col h-full w-full max-w-3xl mx-auto p-4 pb-safe relative">
-      {/* Ask Your Notes Header */}
-      <div className="flex items-center justify-between py-2.5 px-4 mb-3 rounded-2xl bg-[#0c0d18]/85 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] text-xs font-mono shrink-0">
+    <div className="flex flex-col h-full w-full max-w-3xl mx-auto px-4 pt-4 pb-safe relative">
+      {/* Obsidian Glass Command Header */}
+      <div className="flex items-center justify-between py-2.5 px-4 mb-3 rounded-full obsidian-glass specular-top text-xs font-mono shrink-0">
         <div className="flex items-center gap-2.5">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-cyan-500 shadow-[0_0_8px_#22d3ee]"></span>
+          <span className="relative flex h-2 w-2">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-300 opacity-60"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#f5f4f0]"></span>
           </span>
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] tracking-[0.2em] uppercase font-bold text-cyan-400">
+            <span className="text-[10px] tracking-[0.22em] uppercase font-medium text-[#f5f4f0]">
               EXOCORTEX
             </span>
             <span className="text-white/20">&middot;</span>
-            <span className="text-[11px] text-white/80 font-medium">
+            <span className="text-[11px] text-white/60">
               {speakAsMe ? '1st Person (My Notes)' : '3rd Person (Summary)'}
             </span>
           </div>
@@ -493,7 +505,7 @@ export default function AskChat() {
           {neocortexLive?.running && neocortexLive?.enabled && (
             <Link
               href="/neocortex"
-              className="text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-emerald-500/15 border-emerald-400/45 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.2)]"
+              className="text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 bg-emerald-500/15 border-emerald-400/35 text-emerald-200"
               title={
                 neocortexLive?.snapshotId
                   ? `Active local on-device model: ${neocortexLive.snapshotId}`
@@ -511,45 +523,52 @@ export default function AskChat() {
             onClick={toggleFingerprintDrawer}
             className={`text-[11px] px-2.5 py-1 rounded-full border transition-all flex items-center gap-1.5 ${
               showFingerprint
-                ? 'bg-violet-500/20 border-violet-400/45 text-violet-200'
-                : 'bg-white/5 hover:bg-white/10 border-white/10 text-white/75 hover:text-white'
+                ? 'bg-white/15 border-white/25 text-white'
+                : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-white/70 hover:text-white'
             }`}
             title="Inspect recurring themes, values, and patterns extracted from your notes"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-violet-400 shrink-0" />
+            <Sparkles className="w-3 h-3 text-sky-300" />
             <span className="hidden sm:inline">Profile Summary</span>
           </button>
           {messages.length > 0 && (
             <button
               onClick={handleClearChat}
-              className="text-[11px] text-white/40 hover:text-rose-400 px-2.5 py-1 rounded-lg hover:bg-white/5 transition-all"
+              className="text-[11px] text-white/40 hover:text-rose-300 px-2.5 py-1 rounded-full hover:bg-white/5 transition-all"
               title="Reset conversation"
             >
               Clear
             </button>
           )}
-          <button 
+          <button
             onClick={toggleSpeakAsMe}
-            className="text-[11px] px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-white/90 hover:text-white transition-all flex items-center gap-1.5 shadow-sm"
+            className="text-[11px] px-3 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-white/85 hover:text-white transition-all flex items-center gap-1.5"
           >
-            <span>{speakAsMe ? 'Switch to 3rd' : 'Switch to 1st'}</span>
-            <span className="text-cyan-400 text-[10px]">⇄</span>
+            <span>{speakAsMe ? '3rd' : '1st'}</span>
+            <Repeat className="w-3 h-3 text-sky-300" />
           </button>
         </div>
       </div>
 
       {/* Collapsible Profile Summary Panel */}
+      <AnimatePresence>
       {showFingerprint && (
-        <div className="mb-3 rounded-2xl bg-[#0b0d18]/92 backdrop-blur-2xl border border-violet-400/25 p-4 text-xs shadow-[0_12px_40px_rgba(0,0,0,0.6)] shrink-0 space-y-3">
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.25 }}
+          className="mb-3 rounded-2xl obsidian-glass p-4 text-xs shrink-0 space-y-3"
+        >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-violet-300">
+            <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-sky-300/85">
               Profile Summary · Patterns from Your Notes
             </span>
             <button
               type="button"
               disabled={loadingFingerprint}
               onClick={() => loadFingerprint(true)}
-              className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-violet-500/15 hover:bg-violet-500/25 border border-violet-400/30 text-violet-200 disabled:opacity-40"
+              className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-white/80 disabled:opacity-40"
             >
               {loadingFingerprint ? 'Refreshing…' : 'Refresh'}
             </button>
@@ -559,32 +578,32 @@ export default function AskChat() {
             <p className="text-white/50 font-mono text-[11px]">Analyzing your notes…</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
-                <div className="text-[10px] font-mono uppercase text-cyan-300/80 mb-1">Core Anchors</div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
+                <div className="text-[10px] font-mono uppercase text-sky-300/80 mb-1">Core Anchors</div>
                 <div className="text-white/85 leading-snug">
                   {fingerprint.coreValues.length > 0 ? fingerprint.coreValues.join(' · ') : 'Learning…'}
                 </div>
               </div>
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+              <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
                 <div className="text-[10px] font-mono uppercase text-emerald-300/80 mb-1">Energy Givers</div>
                 <div className="text-white/85 leading-snug">
                   {fingerprint.energyGivers.length > 0 ? fingerprint.energyGivers.join(' · ') : 'Log more memories'}
                 </div>
               </div>
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
+              <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
                 <div className="text-[10px] font-mono uppercase text-amber-300/80 mb-1">Blind Spots &amp; Tensions</div>
                 <div className="text-white/80 leading-snug">
                   {fingerprint.blindSpots.length > 0 ? fingerprint.blindSpots[0] : 'No active blind spots flagged'}
                 </div>
               </div>
-              <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
-                <div className="text-[10px] font-mono uppercase text-violet-300/80 mb-1">Voice Cadence</div>
+              <div className="rounded-xl bg-white/[0.03] border border-white/[0.07] p-3">
+                <div className="text-[10px] font-mono uppercase text-indigo-300/80 mb-1">Voice Cadence</div>
                 <div className="text-white/80 leading-snug">
                   {fingerprint.voiceCadence.style} (~{fingerprint.voiceCadence.avgWordsPerSentence} words/sentence)
                 </div>
               </div>
               {fingerprint.personalPrinciples.length > 0 && (
-                <div className="sm:col-span-2 rounded-xl bg-emerald-500/8 border border-emerald-400/20 p-2.5">
+                <div className="sm:col-span-2 rounded-xl bg-emerald-500/[0.07] border border-emerald-400/20 p-3">
                   <div className="text-[10px] font-mono uppercase text-emerald-300/80 mb-1">
                     Saved Personal Principles ({fingerprint.personalPrinciples.length})
                   </div>
@@ -595,82 +614,101 @@ export default function AskChat() {
               )}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
 
       {/* Messages Stream */}
       <div className="flex-1 overflow-y-auto space-y-5 py-2 hide-scrollbar">
         {messages.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-center p-6 space-y-6">
-            <div>
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500/20 via-indigo-500/20 to-purple-500/20 border border-cyan-500/30 flex items-center justify-center mx-auto mb-4 text-cyan-400 shadow-[0_0_25px_rgba(6,182,212,0.25)]">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 2a8 8 0 0 0-8 8c0 3.31 2.69 6 6 6h4a6 6 0 0 0 6-6 8 8 0 0 0-8-8z"/>
-                  <path d="M10 18v3"/>
-                  <path d="M14 18v3"/>
-                </svg>
+          <div className="h-full flex flex-col items-center justify-center text-center px-4 py-8 space-y-8">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-2.5"
+            >
+              <div className="w-12 h-12 rounded-2xl obsidian-glass specular-top flex items-center justify-center mx-auto mb-3 text-sky-300">
+                <FileText className="w-5 h-5" strokeWidth={1.6} />
               </div>
-              <h2 className="text-2xl font-serif text-white font-medium tracking-tight">Ask Your Notes</h2>
-              <p className="text-xs font-mono text-white/55 max-w-md mt-1.5 leading-relaxed">
+              <h2 className="text-4xl sm:text-5xl font-serif text-[#f5f4f0] font-normal tracking-[-0.02em]">
+                Ask Your Notes
+              </h2>
+              <p className="text-xs sm:text-sm text-white/55 max-w-md mx-auto leading-relaxed font-light">
                 Search every person, conversation, promise, and number — grounded strictly in your verbatim notes.{' '}
                 {micVerified && ttsVerified
-                  ? 'Speak, type, attach screenshots, or listen to answers aloud.'
+                  ? 'Speak, type, attach screenshots, or listen aloud.'
                   : micVerified
                     ? 'Speak, type, or attach screenshots.'
                     : ttsVerified
                       ? 'Type a question, attach screenshots, or listen aloud.'
                       : 'Type a question or attach a screenshot.'}
               </p>
-            </div>
+            </motion.div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-xl">
               {samplePrompts.map((p, idx) => (
-                <button
+                <motion.button
                   key={idx}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.06 * idx, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                   onClick={() => setInput(p.text)}
-                  className="p-3.5 text-left rounded-2xl bg-[#0c0d18]/60 hover:bg-[#121424]/80 border border-white/10 hover:border-cyan-500/40 transition-all duration-200 group shadow-lg hover:shadow-[0_0_20px_rgba(6,182,212,0.15)] flex flex-col justify-between"
+                  className="p-4 text-left rounded-2xl obsidian-card hover:border-white/20 hover:-translate-y-0.5 transition-all duration-200 group flex flex-col justify-between"
                 >
-                  <div className="text-xs font-medium text-cyan-300 group-hover:text-cyan-200 transition-colors flex items-center justify-between">
+                  <div className="text-xs font-mono tracking-wide text-sky-300/90 group-hover:text-sky-200 transition-colors flex items-center justify-between">
                     <span>{p.title}</span>
-                    <span className="text-white/20 group-hover:text-cyan-400 text-xs transition-colors">↗</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-white/25 group-hover:text-white transition-colors" />
                   </div>
-                  <div className="text-[11px] text-white/50 mt-1.5 line-clamp-2 leading-relaxed font-sans">{p.text}</div>
-                </button>
+                  <div className="text-xs text-white/55 mt-2 line-clamp-2 leading-relaxed font-sans">
+                    {p.text}
+                  </div>
+                </motion.button>
               ))}
             </div>
           </div>
         ) : (
           messages.map((msg) => (
-            <div key={msg.id} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+            <motion.div
+              key={msg.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+              className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+            >
               <div
                 className={`max-w-[88%] sm:max-w-[80%] rounded-2xl p-4 sm:p-5 relative group transition-all ${
-                  msg.role === 'user' 
-                    ? 'bg-gradient-to-r from-cyan-950/40 via-blue-950/50 to-indigo-950/60 border border-cyan-500/30 border-r-2 border-r-cyan-400 text-white rounded-tr-sm shadow-lg' 
-                    : msg.isNotRecorded 
-                      ? 'bg-rose-950/40 text-rose-200 border border-rose-900/50 rounded-tl-sm' 
-                      : 'bg-[#0c0d18]/90 text-white border border-white/10 border-t-cyan-500/50 rounded-tl-sm shadow-[0_12px_36px_rgba(0,0,0,0.6)] backdrop-blur-2xl'
+                  msg.role === 'user'
+                    ? 'bg-white/[0.08] border border-white/15 text-[#f5f4f0] rounded-tr-sm'
+                    : msg.isNotRecorded
+                      ? 'bg-rose-950/35 text-rose-200 border border-rose-400/25 rounded-tl-sm'
+                      : 'obsidian-glass specular-top text-[#f5f4f0] rounded-tl-sm'
                 }`}
               >
                 {/* User attached image rendering */}
                 {msg.image && (
-                  <div className="mb-3 rounded-xl overflow-hidden border border-white/20 max-w-xs shadow-md">
+                  <div className="mb-3 rounded-xl overflow-hidden border border-white/15 max-w-xs">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={msg.image} alt="User upload" className="w-full h-auto max-h-60 object-cover" />
                   </div>
                 )}
 
-                <div className={`whitespace-pre-wrap leading-relaxed ${
-                  msg.role === 'user' ? 'text-sm font-sans text-white/95' : 'text-sm sm:text-base font-serif text-slate-100'
-                }`}>
+                <div
+                  className={`whitespace-pre-wrap leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'text-sm font-sans text-white/95'
+                      : 'text-[15px] sm:text-base font-sans text-white/90 font-light'
+                  }`}
+                >
                   {msg.content}
                   {isStreaming && msg.role === 'assistant' && msg.id === messages[messages.length - 1]?.id && (
-                    <span className="inline-block w-1.5 h-4 ml-1 bg-cyan-400/80 animate-pulse align-middle rounded-sm" />
+                    <span className="inline-block w-1.5 h-4 ml-1 bg-sky-300/80 animate-pulse align-middle rounded-sm" />
                   )}
                 </div>
 
-                {/* Verification Shield & Local Neocortex Badges */}
+                {/* Verification Shield & Local Model Badges */}
                 {msg.role === 'assistant' && (msg.neocortex?.active || msg.verification) && (
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
                     {msg.verification && (
                       <button
                         type="button"
@@ -679,32 +717,34 @@ export default function AskChat() {
                         }
                         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono border transition-colors ${
                           msg.verification.source === 'abstained'
-                            ? 'bg-slate-500/15 border-slate-400/30 text-slate-300'
+                            ? 'bg-white/[0.05] border-white/15 text-white/60'
                             : msg.verification.source === 'repaired_by_shield'
-                              ? 'bg-amber-500/15 border-amber-400/35 text-amber-200'
-                              : 'bg-cyan-500/12 border-cyan-400/35 text-cyan-200 hover:bg-cyan-500/20'
+                              ? 'bg-amber-400/10 border-amber-300/30 text-amber-200'
+                              : 'bg-emerald-400/10 border-emerald-300/30 text-emerald-200 hover:bg-emerald-400/20'
                         }`}
                         title="Click to inspect exact verbatim memory receipts"
                       >
+                        <CheckCircle2 className="w-3 h-3" />
                         <span>
                           {msg.verification.source === 'abstained'
-                            ? '○ Not in Notes'
+                            ? 'Not in Notes'
                             : msg.verification.source === 'repaired_by_shield'
-                              ? '✓ Source-Checked'
+                              ? 'Source-Checked'
                               : msg.verification.source === 'symbolic'
-                                ? '✓ Exact Note Match'
-                                : '✓ Source-Verified'}
+                                ? 'Exact Note Match'
+                                : 'Source-Verified'}
                         </span>
                         {msg.verification.receiptCount > 0 && (
-                          <span className="text-white/60">
-                            · {msg.verification.receiptCount} {msg.verification.receiptCount === 1 ? 'receipt' : 'receipts'}
+                          <span className="text-white/55">
+                            · {msg.verification.receiptCount}{' '}
+                            {msg.verification.receiptCount === 1 ? 'receipt' : 'receipts'}
                           </span>
                         )}
                       </button>
                     )}
 
                     {msg.neocortex?.active && (
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-400/30 text-[10px] font-mono text-emerald-300">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-[10px] font-mono text-emerald-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                         <span>Local On-Device Model · {msg.neocortex.snapshotId}</span>
                       </div>
@@ -716,13 +756,13 @@ export default function AskChat() {
                   expandedReceiptsId === msg.id &&
                   msg.verification?.receipts &&
                   msg.verification.receipts.length > 0 && (
-                    <div className="mt-2 p-3 rounded-xl bg-black/45 border border-cyan-500/20 space-y-2 text-[11px]">
-                      <div className="font-mono text-[10px] uppercase tracking-wider text-cyan-300">
+                    <div className="mt-2.5 p-3 rounded-xl bg-black/50 border border-white/10 space-y-2 text-[11px]">
+                      <div className="font-mono text-[10px] uppercase tracking-wider text-sky-300">
                         Verified Source Receipts
                       </div>
                       {msg.verification.receipts.map((rc) => (
-                        <div key={rc.id} className="border-l-2 border-cyan-500/40 pl-2.5 space-y-0.5">
-                          <div className="font-mono text-[10px] text-white/50">
+                        <div key={rc.id} className="border-l border-sky-300/40 pl-2.5 space-y-0.5">
+                          <div className="font-mono text-[10px] text-white/45">
                             [{rc.date}] {rc.title}
                           </div>
                           <div className="text-white/80 leading-snug">&ldquo;{rc.quote}&rdquo;</div>
@@ -733,7 +773,7 @@ export default function AskChat() {
 
                 {/* Clickable Linked Entity Citations */}
                 {msg.role === 'assistant' && msg.entityCitations && msg.entityCitations.length > 0 && (
-                  <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5 items-center">
+                  <div className="mt-3 pt-2.5 border-t border-white/[0.08] flex flex-wrap gap-1.5 items-center">
                     <span className="text-[10px] font-mono text-white/35 uppercase tracking-widest mr-0.5">
                       Linked Profiles:
                     </span>
@@ -745,12 +785,12 @@ export default function AskChat() {
                           key={cit.id || `${cit.name}-${i}`}
                           href={`/explore?focus=${focusParam}`}
                           style={lobeColor ? { borderColor: `${lobeColor}55` } : undefined}
-                          className="text-[11px] font-mono bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-200 hover:text-white px-2.5 py-1 rounded-full border border-indigo-400/30 transition-all inline-flex items-center gap-1.5"
+                          className="text-[11px] font-mono bg-white/[0.05] hover:bg-white/[0.12] text-white/85 hover:text-white px-2.5 py-1 rounded-full border border-white/15 transition-all inline-flex items-center gap-1.5"
                           title={`Open ${cit.name} on the memory map`}
                         >
-                          <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                          <span className="h-1.5 w-1.5 rounded-full bg-sky-300" />
                           <span>{cit.name}</span>
-                          <span className="text-cyan-300 text-[10px]">&rarr; View on Map</span>
+                          <span className="text-sky-300 text-[10px]">&rarr; View on Map</span>
                         </Link>
                       );
                     })}
@@ -759,42 +799,32 @@ export default function AskChat() {
 
                 {/* Voice speech button & citations for assistant answers */}
                 {msg.role === 'assistant' && (ttsVerified || (msg.citations && msg.citations.length > 0)) && (
-                  <div className="mt-3.5 pt-3 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                  <div className="mt-3.5 pt-3 border-t border-white/[0.08] flex items-center justify-between gap-3 flex-wrap">
                     {ttsVerified && (
                       <button
                         onClick={() => handleSpeakText(msg.id, msg.content)}
                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono transition-all ${
-                          activeSpeechId === msg.id 
-                            ? 'bg-cyan-500 text-black font-semibold shadow-[0_0_15px_#22d3ee] animate-pulse' 
-                            : 'bg-white/5 hover:bg-white/10 text-white/70 hover:text-white border border-white/10'
+                          activeSpeechId === msg.id
+                            ? 'bg-[#f5f4f0] text-[#040507] font-medium'
+                            : 'bg-white/[0.05] hover:bg-white/[0.1] text-white/70 hover:text-white border border-white/10'
                         }`}
                         title={activeSpeechId === msg.id ? 'Stop voice playback' : 'Read answer aloud'}
                       >
-                        {activeSpeechId === msg.id ? (
-                          <>
-                            <span className="w-2 h-2 rounded-full bg-black animate-ping"></span>
-                            <span>Speaking...</span>
-                          </>
-                        ) : (
-                          <>
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                              <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                            </svg>
-                            <span>Read Aloud</span>
-                          </>
-                        )}
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>{activeSpeechId === msg.id ? 'Speaking...' : 'Read Aloud'}</span>
                       </button>
                     )}
 
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="flex gap-1.5 flex-wrap items-center">
-                        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Grounding:</span>
+                        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
+                          Grounding:
+                        </span>
                         {msg.citations.map((cit, i) => (
-                          <a 
-                            key={i} 
+                          <a
+                            key={i}
                             href={`/timeline?search=${encodeURIComponent(cit)}`}
-                            className="text-[11px] font-mono bg-cyan-950/40 text-cyan-300 hover:text-white px-2 py-0.5 rounded-md border border-cyan-500/30 hover:border-cyan-400 transition-colors inline-block"
+                            className="text-[11px] font-mono bg-white/[0.05] text-sky-300 hover:text-white px-2 py-0.5 rounded-md border border-white/10 hover:border-white/25 transition-colors inline-block"
                           >
                             [{cit}]
                           </a>
@@ -804,19 +834,21 @@ export default function AskChat() {
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
           ))
         )}
 
         {isLoading && !isStreaming && (
           <div className="flex items-start">
-            <div className="bg-[#0c0d18]/90 border border-cyan-500/30 rounded-2xl rounded-tl-sm p-4 flex items-center gap-3 backdrop-blur-2xl shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
+            <div className="obsidian-glass rounded-2xl rounded-tl-sm p-4 flex items-center gap-3">
               <div className="flex items-center gap-1">
-                <span className="w-1.5 h-4 rounded-full bg-cyan-400 animate-pulse"></span>
-                <span className="w-1.5 h-6 rounded-full bg-indigo-400 animate-pulse delay-100"></span>
-                <span className="w-1.5 h-3 rounded-full bg-cyan-400 animate-pulse delay-200"></span>
+                <span className="w-1 h-3.5 rounded-full bg-sky-300 animate-waveform"></span>
+                <span className="w-1 h-5 rounded-full bg-white/80 animate-waveform" style={{ animationDelay: '0.15s' }}></span>
+                <span className="w-1 h-3 rounded-full bg-emerald-300 animate-waveform" style={{ animationDelay: '0.3s' }}></span>
               </div>
-              <span className="text-xs font-mono text-cyan-300/80">Searching your notes &amp; checking sources...</span>
+              <span className="text-xs font-mono text-white/65">
+                Searching your notes &amp; checking sources...
+              </span>
             </div>
           </div>
         )}
@@ -827,57 +859,51 @@ export default function AskChat() {
       {attachedImage && (
         <div className="relative inline-block mb-2 ml-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img 
-            src={attachedImage} 
-            alt="Preview" 
-            className="w-16 h-16 rounded-xl object-cover border-2 border-cyan-500 shadow-[0_0_15px_rgba(6,182,212,0.4)]"
+          <img
+            src={attachedImage}
+            alt="Preview"
+            className="w-16 h-16 rounded-xl object-cover border border-white/25"
           />
           <button
             type="button"
             onClick={handleRemoveImage}
-            className="absolute -top-1.5 -right-1.5 bg-black/90 hover:bg-rose-500 text-white w-5 h-5 rounded-full text-xs flex items-center justify-center border border-white/20 transition-colors"
+            className="absolute -top-1.5 -right-1.5 bg-[#040507] hover:bg-rose-500 text-white w-5 h-5 rounded-full flex items-center justify-center border border-white/20 transition-colors"
           >
-            &times;
+            <X className="w-3 h-3" />
           </button>
         </div>
       )}
 
-      {/* Futuristic Floating Input Dock */}
+      {/* Obsidian Glass Floating Input Dock */}
       <div className="pt-2 shrink-0">
-        <form 
-          onSubmit={handleSubmit} 
-          className="flex items-center gap-2 p-1.5 rounded-full bg-[#0c0d18]/90 backdrop-blur-2xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.7)]"
+        <form
+          onSubmit={handleSubmit}
+          className="flex items-center gap-2 p-1.5 rounded-full obsidian-glass specular-top"
         >
-          {/* Hidden File Input for Vision */}
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            accept="image/*" 
-            className="hidden" 
+          <input
+            type="file"
+            ref={fileInputRef}
+            accept="image/*"
+            className="hidden"
             onChange={handleImageSelect}
           />
 
-          {/* Camera / Attachment Button */}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className={`p-2.5 rounded-full border transition-all shrink-0 ${
-              attachedImage 
-                ? 'bg-cyan-500/20 border-cyan-500 text-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.3)]' 
-                : 'bg-white/5 border-white/10 text-white/60 hover:text-white hover:bg-white/10'
+              attachedImage
+                ? 'bg-sky-400/20 border-sky-300/50 text-sky-200'
+                : 'bg-white/[0.04] border-white/10 text-white/55 hover:text-white hover:bg-white/[0.09]'
             }`}
             title="Attach an image or screenshot"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-              <circle cx="12" cy="13" r="4"/>
-            </svg>
+            <Camera className="w-4 h-4" />
           </button>
 
-          {/* Voice Audio Recorder */}
           {micVerified && (
             <div className="shrink-0">
-              <AudioRecorder 
+              <AudioRecorder
                 onTranscription={(transcript) => {
                   setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
                 }}
@@ -887,7 +913,6 @@ export default function AskChat() {
             </div>
           )}
 
-          {/* Text Input */}
           <input
             type="text"
             value={input}
@@ -899,20 +924,16 @@ export default function AskChat() {
                   ? 'Ask about any person, promise, number, or past note — or speak...'
                   : 'Ask about any person, promise, number, or past note...'
             }
-            className="flex-1 bg-transparent px-3 py-2 text-white placeholder-white/30 focus:outline-none text-sm font-sans"
+            className="flex-1 bg-transparent px-3 py-2 text-[#f5f4f0] placeholder-white/35 focus:outline-none text-sm font-sans"
           />
 
-          {/* Submit Button */}
-          <button 
-            type="submit" 
+          <button
+            type="submit"
             disabled={(!input.trim() && !attachedImage) || isLoading}
-            className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white p-2.5 rounded-full hover:brightness-110 disabled:opacity-30 disabled:cursor-not-allowed transition-all shrink-0 shadow-[0_0_15px_rgba(6,182,212,0.4)]"
+            className="bg-[#f5f4f0] hover:bg-white text-[#040507] p-2.5 rounded-full disabled:opacity-25 disabled:cursor-not-allowed transition-all shrink-0"
             title="Send query"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="22" y1="2" x2="11" y2="13"></line>
-              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-            </svg>
+            <Send className="w-4 h-4" />
           </button>
         </form>
       </div>

@@ -33,7 +33,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#0a0a0f',
+  themeColor: '#040507',
 }
 
 export default function RootLayout({
@@ -42,8 +42,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable}`}>
-      <body className="antialiased w-full min-h-screen bg-[#0a0a0f] text-white">
+    <html lang="en" className={`${inter.variable} ${instrumentSerif.variable} ${jetbrainsMono.variable} dark`}>
+      <body className="font-sans antialiased w-full min-h-screen bg-[#040507] text-[#f5f4f0]">
         {children}
       </body>
     </html>
